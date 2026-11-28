@@ -422,7 +422,7 @@ function drawSeen(
       groundNearest: control.groundNearest || !!grid,
       grass,
       effects,
-      quests: outdoorQuestTrails(state, topDown, interior),
+      questTrails: outdoorQuestTrails(source, view, topDown, interior),
       // The fixed view's cutaway: the view's body and its own slab fades, so
       // switching renderers keeps a fade where it was.
       cutaway: source.observer && {
@@ -463,11 +463,17 @@ function drawSeen(
 }
 
 function outdoorQuestTrails(
-  state: RemoteStateView,
+  { state, observer }: Play3dSource,
+  view: View,
   topDown: Seen["topDown"],
   interior: FirstPersonInterior | undefined,
 ) {
-  return topDown && !interior && !state.editorEnabled ? state.quests : undefined;
+  if (!topDown || interior || state.editorEnabled) return undefined;
+  const viewer = (!view.sharedScreen && observer?.position) || {
+    wx: view.camera.x,
+    wy: view.camera.y,
+  };
+  return { quests: state.quests, viewer };
 }
 
 /**

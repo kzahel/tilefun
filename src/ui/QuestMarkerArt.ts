@@ -306,15 +306,19 @@ function listChip(
   centre: number,
   y: number,
   width: number,
+  filled = false,
 ): boolean {
   const { item } = now;
   const pictures = now.parts
     ? partShades(quest, now).map((shade, i) => ({ item: now.parts?.[i]?.item, shade, todo: false }))
-    : (now.things ?? []).map((_, i) => ({
-        item: questGot(quest, i) ? (now.result?.item ?? item) : item,
-        shade: questGot(quest, i) ? 1 : 0.3,
-        todo: item === "flower" && !questGot(quest, i),
-      }));
+    : (now.things ?? []).map((_, i) => {
+        const done = filled || questGot(quest, i);
+        return {
+          item: done && now.fixtureHeight === undefined ? (now.result?.item ?? item) : item,
+          shade: done ? 1 : 0.3,
+          todo: item === "flower" && !done,
+        };
+      });
   if (!pictures.length || pictures.some((picture) => !picture.item)) return false;
   const pitch = Math.min(42, (width - 20) / pictures.length);
   for (const [i, picture] of pictures.entries()) {
@@ -342,11 +346,12 @@ export function drawQuestTracker(
     y = top + height / 2;
   badge(ctx, centre, y, width, height, GOLD);
   const now = questStepNow(quest);
-  if (!thanks && now && listChip(ctx, quest, now, centre, y, width)) {
+  const last = thanks ? quest.steps.at(-1) : undefined;
+  const list = last?.fixtureHeight !== undefined ? last : now;
+  if (list && listChip(ctx, quest, list, centre, y, width, thanks)) {
     ctx.restore();
     return;
   }
-  const last = thanks ? quest.steps.at(-1) : undefined;
   const picture = last?.do === "give" ? last.result?.item : undefined;
   icon(ctx, drawPet, picture ?? questWants(quest), centre - 28, y, 80);
   const step = now?.do;

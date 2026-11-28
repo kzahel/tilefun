@@ -35,6 +35,7 @@ const PLACE_HEAD = 8;
  * frame height, since a classic player is half as tall as a person. */
 const heldHeight = (holder: Entity) =>
   Math.min(40, Math.max(16, holder.sprite?.spriteHeight ?? 32)) + 4;
+const HELD_SIZES: Partial<Record<QuestItem, number>> = { ladder: 22, sapling: 18 };
 /** A used thing stands beside its place: a ladder east of the trunk, where the pet climbs down. */
 const STOOD = { dx: 15, dy: 2, z: 17 };
 
@@ -181,6 +182,14 @@ function stepMarks(
   waiting: Placed[],
   heart: Placed[],
 ): Placed[] {
+  if (step.things && step.fixtureHeight !== undefined) {
+    const z = step.fixtureHeight + 10;
+    return step.things.flatMap((at, i): Placed[] =>
+      questGot(quest, i)
+        ? []
+        : [[{ ...at, z }, { ...QUESTION, picture: step.item ?? questWants(quest) }, true]],
+    );
+  }
   // Several things in sight show themselves; a mark only points the way back to them.
   if (step.things && step.result)
     return step.things.flatMap((at, i): Placed[] =>
@@ -350,7 +359,7 @@ export function collectQuestHeld(
           item,
           x: sx + (i - (items.length - 1) / 2) * 13 * scale,
           y: sy,
-          size: (item === "ladder" ? 22 : item === "sapling" ? 18 : 12) * scale,
+          size: (HELD_SIZES[item] ?? 12) * scale,
         });
     }
     const stood = questDone(quest) && quest.id !== thanked ? undefined : standing(quest);
@@ -387,8 +396,9 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
     at: PositionComponent,
     size: number,
     thing: Pick<QuestThing, "done" | "fixed" | "item">,
+    z = 0,
   ) => {
-    const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, 0);
+    const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, z);
     const inView = (at: number, extent: number) => at >= -size && at <= extent + size;
     return inView(x, view.viewportWidth) && inView(y, view.viewportHeight)
       ? [{ x, y, size, ...thing }]
@@ -403,6 +413,10 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
       if (result && step.things)
         return step.things.flatMap((at, n) => {
           const done = past || (now && questGot(quest, n));
+          if (step.fixtureHeight !== undefined)
+            return done
+              ? atScreen(at, result.size * scale, { item: result.item, done }, step.fixtureHeight)
+              : [];
           const item = done ? result.item : step.item;
           return atScreen(at, result.size * scale, {
             ...(item ? { item } : {}),

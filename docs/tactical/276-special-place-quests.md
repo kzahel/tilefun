@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 3 of 17 delivered · 2026-11-28. Owner request: "Each special area like school
+Status: in progress, 4 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -29,7 +29,7 @@ picnic's `bring` part (a friend who walks along) already owns that word.
 | 1 | Plant nursery | **Plant a tree** | Takes a sapling, carries it to a gold ring on the town green and plants it. A tree grows there and stays. | `take, use` |
 | 2 | Memorial garden | **Light the lanterns** | The caretaker hands over a light; three lanterns along the path are lit and stay lit. A quiet quest: soft notes instead of stars. | `use` with three things |
 | 3 | Hospital or clinic | **Teddy clinic** | A child's teddy has a torn arm. Take it to the doctor, get it back bandaged, bring it home. The picture changes mid-quest. | `give, take, give` (the child hands the teddy over on accepting) |
-| 4 | Parcel depot or post office | **Mail round** | Three letters for three mailboxes, in any order. | a give at each of three places |
+| 4 | Parcel depot or post office | **Mail round** | Three letters for three mailboxes, in any order. | `use` with three things |
 | 5 | Railway station | **Forgotten suitcase** | A suitcase was left on the platform. Ride the train to the next town and hand it to the traveller waiting there. The first quest that crosses towns. | `take, give` |
 | 6 | Woodland camp | **Campfire** | Gather three sticks around the tents and lay them on the fire circle. The fire lights and stays lit. | `collect, use` |
 | 7 | Beach | **Buried treasure** | The kiosk keeper or a beachgoer has a map. Dig with the stick at three X marks in the sand; the last holds a chest with extra gems. | `use` with three things and a tool |
@@ -64,6 +64,8 @@ marble run** at the construction playground in place of the dump truck;
   per place waits for the sticker book. Plant a tree gives its five at the
   planting ring. Light the lanterns gives its five at whichever lantern is
   lit last. Teddy clinic gives its five beside the child on the final handoff.
+  Mail round gives its five beside the last mailbox. Ordinary inventory parcel
+  deliveries still pay one gem apiece.
 
 ## Progress
 
@@ -72,7 +74,7 @@ marble run** at the construction playground in place of the dump truck;
 | 1 | Plant a tree | **delivered**. 38 of 54 towns, including all 38 nurseries. The keeper hands over the sapling on acceptance, then one Plant action leaves a young tree. |
 | 2 | Light the lanterns | **delivered**. 26 of 54 towns, including all 26 memorial gardens. The caretaker hands over a taper at the stone gate and each lantern stays lit. |
 | 3 | Teddy clinic | **delivered**. 32 of 54 towns, including all 19 hospitals and 13 clinics. Fourteen children wait at home and eighteen wait near the medical entrance. Teddy stays with the child after an immediate repair and a second press at the doctor. |
-| 4 | Mail round | planned |
+| 4 | Mail round | **delivered**. 8 of 54 towns and 8 of 29 postal sites. All eight are depots. The ten sampled post offices have two boxes each. Reusing existing blue boxes puts some stops more than a block apart. |
 | 5 | Forgotten suitcase | planned |
 | 6 | Campfire | planned |
 | 7 | Buried treasure | planned |

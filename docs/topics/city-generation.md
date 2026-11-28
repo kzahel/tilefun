@@ -24,7 +24,9 @@ second block. Other residential blocks can have detached porch houses with
 driveway sales, pairs of terraced homes, or a Victorian corner house. Addresses
 and equipment use stable settlement and block identities across chunk visits.
 Postal parcels travel in the player's saved inventory and use the same contextual
-interaction on keyboard, controller and touch.
+interaction on keyboard, controller and touch. Postal sites with three reachable
+blue mailboxes can also offer [Mail round](quests.md#mail-round), with shared
+letter progress and a lasting flag at each posted box.
 
 ## Parks, camps and beaches
 

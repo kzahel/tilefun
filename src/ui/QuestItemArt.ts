@@ -153,6 +153,17 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
     ctx.stroke();
     to.oval(0, 0.08, 0.09, 0.09, "#e8404f");
   },
+  letters(ctx, to) {
+    to.rect(-0.48, -0.47, 0.81, 0.51, "#dddfd5", 0.04);
+    to.rect(-0.41, -0.35, 0.81, 0.51, "#ecebdc", 0.04);
+    ctx.translate(0.08, 0.11);
+    ctx.scale(0.82, 0.82);
+    ITEM_ART.letter(ctx, to);
+  },
+  "mailbox-flag"(_ctx, to) {
+    to.rect(0.19, -0.43, 0.13, 0.9, "#c33339", 0.02);
+    to.rect(0.19, -0.45, 0.53, 0.34, "#ff6557", 0.02);
+  },
   // A round loaf with three cuts.
   bread(ctx, to) {
     to.rect(-0.5, -0.3, 1, 0.62, "#d9903d", 0.3);

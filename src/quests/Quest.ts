@@ -3,6 +3,9 @@ import { canReachFarmTarget } from "../farming/FarmInteraction.js";
 import type { ActorPlacement } from "../generation/Generator.js";
 import { AXE, heldItem, type Inventory, type ItemId, STICK } from "../inventory/Inventory.js";
 import { gap } from "../shared/gap.js";
+import { questThingNear } from "./QuestTargets.js";
+
+export { questGot, questThingNear } from "./QuestTargets.js";
 
 /**
  * A quest is offered by a giver and, once accepted, is a list of steps done in
@@ -47,7 +50,8 @@ export type QuestKind =
   | "picnic"
   | "plant-tree"
   | "light-lanterns"
-  | "teddy-clinic";
+  | "teddy-clinic"
+  | "mail-round";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -90,6 +94,8 @@ export const QUEST_ITEMS = {
   "torn-teddy": { name: "A torn teddy" },
   "bandaged-teddy": { name: "A bandaged teddy" },
   clinic: { name: "A clinic" },
+  letters: { name: "Letters" },
+  "mailbox-flag": { name: "A raised mailbox flag" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
@@ -140,6 +146,10 @@ export interface QuestStepPlan {
   readonly item?: QuestItem;
   /** `collect`, and `use` at several places: where each thing is, each done once. */
   readonly things?: readonly PositionComponent[];
+  /** A multi-place `use` at existing fixtures. Height in world pixels for the result. */
+  readonly fixtureHeight?: number;
+  /** Walkable approaches to each thing, indexed like `things`. */
+  readonly thingTrails?: readonly (readonly (readonly PositionComponent[])[])[];
   /** `use` only: the hotbar tool that must be in hand. */
   readonly tool?: QuestTool;
   /** `gather`: what there is to do, in any order. */
@@ -250,6 +260,8 @@ export interface QuestStepView {
   actorId?: number;
   item?: QuestItem;
   things?: PositionComponent[];
+  fixtureHeight?: number;
+  thingTrails?: QuestStepPlan["thingTrails"];
   tool?: QuestTool;
   parts?: QuestPartView[];
   result?: QuestResult;
@@ -386,29 +398,6 @@ export function questBitSpots(
   return step.parts.flatMap(
     (part) => part.things ?? [part.do === "bring" ? (spread ?? part.at) : part.at],
   );
-}
-
-/** Whether the current step's thing at `index` is done. */
-export const questGot = (quest: { got?: number | undefined }, index: number) =>
-  (((quest.got ?? 0) >> index) & 1) === 1;
-
-/** The nearest thing of a step that is still to do and within `reach` of a player on foot. */
-export function questThingNear(
-  player: Entity,
-  things: readonly PositionComponent[],
-  got: number | undefined,
-  reach: number,
-): number {
-  if (player.parentId !== undefined) return -1;
-  let found = -1;
-  let best = reach;
-  for (const [i, at] of things.entries()) {
-    const distance = gap(player.position, at);
-    if (questGot({ got }, i) || distance > best) continue;
-    found = i;
-    best = distance;
-  }
-  return found;
 }
 
 /** The picture of what the current step is about: the item wanted or carried,

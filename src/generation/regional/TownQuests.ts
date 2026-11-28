@@ -5,6 +5,7 @@ import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
 import { lanternQuest } from "./LanternQuest.js";
+import { mailRoundQuest } from "./MailRoundQuest.js";
 import { inActorChunk } from "./OutingRealization.js";
 import { parkQuests } from "./ParkQuests.js";
 import { picnicQuest } from "./PicnicQuest.js";
@@ -23,7 +24,8 @@ import { teddyClinicQuest } from "./TeddyClinicQuest.js";
  * to gather where a park has room left for the blanket. A nursery with a
  * clear spot in a park also asks for a tree to plant, and a memorial garden
  * with room along its path asks for its lanterns to be lit. Towns with a
- * clinic and available front paths can also mend a teddy. */
+ * clinic and available front paths can also mend a teddy. Postal sites with
+ * three blue mailboxes offer a mail round. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -43,6 +45,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   if (lanterns) quests.push(lanterns);
   const teddy = teddyClinicQuest(plan, seed, quests);
   if (teddy) quests.push(teddy);
+  const mail = mailRoundQuest(plan, seed, quests);
+  if (mail) quests.push(mail);
   return quests;
 }
 

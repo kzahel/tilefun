@@ -23,6 +23,64 @@ const view = (x: number, y: number) => ({
   viewportHeight: 600,
 });
 
+it("marks each unfinished mailbox and routes each viewer to their closest unfinished one", () => {
+  const a = { wx: -100, wy: 0 },
+    b = { wx: 0, wy: 0 },
+    c = { wx: 100, wy: 0 };
+  const south = (at: typeof a) => ({ ...at, wy: 24 });
+  const giver = { wx: 0, wy: 70 };
+  const quest: QuestView = {
+    id: "mail",
+    kind: "mail-round",
+    offer: "Help me post the letters!",
+    picture: "letters",
+    progress: 1,
+    handed: "letters",
+    giver,
+    steps: [
+      {
+        do: "use",
+        spot: "place",
+        at: giver,
+        line: "Post one in each mailbox!",
+        trail: [],
+        things: [a, b, c],
+        item: "letter",
+        fixtureHeight: 14,
+        result: { item: "mailbox-flag", size: 13 },
+        thingTrails: [
+          [[giver, south(b), south(a)]],
+          [
+            [giver, south(b)],
+            [south(a), south(b)],
+          ],
+          [
+            [giver, south(b), south(c)],
+            [south(a), south(c)],
+          ],
+        ],
+      },
+    ],
+  };
+  const active = { ...quest, got: 2 };
+  const target = (q: QuestView, viewer: typeof a) => questTrails([q], viewer)[0]?.points.at(-1);
+  expect(target(quest, giver)).toEqual(south(b));
+  expect(target(active, south(a))).toEqual(south(a));
+  expect(target(active, south(c))).toEqual(south(c));
+  expect(questTrails([active], { wx: 55, wy: 24 })[0]?.points).toEqual([south(b), south(c)]);
+  const markers = collectQuestMarkers(view(0, 0), [active], [], b, 1);
+  expect(markers).toHaveLength(2);
+  for (const marker of markers)
+    expect(marker).toMatchObject({ glyph: "?", tone: "gold", offscreen: false });
+  expect(collectQuestThings(view(0, 0), [{ ...quest, progress: 0 }])).toEqual([]);
+  expect(collectQuestThings(view(0, 0), [active])).toEqual([
+    expect.objectContaining({ done: true, item: "mailbox-flag" }),
+  ]);
+  const done = { ...quest, progress: 2 };
+  expect(target(done, giver)).toBeUndefined();
+  expect(collectQuestThings(view(0, 0), [done])).toHaveLength(3);
+});
+
 const TRAIL = [
   { wx: 0, wy: 0 },
   { wx: 0, wy: 52 },

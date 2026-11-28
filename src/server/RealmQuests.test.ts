@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTestSetup, TestTransport } from "../../tests-support/RealmBrowser.test-helper.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
+import { type PostalAction, postalChoice } from "../farming/PostalInteraction.js";
 import { createDescriptor } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
-import { ITEMS } from "../inventory/Inventory.js";
+import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL } from "../inventory/Inventory.js";
 import { setBodyPose } from "../physics/PhysicalEdits.js";
 import {
   QUEST_REWARD_GEMS,
@@ -137,6 +138,140 @@ async function request(
 const gemsNear = (server: GameServer, at: PositionComponent) => () =>
   server.getLocalSession().gameplaySession.gemsCollected +
   server.entityManager.entities.filter((e) => e.type === "gem" && gap(e.position, at) < 48).length;
+
+describe("Mail round", () => {
+  it("posts out of order with a guest, saves each flag, and leaves parcel delivery available", async () => {
+    const seed = 23;
+    const setup = await openWorld(seed);
+    let id: string;
+    let stops: readonly PositionComponent[];
+    const beside = ({ wx, wy }: PositionComponent) => ({ wx, wy: wy + 24 });
+    const flags = (quest: QuestView) =>
+      stops.map(({ wx, wy }) =>
+        collectQuestThings({ x: wx, y: wy, zoom: 1, viewportWidth: 400, viewportHeight: 400 }, [
+          quest,
+        ]).map(({ item }) => item),
+      );
+    try {
+      const { server, transport } = setup;
+      await wait(server, 90);
+      const offered = required(setup.quest(undefined, "mail-round"));
+      id = offered.id;
+      const plan = planOf(seed, offered);
+      stops = required(stepOf(plan, 0).things);
+      const [first, , third] = stops.map(beside);
+      await server.loadWorld(setup.meta.id, {
+        x: plan.giver.wx / 16 - 1,
+        y: plan.giver.wy / 16 + 2,
+        generation: setup.generation,
+      });
+      await wait(server, 30);
+      const host = server.getLocalSession();
+      const player = host.player;
+      const quest = () => required(setup.quest(id, "mail-round"));
+      const parcel = async (action: PostalAction, propId: number) => {
+        const requestId = nextRequest++;
+        transport.clientSend("local", { type: "farm-action", action, propId, requestId });
+        await wait(server, 16);
+        expect(
+          transport
+            .messagesOfType("local", "request-error")
+            .find((reply) => reply.requestId === requestId),
+        ).toBeUndefined();
+      };
+      const inventory = () => host.gameplaySession.inventory ?? EMPTY_INVENTORY;
+      expect(flags(quest())).toEqual([[], [], []]);
+      setBodyPose(player, required(first));
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(quest().progress).toBe(0);
+
+      setBodyPose(player, beside(plan.giver));
+      await wait(server, 30);
+      expect(questChoice(player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Help",
+        picture: { item: "letters", mark: "?" },
+        status: "Help me post the letters!",
+      });
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(questCarried(quest())).toBe("letters");
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const dispatch = required(
+        server.propManager.props.find(
+          (prop) => prop.type === "prop-civic-dispatch" && gap(prop.position, plan.giver) < 256,
+        ),
+      );
+      setBodyPose(player, beside(dispatch.position));
+      await parcel("collect-parcel", dispatch.id);
+      expect(itemCount(inventory(), PARCEL)).toBe(1);
+
+      const at = required(third);
+      server.teleport(host, at.wx, at.wy);
+      await server.settle();
+      await wait(server, 30);
+      expect(questChoice(player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Post",
+        picture: { item: "letters", mark: "heart" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(quest()).toMatchObject({ progress: 1, got: 4 });
+      expect(flags(quest())).toEqual([[], [], ["mailbox-flag"]]);
+      expect(itemCount(inventory(), PARCEL)).toBe(1);
+      expect(questChoice(player, server.entityManager.entities, [quest()])).toBeUndefined();
+      const postal = postalChoice(player, server.propManager.props, inventory())?.request;
+      expect(postal).toMatchObject({ action: "deliver-parcel" });
+      if (!postal || !("propId" in postal)) throw new Error("No parcel delivery at the mailbox");
+      const gems = host.gameplaySession.gemsCollected;
+      await parcel("deliver-parcel", postal.propId);
+      expect(itemCount(inventory(), PARCEL)).toBe(0);
+      expect(host.gameplaySession.gemsCollected).toBe(gems + 1);
+      expect(quest()).toMatchObject({ progress: 1, got: 4 });
+    } finally {
+      await setup.server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server, transport } = resumed;
+      const host = server.getLocalSession();
+      const quest = () => required(resumed.quest(id, "mail-round"));
+      const [first, second] = stops.map(beside);
+      await wait(server, 30);
+      expect(quest()).toMatchObject({ progress: 1, got: 4, holderId: host.player.id });
+      expect(questCarried(quest())).toBe("letters");
+      expect(flags(quest())).toEqual([[], [], ["mailbox-flag"]]);
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      setBodyPose(guest.player, required(first));
+      expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
+      expect(quest()).toMatchObject({ progress: 1, got: 5 });
+      expect(flags(quest())).toEqual([["mailbox-flag"], [], ["mailbox-flag"]]);
+      setBodyPose(host.player, required(second));
+      const gems = gemsNear(server, required(stops[1]));
+      const before = gems();
+      expect(await request(resumed, "quest-step", id)).toBeUndefined();
+      expect(await request(resumed, "quest-step", id)).toBeDefined();
+      expect(quest().progress).toBe(2);
+      expect(questCarried(quest())).toBeUndefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 30);
+      const saved = required(reopened.quest(id, "mail-round"));
+      expect(saved.progress).toBe(2);
+      expect(flags(saved)).toEqual([["mailbox-flag"], ["mailbox-flag"], ["mailbox-flag"]]);
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
 
 describe("the lost-pet quest of the town a new world starts in", () => {
   // Seeds 1 and 42 start beside a lost cat, seed 7 beside a lost dog.

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CHUNK_SIZE, ELEVATION_PX, TILE_SIZE } from "../../config/constants.js";
-import type { QuestView } from "../../quests/Quest.js";
+import type { PositionComponent } from "../../entities/Entity.js";
+import { type QuestView, questStepNow } from "../../quests/Quest.js";
 import {
   type QuestTrail,
   questTrails,
@@ -10,6 +11,11 @@ import {
 import { chunkKey } from "./FirstPersonChunks.js";
 import { MergedFaces } from "./FirstPersonFaces.js";
 import { pixelTexture } from "./FirstPersonImages.js";
+
+export interface QuestTrailSource {
+  readonly quests: readonly QuestView[];
+  readonly viewer: PositionComponent;
+}
 
 const STAMP_RADIUS = 4;
 const CELL_RADIUS = 6; // Leaves room for the corners of a rotated stamp.
@@ -33,6 +39,7 @@ interface TrailGround {
  * rendered terrain contribute geometry. */
 export class FirstPersonQuestTrails {
   private source: readonly QuestView[] | undefined;
+  private guided = false;
   private trails: readonly QuestTrail[] = [];
   private tiles = new Map<string, TrailTile[]>();
   private readonly mounted = new Map<string, { terrain: TrailGround; tiles: TrailTile[] }>();
@@ -49,10 +56,15 @@ export class FirstPersonQuestTrails {
   update(
     quests: readonly QuestView[] | undefined,
     chunks: ReadonlyMap<string, { terrain?: TrailGround }>,
+    viewer?: PositionComponent,
   ): void {
-    if (quests !== this.source) {
+    const changed = quests !== this.source;
+    if (changed) {
       this.source = quests;
-      const trails = quests ? questTrails(quests) : [];
+      this.guided = quests?.some((quest) => !!questStepNow(quest)?.thingTrails) ?? false;
+    }
+    if (changed || this.guided) {
+      const trails = questTrails(quests ?? [], viewer);
       if (!sameQuestTrails(this.trails, trails)) {
         this.trails = trails;
         this.tiles = indexTiles(trails);

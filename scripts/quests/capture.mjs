@@ -3,12 +3,12 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
 // `--quest` chooses a lost pet (the default), a delivery, a fetch, a cat in a tree,
-// one of the easy ones in a park, the picnic, planting a tree, lighting lanterns, or mending Teddy;
+// one of the easy ones in a park, the picnic, planting a tree, lighting lanterns, mending Teddy, or posting mail;
 // `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -35,8 +35,9 @@ const picnic = wanted === "picnic";
 const planting = wanted === "plant-tree";
 const lanterns = wanted === "light-lanterns";
 const teddy = wanted === "teddy-clinic";
+const mail = wanted === "mail-round";
 const kind =
-  easy || picnic || planting || lanterns || teddy
+  easy || picnic || planting || lanterns || teddy || mail
     ? wanted
     : present
       ? "delivery"
@@ -78,7 +79,7 @@ try {
     if (response.status() >= 400) report.missing.push(`${response.status()} ${response.url()}`);
   });
   await page.goto(`${origin}/tools.html`);
-  const seed = Number(option("seed", planting || teddy ? "4" : "1"));
+  const seed = Number(option("seed", mail ? "23" : planting || teddy ? "4" : "1"));
   const generation = await page.evaluate(async (seed) => {
     const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
     return createDescriptor("regional", seed);
@@ -127,6 +128,7 @@ try {
           spread: quest?.spread ?? null,
           parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
+          ...(kind === "mail-round" ? { thingTrails: quest?.steps[0]?.thingTrails ?? [] } : {}),
           tool: quest?.steps[0]?.tool ?? null,
           hand: g.stateView.inventory?.slots[g.stateView.inventory.selected ?? -1]?.item ?? null,
           picture: quest?.picture,
@@ -148,23 +150,26 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText: teddy
-      ? "Teddy clinic"
-      : planting || lanterns
-        ? lanterns
-          ? "Light the lanterns"
-          : "Plant a tree"
-        : picnic
-          ? "A picnic"
-          : easy
-            ? EASY[wanted]
-            : present
-              ? "Deliver"
-              : fetching
-                ? "Fetch"
-                : rescue
-                  ? "Cat in a tree"
-                  : "Lost",
+    hasText:
+      mail || teddy
+        ? mail
+          ? "Mail round"
+          : "Teddy clinic"
+        : planting || lanterns
+          ? lanterns
+            ? "Light the lanterns"
+            : "Plant a tree"
+          : picnic
+            ? "A picnic"
+            : easy
+              ? EASY[wanted]
+              : present
+                ? "Deliver"
+                : fetching
+                  ? "Fetch"
+                  : rescue
+                    ? "Cat in a tree"
+                    : "Lost",
   });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
@@ -241,6 +246,31 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (mail) {
+    await stage(1);
+    await shoot("3-letters-and-trail");
+    let from = quest.giver;
+    let bits = 0;
+    // Use a different order from the generated list. Each approach ends south of its box.
+    for (const index of [1, 0, 2]) {
+      const path = quest.thingTrails[index].find(
+        ([start]) => start.wx === from.wx && start.wy === from.wy,
+      );
+      if (!path) throw new Error(`Missing route to mailbox ${index + 1}`);
+      for (const point of path.slice(1, -1)) await walkTo(point, 8);
+      from = path.at(-1);
+      await walkTo(from, 6);
+      if (!(await state()).prompt.includes("Post")) throw new Error("Missing Post prompt");
+      await shoot(`4-mailbox-${index + 1}-post-prompt`);
+      await page.keyboard.press("KeyE");
+      bits |= 1 << index;
+      if (bits === 7) await stage(2);
+      else await got(bits);
+      await shoot(`5-mailbox-${index + 1}-flag-up`, bits === 7 ? 120 : 700);
+    }
+    await shoot("6-flag-afterwards", 6000);
+    throw "finished";
+  }
   if (teddy) {
     const beside = (at) => walkTo({ wx: at.wx - 4, wy: at.wy + 20 });
     const press = async (word, next) => {

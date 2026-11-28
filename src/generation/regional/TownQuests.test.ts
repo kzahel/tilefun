@@ -20,6 +20,7 @@ import { overviewSteps } from "../Overview.js";
 import { civicPaving } from "./CivicSites.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import { lanternQuest } from "./LanternQuest.js";
+import { mailRoundQuest } from "./MailRoundQuest.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { frontPaths } from "./QuestDoors.js";
@@ -136,6 +137,85 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("mail rounds", () => {
+  it("uses three streamed blue boxes at the eight postal sites with enough boxes", () => {
+    let postalSites = 0;
+    let offered = 0;
+    for (const [, name, { generator, plan, quests }] of TOWNS) {
+      const site = plan.civicSites?.find(({ kind }) => kind === "postal-depot" || kind === "post");
+      const mail = quests.find(({ kind }) => kind === "mail-round");
+      const boxes = [...(plan.neighborhoodProps ?? []), ...(site?.props ?? [])].filter(
+        ({ propType }) => propType === "prop-civic-mailbox",
+      );
+      expect(!!mail, name).toBe(!!site && boxes.length >= 3);
+      if (site) postalSites++;
+      if (!site || !mail) continue;
+      offered++;
+      expect(site.kind).toBe("postal-depot");
+      expectClearGround(generator, mail.giver);
+      expect(mail.giver.wy / 16).toBeCloseTo(site.bounds.maxY - 0.75);
+      expect(mail.giver.wx / 16).toBeGreaterThan(site.bounds.minX);
+      expect(mail.giver.wx / 16).toBeLessThan(site.bounds.maxX);
+      expect(mail.steps).toHaveLength(1);
+      const post = step(mail, 0);
+      expect(post).toMatchObject({ do: "use", word: "Post", result: { item: "mailbox-flag" } });
+      const stops = required(post.things);
+      const paths = required(post.thingTrails);
+      expect(new Set(stops.map(({ wx, wy }) => `${wx},${wy}`)).size).toBe(3);
+      expect(paths).toHaveLength(3);
+      const arrivals = paths.map((routes) => required(routes[0]?.at(-1)));
+      for (const [i, box] of stops.entries()) {
+        const routes = required(paths[i]);
+        const arrival = required(arrivals[i]);
+        expect(boxes.some((p) => gap(p, box) === 0)).toBe(true);
+        expect(
+          generator
+            .placements(Math.floor(box.wx / 256), Math.floor(box.wy / 256), new Set())
+            .placements.some((p) => p.propType === "prop-civic-mailbox" && gap(p, box) === 0),
+        ).toBe(true);
+        expectClearGround(generator, { ...mail.giver, ...arrival });
+        expect(gap(box, arrival)).toBeLessThan(QUEST_REACH);
+        expect(routes.map((route) => route[0])).toEqual([
+          { wx: mail.giver.wx, wy: mail.giver.wy },
+          ...arrivals.filter((_, n) => n !== i),
+        ]);
+        for (const path of routes) {
+          expect(path.at(-1)).toEqual(arrival);
+          expectSidewalkTrail(plan, path);
+        }
+      }
+      expect(Math.min(...paths.map((routes) => walk(required(routes[0]))))).toBeLessThan(2450);
+    }
+    expect(postalSites).toBe(29);
+    expect(offered).toBe(8);
+  });
+
+  it("lists the round at its postal worker and skips a missing front path or missing boxes", () => {
+    const [seed, name, { plan, quests }] = required(
+      TOWNS.find(([, , town]) => town.quests.some(({ kind }) => kind === "mail-round")),
+    );
+    const mail = required(quests.find(({ kind }) => kind === "mail-round"));
+    const overview = overviewSteps(regionalWorld(seed), {
+      bounds: plan.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    expect(result.value.outings).toContainEqual({
+      id: mail.id,
+      kind: "quest",
+      name: `${name} · Mail round`,
+      arrival: { x: mail.giver.wx / 16 - 1, y: mail.giver.wy / 16 + 2 },
+    });
+    const others = quests.filter((quest) => quest !== mail);
+    expect(mailRoundQuest({ ...plan, entrancePaths: [] }, seed, others)).toBeUndefined();
+    expect(mailRoundQuest({ ...plan, neighborhoodProps: [] }, seed, others)).toBeUndefined();
+    expect(mailRoundQuest({ ...plan, civicSites: [] }, seed, others)).toBeUndefined();
+  });
+});
 
 describe("planting a tree at a town's nursery", () => {
   it("finds a clear park and a clear route in every sampled nursery town", () => {
@@ -525,7 +605,9 @@ describe("a town's whole set of quests", () => {
       expect(
         town.quests.filter(
           (quest) =>
-            !["picnic", "plant-tree", "light-lanterns", "teddy-clinic"].includes(quest.kind),
+            !["picnic", "plant-tree", "light-lanterns", "teddy-clinic", "mail-round"].includes(
+              quest.kind,
+            ),
         ),
       ).toEqual([
         town.quest,

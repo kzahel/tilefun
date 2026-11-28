@@ -138,61 +138,59 @@ export class RealmQuests {
   }
 
   views(): QuestView[] {
-    return [...this.quests.values()].map((quest) => {
-      const { plan, progress, got, led, giver, pet, petAt, holderId } = quest;
-      const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
-      const treed = plan.pet?.tree && this.role(plan.pet.featureId, quest)?.part === "treed";
-      return {
-        id: plan.id,
-        kind: plan.kind,
-        offer: plan.offer,
-        ...(plan.feedback ? { feedback: plan.feedback } : {}),
-        ...(plan.word ? { word: plan.word } : {}),
-        picture: plan.picture,
-        progress,
-        ...(got ? { got } : {}),
-        ...(led ? { led } : {}),
-        ...(plan.spread ? { spread: at(plan.spread) } : {}),
-        giver: at(plan.giver),
-        ...(giver ? { giverId: giver.id } : {}),
-        ...(plan.handed ? { handed: plan.handed } : {}),
-        ...(plan.showHandoffs ? { showHandoffs: true as const } : {}),
-        steps: plan.steps.map((step) => this.stepView(quest, step)),
-        ...(plan.pet
-          ? {
-              pet: {
-                type: plan.pet.type,
-                at: at(petAt),
-                ...(pet ? { id: pet.id } : {}),
-                ...(treed ? { treed: true as const } : {}),
-              },
-            }
-          : {}),
-        ...(holderId === undefined ? {} : { holderId }),
-      };
-    });
+    return [...this.quests.values()].map((quest) => this.view(quest));
+  }
+
+  private view(quest: Tracked): QuestView {
+    const { plan, progress, got, led, giver, pet, petAt, holderId } = quest;
+    const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
+    const treed = plan.pet?.tree && this.role(plan.pet.featureId, quest)?.part === "treed";
+    return {
+      id: plan.id,
+      kind: plan.kind,
+      offer: plan.offer,
+      ...(plan.feedback ? { feedback: plan.feedback } : {}),
+      ...(plan.word ? { word: plan.word } : {}),
+      picture: plan.picture,
+      progress,
+      ...(got ? { got } : {}),
+      ...(led ? { led } : {}),
+      ...(plan.spread ? { spread: at(plan.spread) } : {}),
+      giver: at(plan.giver),
+      ...(giver ? { giverId: giver.id } : {}),
+      ...(plan.handed ? { handed: plan.handed } : {}),
+      ...(plan.showHandoffs ? { showHandoffs: true as const } : {}),
+      steps: plan.steps.map((step) => this.stepView(quest, step)),
+      ...(plan.pet
+        ? {
+            pet: {
+              type: plan.pet.type,
+              at: at(petAt),
+              ...(pet ? { id: pet.id } : {}),
+              ...(treed ? { treed: true as const } : {}),
+            },
+          }
+        : {}),
+      ...(holderId === undefined ? {} : { holderId }),
+    };
   }
 
   private stepView(quest: Tracked, step: QuestStepPlan): QuestStepView {
-    const { who } = step.spot;
+    const { spot, parts, things, trail, ...presentation } = step;
+    const { who } = spot;
     const actor =
       who === "giver" ? quest.giver : who === "pet" ? quest.pet : this.person(quest, step);
     const { wx, wy } = who === "pet" ? quest.petAt : questSpotAt(quest.plan, step);
     const view: QuestStepView = {
-      do: step.do,
+      ...presentation,
       spot: who,
       at: { wx, wy },
-      trail: step.trail.map((p) => ({ wx: p.wx, wy: p.wy })),
-      line: step.line,
+      trail: trail.map((p) => ({ wx: p.wx, wy: p.wy })),
     };
     if (actor) view.actorId = actor.id;
-    if (step.item) view.item = step.item;
-    if (step.things) view.things = step.things.map((p) => ({ wx: p.wx, wy: p.wy }));
-    if (step.tool) view.tool = step.tool;
-    if (step.result) view.result = step.result;
-    if (step.destination) view.destination = step.destination;
-    if (step.parts)
-      view.parts = step.parts.map((part) => {
+    if (things) view.things = things.map((p) => ({ wx: p.wx, wy: p.wy }));
+    if (parts)
+      view.parts = parts.map((part) => {
         const person = this.person(quest, part);
         const { wx, wy } = questSpotAt(quest.plan, part);
         return {
@@ -203,7 +201,6 @@ export class RealmQuests {
           ...(part.things ? { things: part.things.map((p) => ({ wx: p.wx, wy: p.wy })) } : {}),
         };
       });
-    if (step.word) view.word = step.word;
     return view;
   }
 

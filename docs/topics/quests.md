@@ -1,8 +1,8 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, and Teddy clinic at hospitals and clinics with room. Owner play review pending.
-Updated: 2026-11-28.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, and Mail round at postal sites with enough blue boxes. Owner play review pending.
+Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
 overhead needs help, and a `?` marks where to finish. The player is about six and
@@ -24,6 +24,8 @@ A town with a memorial garden and room along its path offers Light the
 lanterns (26 of 54 sampled towns, including all 26 with a memorial garden).
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
+Mail round is planned in 8 of 54 sampled towns. All eight have parcel depots
+and enough blue boxes to make the round.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -250,6 +252,35 @@ and 18 at the medical entrance. Both actors need clear ground and
 enough separation for a walk. Existing standing person sprites represent
 the child and doctor, with Teddy drawn at chest height.
 
+## Mail round
+
+Find **Town · Mail round** on the Map. The postal worker waits on the front
+path of a parcel depot or post office.
+
+1. **Help.** The worker says "Help me post the letters!" Accepting puts a
+   bundle of envelopes overhead and starts the line "Post one in each mailbox!"
+2. **Post.** Gold question marks identify three blue mailboxes. The trail
+   leads along the sidewalks toward the nearest unfinished box. Use **Post**
+   with Interact (E, controller Y, or a tap). Any co-op player can post at any
+   box in any order. A red flag rises, a star pops with a chime, and one of
+   the three envelopes brightens on the chip.
+3. **Finish.** The last box pays five gems. All three envelopes light up and
+   "All delivered! Thank you!" is read aloud. The offer leaves the Map and
+   the flags stay up, including after reopening the world.
+
+The planner uses existing blue boxes and checks the sidewalk approaches in
+both directions. The closest first walk is about 1,140–2,440 world pixels
+in the sample. The two shorter legs that link the three boxes run about
+730–1,450 pixels each. The existing city layout sometimes puts the boxes a
+block or more apart. Keeping the existing boxes makes those rounds longer
+than the short route proposed in the plan. Eight of 19 sampled depots have
+enough boxes. Each of the 10 sampled post offices has two blue boxes in
+town including its own.
+
+The usual one-gem parcel delivery uses its own inventory. When a box has
+both actions, **Post** comes up first. **Deliver parcel** is available there
+once the letter is posted.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each quest happens once per town, and
@@ -290,10 +321,11 @@ have two people with different quests.
   high five has no steps and is done by accepting it; a picnic is
   `gather, give`; planting is one `use` with a sapling handed over on accepting,
   lighting is one `use` at three lanterns with a taper handed over on accepting,
-  and Teddy clinic is `give, take, give` with the torn teddy handed over on accepting.
+  Teddy clinic is `give, take, give` with the torn teddy handed over on accepting,
+  and Mail round is one `use` at three mailboxes with letters handed over on accepting.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
-  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`) only labels the formula a
+  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -310,6 +342,15 @@ have two people with different quests.
   size for good. Replicas get the result in the step view and use `got` for
   the active step and `progress` for finished steps. A quest ending with this
   step puts the reward at the place that completed it.
+- **A multi-place `use` can target fixtures and guide each player.**
+  With `fixtureHeight`, a gold question mark sits above each unfinished
+  fixture and the result is drawn at that height once done. The chip fills
+  in the same item picture at each stop. Optional `thingTrails` give
+  walkable approaches indexed by thing. The top-down renderer selects the
+  nearest unfinished thing to the view's player, or to the shared camera
+  on a shared screen, and uses the closest leg of an approach. Terrain
+  batches are reused while the chosen route and its terrain stay the same.
+  The existing progress bits save and replicate each result.
 - **A `give` can leave a `result` with its recipient.** After that step,
   the view draws the picture on the resident actor at chest height. The
   authority keeps resolving the recipient after completion, including
@@ -402,6 +443,8 @@ have two people with different quests.
   keeper and a neighbour; `treeRescueQuest`: a park's oak and spare cat, the
   owner under it and the ladder's keeper; `SHOP_ITEMS`: what each building has). `generation/OverviewVenues.ts` lists them for
   the Map.
+- `generation/regional/MailRoundQuest.ts` selects the postal frontage, existing
+  mailboxes and their sidewalk routes.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion and reward, save and views.
   `server/QuestFriends.ts`: a called friend following, lost, arrived and staying.
@@ -412,13 +455,15 @@ have two people with different quests.
   `ui/QuestMarkerArt.ts` (drawing) and `ui/QuestItemArt.ts` (each item's picture); `scenes/questPlay.ts` (sounds, speech,
   per-view overlays). `FarmControl.ts` and the guest prompt renderer in
   `scenes/playViews.ts` can draw the quest's item beside its action and input hint.
-- `quests/QuestTrail.ts` spaces the trail marks. `FirstPersonQuestTrails.ts`
+- `quests/QuestTargets.ts` finds the nearest unfinished thing for prompts,
+  authority and guidance. `quests/QuestTrail.ts` selects the route and spaces
+  the trail marks. `FirstPersonQuestTrails.ts`
   batches them in the world scene, caching tile geometry until the trail or its
   rendered terrain changes.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
-  `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`
-  or `teddy-clinic`). When it stops early it
+  `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
+  `teddy-clinic` or `mail-round`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -460,6 +505,11 @@ have two people with different quests.
   host stays home. Replication switches the held picture to the bandaged
   teddy, which returns after reopening mid-quest. The final handoff pays
   once and the saved teddy draws with the child after reopening.
+  For Mail round on seed 23, the server refuses premature, distant and repeat
+  posts. A guest posts out of order, the first flag and letter bundle survive
+  reopening mid-quest, and the final post pays five gems once. All flags draw
+  after reopening again. The same box accepts an ordinary parcel after its
+  letter and pays one gem without advancing the round.
 - `wildlife/PetLead.test.ts`, `wildlife/TreedPet.test.ts`,
   `generation/regional/TownQuests.test.ts` (every town in two regions, every
   quest: clear ground, sidewalk-only trails, nobody standing on anybody else, at
@@ -470,7 +520,9 @@ have two people with different quests.
   the clear gate and lanterns in all 26 memorial gardens with omission when
   the gate is missing or the path blocked, children and doctors at all 32
   medical sites with clear fronts and omission when an entrance or a free
-  spot is missing, and Map listing), `quests/Quest.test.ts`,
+  spot is missing, and the eight mail rounds among 29 postal sites, each on
+  three distinct streamed boxes with sidewalk routes and a Map listing),
+  `quests/Quest.test.ts`,
   `ui/QuestMarkers.test.ts`, and a prompt case
   in `client/PlaceControls.test.ts`.
 
@@ -501,6 +553,14 @@ have two people with different quests.
   with the child, with zero page errors or missing responses. All 757 focused
   quest, trail and input tests passed. Audible speech and chimes, physical
   controller and touch, and owner play review remain open.
+- Mail round was played from the Map to the reward by keyboard in Willowfield
+  in bundled Chromium (2026-12-18, seed 23). The capture shows the Post prompt, gold
+  questions, changing trail and envelopes, and the raised flags. It reported
+  zero page errors or missing responses. The marker test checks that different
+  viewers can be guided to different unfinished boxes. All 759 focused quest
+  and input tests, typecheck and changed-file Biome passed. A wider renderer
+  run passed 796 tests and reproduced the same tree-house cutaway assertion
+  failure on the parent commit.
 
 ## Gaps and next work
 
@@ -531,8 +591,12 @@ have two people with different quests.
 
 - **Owner and child play review** of the whole loop, including the spoken lines
   on the child's device. Speech is English only.
-- **First person and headset views** draw the tracker chip and prompts but not
-  the world marks; they use the fixed camera's projection, as player markers do.
+- **World marks and mailbox flags** appear in top-down views through the fixed
+  camera's projection. First-person and headset views draw the chip and prompts.
+- **Mailbox flags stay at their planned locations.** Editing a mailbox out of
+  the world leaves its quest stop usable and the flag can still be raised there.
+  Audible speech and chimes, physical controller and touch, and family play
+  review of the round remain open.
 - **A led dog walks with its ordinary walk clip** at a faster pace; the two
   newer dog coats were authored for a very slow walk, so their feet slide.
 - **Deleting the giver or the dog in Edit** leaves the quest unfinishable.

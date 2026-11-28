@@ -5,7 +5,6 @@ import type { Spritesheet } from "../../assets/Spritesheet.js";
 import { CHUNK_SIZE_PX, VIEW_BACKDROP_CSS } from "../../config/constants.js";
 import type { Entity } from "../../entities/Entity.js";
 import type { Prop } from "../../entities/Prop.js";
-import type { QuestView } from "../../quests/Quest.js";
 import type { Atmosphere } from "../../sky/Atmosphere.js";
 import type { World } from "../../world/World.js";
 import { observerInsideRoom, roomObserver } from "../collectScene.js";
@@ -53,7 +52,7 @@ import {
   texturedMesh,
 } from "./FirstPersonPropMeshes.js";
 import { type PropSurface, surfaceUnder } from "./FirstPersonProps.js";
-import { FirstPersonQuestTrails } from "./FirstPersonQuestTrails.js";
+import { FirstPersonQuestTrails, type QuestTrailSource } from "./FirstPersonQuestTrails.js";
 import { FirstPersonRoomScene } from "./FirstPersonRoomScene.js";
 import { BlobShadows, DynamicShadows, plainShadow, SunShadows } from "./FirstPersonShadows.js";
 import {
@@ -132,8 +131,8 @@ export interface FirstPersonFrame {
   readonly underlay?: readonly OverlayDraw[] | undefined;
   /** Play's particles and surface marks for this frame (`EffectQuads`). */
   readonly effects?: readonly EffectItem[] | undefined;
-  /** Outdoor top-down quest trails. */
-  readonly quests?: readonly QuestView[] | undefined;
+  /** Outdoor top-down quest trails and the view's position for choosing a route. */
+  readonly questTrails?: QuestTrailSource | undefined;
   /** The sky over the view: night's tint, rain and lightning. None is a clear day. */
   readonly atmosphere?: Atmosphere | undefined;
   /**
@@ -437,7 +436,7 @@ export class FirstPersonView {
     this.stats.meshes = this.faces.count + this.ground.meshes + cards.meshes;
     // A diagnostic fixture without terrain shows its plain background instead.
     this.groundRoot.visible = frame.background === undefined;
-    this.questTrails.update(frame.quests, this.chunks);
+    this.questTrails.update(frame.questTrails?.quests, this.chunks, frame.questTrails?.viewer);
     // Outdoor fog follows the selected distance, independently of chunk arrival.
     // Without fog nothing hides far casters: the sun map's own reach decides.
     const fogEnd = fog ? frame.drawRadius : Infinity;
