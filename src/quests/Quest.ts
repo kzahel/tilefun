@@ -1,5 +1,6 @@
 import type { PositionComponent } from "../entities/Entity.js";
 import type { ActorPlacement } from "../generation/Generator.js";
+import type { QuestDeliveryPlan, QuestDeliveryView } from "./QuestDelivery.js";
 import type { QuestItem, QuestTool } from "./QuestItems.js";
 
 export {
@@ -28,12 +29,22 @@ export {
  * - `home`: the pets are walked home; this step finishes by itself.
  * - `collect`: several things lying about are walked over; no button.
  * - `gather`: several `parts` in any order, each done its own way (see below).
+ * - `deliver`: bring a driven vehicle or its load to a marked spot; no button.
  * - `match`: choose one of several pictured things by pressing beside it.
  *
  * A quest with no steps finishes when accepted.
  * Prompts, marks and the authority all read the steps, never the kind.
  */
-export type QuestVerb = "take" | "call" | "give" | "use" | "home" | "collect" | "gather" | "match";
+export type QuestVerb =
+  | "take"
+  | "call"
+  | "give"
+  | "use"
+  | "home"
+  | "collect"
+  | "gather"
+  | "match"
+  | "deliver";
 /** How one part of a `gather` step is done. */
 export type QuestPartVerb = "take" | "collect" | "bring";
 /** The formula a quest was planned from: a label for the Map, tests and tools. */
@@ -56,7 +67,8 @@ export type QuestKind =
   | "buried-treasure"
   | "lake-ball"
   | "right-flower"
-  | "hens-out";
+  | "hens-out"
+  | "sort-pallet";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -127,6 +139,7 @@ export interface QuestStepPlan {
   readonly parts?: readonly QuestPartPlan[];
   /** `match`: the pictured choices and the friendly line for a different pick. */
   readonly match?: QuestMatch;
+  readonly delivery?: QuestDeliveryPlan;
   /** `use`: the picture left at each completed place. When provided, `item`
    * shows there at the same size until done. `give`: the picture left
    * with the recipient. */
@@ -253,6 +266,9 @@ export interface QuestStepView {
   tool?: QuestTool;
   parts?: QuestPartView[];
   match?: QuestMatch;
+  delivery?: QuestDeliveryView;
+  /** Half the width of a delivery step’s painted ground square. */
+  square?: number;
   result?: QuestResult;
   resultsInOrder?: QuestStepPlan["resultsInOrder"];
   effect?: QuestStepPlan["effect"];

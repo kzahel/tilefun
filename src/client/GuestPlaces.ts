@@ -106,11 +106,14 @@ class GuestPlace {
       this.farm = undefined;
       this.hotbarReady = false;
       this.hotbar.update(undefined, false, false);
+      seat.forkliftControlsId = undefined;
       seat.prompts = [];
       return;
     }
     const busy = host.doorPresentation.busy;
     this.vehicle = vehicleChoice(view, ready && host.playing);
+    if (this.vehicleLocked || host.overlayOpen || this.forks !== seat.forkliftControlsId)
+      seat.forkliftControlsId = undefined;
     const doorAllowed =
       !this.vehicle.request && !this.vehicle.equipment && ready && !host.overlayOpen;
     this.door = doorChoice(view, doorAllowed);
@@ -163,7 +166,7 @@ class GuestPlace {
   /** The vehicle prompt claims the key ahead of the door, as seat 0's does. */
   private enter(): void {
     const { host } = this;
-    if (!host.playing || host.inputBlocked) return;
+    if (!host.playing || host.inputBlocked || this.seat.forkliftControlsId !== undefined) return;
     const request = this.vehicle?.request;
     if (!request) {
       const farm = this.farm?.request;
@@ -189,11 +192,19 @@ class GuestPlace {
     );
   }
 
+  private get forks(): number | undefined {
+    return this.vehicle?.workArm?.kind === "forklift" ? this.vehicle.workArm.id : undefined;
+  }
+
   private equip(): void {
-    const { host } = this;
-    const equipment = this.vehicle?.equipment;
-    if (host.playing && !host.inputBlocked && equipment && !this.vehicleLocked)
-      this.board(equipment.request);
+    const { host, seat } = this;
+    if (!host.playing || host.overlayOpen || this.vehicleLocked) return;
+    if (this.forks !== undefined) {
+      const opening = seat.forkliftControlsId === undefined;
+      seat.clear();
+      seat.cancel();
+      if (opening) seat.forkliftControlsId = this.forks;
+    } else if (this.vehicle?.equipment) this.board(this.vehicle.equipment.request);
   }
 
   private get vehicleLocked(): boolean {
@@ -249,6 +260,16 @@ class GuestPlace {
     };
     const lines: SeatPrompt[] = [];
     const { vehicle, door } = this;
+    if (this.seat.forkliftControlsId !== undefined) {
+      const up = this.seat.input?.hint("move_up") || "Stick ↑";
+      const down = this.seat.input?.hint("move_down") || "Stick ↓";
+      return [
+        `Raise forks · ${up}`,
+        `Lower forks · ${down}`,
+        `Back to driving${hint("vehicle_recover")}`,
+      ];
+    }
+    if (this.forks !== undefined) lines.push(`Work forks${hint("vehicle_recover")}`);
     if (vehicle?.equipment) lines.push(`${vehicle.equipment.label}${hint("vehicle_recover")}`);
     if (vehicle?.request) lines.push(`${vehicle.label}${hint("enter_place")}`);
     else if (door?.request) lines.push(`${door.label}${hint("enter_place")}`);

@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -41,6 +41,7 @@ const campfire = wanted === "campfire";
 const treasure = wanted === "buried-treasure";
 const lakeBall = wanted === "lake-ball";
 const flower = wanted === "right-flower";
+const salvage = wanted === "sort-pallet";
 const hens = wanted === "hens-out";
 const kind =
   easy ||
@@ -54,7 +55,8 @@ const kind =
   treasure ||
   lakeBall ||
   flower ||
-  hens
+  hens ||
+  salvage
     ? wanted
     : present
       ? "delivery"
@@ -86,7 +88,7 @@ try {
     channel: "chromium",
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  if (flower || hens)
+  if (flower || hens || salvage)
     await page.addInitScript(() => {
       const say = speechSynthesis.speak.bind(speechSynthesis);
       window.questSpeech = [];
@@ -108,7 +110,7 @@ try {
   const seed = Number(
     option(
       "seed",
-      suitcase || treasure || lakeBall || flower || hens
+      suitcase || treasure || lakeBall || flower || hens || salvage
         ? "2026"
         : mail
           ? "23"
@@ -166,6 +168,17 @@ try {
                 })),
               }
             : {}),
+          ...(kind === "sort-pallet"
+            ? {
+                delivery: quest?.steps[0]?.delivery,
+                mount: g.stateView.playerEntity.parentId,
+                gear: g.stateView.entities
+                  .filter(
+                    (e) => e.type === "vehicle-v1:forklift" || e.type === "construction-pallet",
+                  )
+                  .map((e) => ({ id: e.id, ...e.position, z: e.wz ?? 0 })),
+              }
+            : {}),
           friend: quest?.steps.find((step) => step.spot === "person")?.at ?? null,
           place:
             quest?.steps.find((step) => step.spot === "place" && step.do !== "collect")?.at ?? null,
@@ -220,9 +233,10 @@ try {
     "lake-ball": "Ball on the water",
     "right-flower": "The right flower",
     "hens-out": "Hens are out",
+    "sort-pallet": "Sort the pallet",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
-  if (treasure || lakeBall || flower || hens) {
+  if (treasure || lakeBall || flower || hens || salvage) {
     const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
     await settledMap.waitFor();
     for (let i = 0; i < 2 && !(await places.count()); i++) {
@@ -238,7 +252,7 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
-  if (campfire || treasure || lakeBall || flower || hens)
+  if (campfire || treasure || lakeBall || flower || hens || salvage)
     questId = await pick.getAttribute("data-outing-id");
   await pick.click();
   await shoot("0-map-with-quests");
@@ -307,6 +321,59 @@ try {
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  if (salvage) {
+    await stage(1);
+    await page.waitForFunction((id) => {
+      const current = document
+        .querySelector("#game")
+        .__game.stateView.quests.find((q) => q.id === id);
+      return current?.steps[0]?.delivery?.load?.id !== undefined;
+    }, questId);
+    const { delivery, place } = await state();
+    const forklift = delivery.vehicle;
+    const pallet = delivery.load;
+    const gear = async (id) => (await state()).gear.find((entity) => entity.id === id);
+    const holdUntil = async (key, reached) => {
+      await page.keyboard.down(key);
+      try {
+        for (let i = 0; i < 200; i++) {
+          if (await reached()) return;
+          await page.waitForTimeout(20);
+        }
+        throw new Error(`Did not reach the target with ${key}: ${JSON.stringify(await state())}`);
+      } finally {
+        await page.keyboard.up(key);
+      }
+    };
+    await shoot("3-pallet-and-square-marked");
+    await walkTo({ wx: forklift.at.wx, wy: forklift.at.wy + 32 });
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      (id) => document.querySelector("#game").__game.stateView.playerEntity.parentId === id,
+      forklift.id,
+    );
+    await holdUntil("KeyW", async () => (await gear(forklift.id)).wx >= forklift.at.wx + 25);
+    await page.waitForTimeout(400);
+    await page.keyboard.press("KeyF");
+    await holdUntil("KeyI", async () => (await gear(pallet.id)).z >= 12);
+    await shoot("4-pallet-on-forks");
+    await page.keyboard.press("Escape");
+    await holdUntil("KeyS", async () => (await gear(pallet.id)).wx <= place.wx + 5);
+    await page.waitForTimeout(400);
+    await page.keyboard.press("KeyF");
+    await holdUntil("KeyK", async () => (await gear(pallet.id)).z < 1.5);
+    await page.keyboard.press("Escape");
+    await holdUntil("KeyS", async () => (await state()).progress === 2);
+    await stage(2);
+    await shoot("5-pallet-sorted");
+    report.speech = await page.evaluate(() => window.questSpeech);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    for (const line of ["Move the pallet for me!", "Use the forklift!", "All sorted. Thanks!"])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    throw "finished";
+  }
   if (hens) {
     await stage(1);
     await shoot("3-three-hens-to-call");

@@ -15,6 +15,8 @@ export class ClientSeat {
   composer = new SeatComposer();
   /** The place prompts a guest's view shows ("Drive car · '"); seat 0's are page controls. */
   prompts: readonly SeatPrompt[] = [];
+  /** Forklift whose controls this local guest has opened. */
+  forkliftControlsId: number | undefined;
   private jumpLatched = false;
   private cancelled = false;
 
@@ -55,12 +57,14 @@ export class ClientSeat {
     this.composer.cancel();
     this.jumpLatched = false;
     this.input?.clear();
+    this.forkliftControlsId = undefined;
   }
 
   /** Start afresh, as a new play scene does. */
   restart(): void {
     this.composer = new SeatComposer();
     this.jumpLatched = this.cancelled = false;
+    this.forkliftControlsId = undefined;
   }
 
   /** A message from this seat: seat 0 sends bare, a guest in its envelope. */

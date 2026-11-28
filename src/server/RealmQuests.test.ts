@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTestSetup, TestTransport } from "../../tests-support/RealmBrowser.test-helper.js";
 import { createCampfire } from "../entities/Campfire.js";
+import { CONSTRUCTION_PALLET } from "../entities/ConstructionCargo.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { OPEN_FARM_GATE } from "../farming/FarmGate.js";
 import { farmGateChoice } from "../farming/FarmInteraction.js";
@@ -14,10 +15,11 @@ import { lakeBallQuest } from "../generation/regional/LakeBallQuest.js";
 import { lakeBeach } from "../generation/regional/LakeShore.js";
 import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
 import { rightFlowerQuest } from "../generation/regional/RightFlowerQuest.js";
+import { sortPalletQuest } from "../generation/regional/SortPalletQuest.js";
 import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
 import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL, STICK } from "../inventory/Inventory.js";
 import { actorScope, encodeActor } from "../persistence/ActorRecords.js";
-import { setBodyPose } from "../physics/PhysicalEdits.js";
+import { setBodyPose, teleportBody } from "../physics/PhysicalEdits.js";
 import {
   QUEST_REWARD_GEMS,
   type QuestAction,
@@ -33,7 +35,9 @@ import { questTrails } from "../quests/QuestTrail.js";
 import { railAlignment } from "../railway/RailPath.js";
 import { RailwayPlanner } from "../railway/RailwayPlanner.js";
 import { gap } from "../shared/gap.js";
+import type { Movement } from "../shared/Movement.js";
 import { required } from "../shared/required.js";
+import { isForklift } from "../traffic/Forklift.js";
 import { collectQuestHeld, collectQuestMarkers, collectQuestThings } from "../ui/QuestMarkers.js";
 import { GameServer } from "./GameServer.js";
 import { isEntityOnWater } from "./RealmPhysics.js";
@@ -155,6 +159,221 @@ async function request(
 const gemsNear = (server: GameServer, at: PositionComponent) => () =>
   server.getLocalSession().gameplaySession.gemsCollected +
   server.entityManager.entities.filter((e) => e.type === "gem" && gap(e.position, at) < 48).length;
+
+const SALVAGE_SEED = 2026;
+
+async function openSalvage() {
+  const setup = await openWorld(SALVAGE_SEED);
+  const { districts } = createGenerator(setup.generation).terrain as NaturalStrategy;
+  const plan = required(sortPalletQuest(required(districts.owner(0, 0)), SALVAGE_SEED));
+  const delivery = required(stepOf(plan, 0).delivery);
+  if (delivery.subject.kind !== "cargo") throw Error("Expected the yard's pallet.");
+  await setup.server.loadWorld(setup.meta.id, {
+    x: plan.giver.wx / 16 - 1,
+    y: plan.giver.wy / 16 + 2,
+    generation: setup.generation,
+  });
+  await wait(setup.server, 90);
+  return { ...setup, plan, delivery, cargo: delivery.subject.spawn };
+}
+
+function salvageView(setup: Awaited<ReturnType<typeof openWorld>>, id: string) {
+  return required(setup.quest(id, "sort-pallet"));
+}
+
+describe("Sort the pallet", () => {
+  it("lets a guest lift, carry and leave the real pallet, pays once and reopens with it there", async () => {
+    const setup = await openSalvage();
+    const { server, transport, plan, delivery, cargo } = setup;
+    const { id, giver } = plan;
+    const at = questSpotAt(plan, stepOf(plan, 0));
+    const view = () => salvageView(setup, id);
+    const { player } = server.getLocalSession();
+    const forklift = required(featured(server, delivery.vehicle.identity));
+    const pallet = required(featured(server, cargo.featureId));
+    const rest = ({ wx, wy }: PositionComponent) => ({ wx, wy, wz: 0 });
+    const drop = { wx: at.wx, wy: at.wy - 8.5 };
+    let sortedAt: PositionComponent | undefined;
+    try {
+      expect(view().progress).toBe(0);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      setBodyPose(player, { wx: giver.wx, wy: giver.wy + 20 });
+      expect(questChoice(player, server.entityManager.entities, [view()])).toMatchObject({
+        label: "Help",
+        picture: { item: "pallet", mark: "?" },
+      });
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(view().steps[0]).toMatchObject({
+        square: delivery.halfSize,
+        delivery: { load: { id: pallet.id }, vehicle: { id: forklift.id } },
+      });
+      const markers = collectQuestMarkers(
+        { ...at, x: at.wx, y: at.wy, zoom: 1, viewportWidth: 800, viewportHeight: 600 },
+        [view()],
+        server.entityManager.entities,
+        player.position,
+        1,
+      );
+      expect(markers.some(({ glyph, tone }) => glyph === "!" && tone === "gold")).toBe(true);
+
+      teleportBody(pallet, rest(drop));
+      await wait(server, 45);
+      expect(view().progress).toBe(1);
+      teleportBody(pallet, rest(cargo));
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      setBodyPose(guest.player, { wx: forklift.position.wx, wy: forklift.position.wy + 32 });
+      await wait(server, 24);
+      transport.clientSend("local", {
+        type: "seat",
+        seat: 1,
+        message: { type: "enter-vehicle", entityId: forklift.id, requestId: nextRequest++ },
+      });
+      await wait(server, 16);
+      expect(guest.player.parentId).toBe(forklift.id);
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+
+      let seq = 0;
+      const sendMovement = (move?: Partial<Movement>) => {
+        const idle = { dx: 0, dy: 0, sprinting: false, jump: false };
+        transport.clientSend("local", {
+          type: "player-input",
+          seq: ++seq,
+          ...idle,
+          seats: [{ seat: 1, ...idle, ...move }],
+        });
+      };
+      const control = async (until: () => boolean, move: Partial<Movement>) => {
+        for (let i = 0; i < 600 && !until(); i++) {
+          sendMovement(move);
+          server.tick(1 / 60);
+          if (i % 30 === 0) await server.settle();
+        }
+        expect(
+          until(),
+          JSON.stringify({ forklift: forklift.position, pallet: pallet.position, z: pallet.wz }),
+        ).toBe(true);
+        sendMovement();
+        await wait(server, 36);
+      };
+      await control(() => forklift.position.wx >= delivery.vehicle.wx + 26, {
+        dy: -0.35,
+        relativeDriving: true,
+      });
+      await control(() => (pallet.wz ?? 0) > 13, { excavatorAction: "stick-out" });
+      await control(() => pallet.position.wx <= at.wx + 5, { dy: 0.45, relativeDriving: true });
+      expect(view().progress).toBe(1);
+      expect(pallet.wz ?? 0).toBeGreaterThan(10);
+
+      const gems = () => gemsNear(server, at)() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      await control(() => (pallet.wz ?? 0) < 1.5, { excavatorAction: "stick-in" });
+      await control(() => view().progress === 2, { dy: 0.44, relativeDriving: true });
+      expect(view().progress).toBe(2);
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      expect(gap(pallet.position, drop)).toBeLessThan(delivery.halfSize);
+      sortedAt = { ...pallet.position };
+    } finally {
+      await server.destroy();
+    }
+
+    const reopened = await openWorld(SALVAGE_SEED, setup);
+    try {
+      await wait(reopened.server, 75);
+      expect(salvageView(reopened, id).progress).toBe(2);
+      const placed = required(featured(reopened.server, cargo.featureId));
+      expect(gap(placed.position, required(sortedAt))).toBeLessThan(1);
+      const gems = gemsNear(reopened.server, at);
+      const before = gems();
+      await wait(reopened.server, 45);
+      expect(gems()).toBe(before);
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+
+  it("points to moved equipment, offers a spare pallet, and replaces deleted gear on request", async () => {
+    const setup = await openSalvage();
+    const { server, transport, plan, delivery, cargo } = setup;
+    const { id, giver } = plan;
+    const view = () => required(salvageView(setup, id).steps[0]?.delivery);
+    try {
+      const { player } = server.getLocalSession();
+      setBodyPose(player, { wx: giver.wx, wy: giver.wy + 20 });
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      const forklift = required(featured(server, delivery.vehicle.identity));
+      const pallet = required(featured(server, cargo.featureId));
+      const spare = required(
+        featured(server, cargo.featureId.replace("salvage-pallet", "spare-pallet")),
+      );
+      teleportBody(forklift, { wx: delivery.vehicle.wx, wy: delivery.vehicle.wy + 218, wz: 0 });
+      await wait(server, 30);
+      expect(view()).toMatchObject({ recall: true, vehicle: { id: forklift.id } });
+      expect(gap(view().vehicle.at, forklift.position)).toBeLessThan(12);
+      const marks = collectQuestMarkers(
+        { x: giver.wx, y: giver.wy, zoom: 1, viewportWidth: 800, viewportHeight: 600 },
+        [salvageView(setup, id)],
+        server.entityManager.entities,
+        player.position,
+        1,
+      );
+      expect(marks).toContainEqual(
+        expect.objectContaining({
+          picture: "forklift",
+          offscreen: true,
+          angle: expect.closeTo(Math.PI / 2, 0),
+        }),
+      );
+      server.entityManager.remove(forklift.id, true);
+      server.entityManager.remove(pallet.id, true);
+      await wait(server, 20);
+      expect(view().load?.id).toBe(spare.id);
+      server.entityManager.remove(spare.id, true);
+      await wait(server, 20);
+      expect(
+        questChoice(player, server.entityManager.entities, [salvageView(setup, id)]),
+      ).toMatchObject({
+        label: "Recall",
+        picture: { item: "forklift", mark: "heart" },
+      });
+      setBodyPose(player, { wx: giver.wx - 52, wy: giver.wy + 20 });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      setBodyPose(player, { wx: giver.wx, wy: giver.wy + 20 });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(view().recall).toBeUndefined();
+      const replacement = required(server.entityManager.byId.get(required(view().vehicle.id)));
+      const load = required(server.entityManager.byId.get(required(view().load?.id)));
+      expect(isForklift(replacement)).toBe(true);
+      expect(load.type).toBe(CONSTRUCTION_PALLET);
+      expect(load.persistentId).toBeDefined();
+
+      const at = questSpotAt(plan, stepOf(plan, 0));
+      teleportBody(replacement, { wx: at.wx + 58, wy: at.wy - 8, wz: 0 });
+      teleportBody(load, { wx: at.wx, wy: at.wy - 8.5, wz: 0 });
+      await wait(server, 30);
+      expect(salvageView(setup, id).progress).toBe(1);
+      setBodyPose(player, { wx: replacement.position.wx, wy: replacement.position.wy + 32 });
+      await wait(server, 15);
+      transport.clientSend("local", {
+        type: "enter-vehicle",
+        entityId: replacement.id,
+        requestId: nextRequest++,
+      });
+      await wait(server, 30);
+      expect(player.parentId).toBe(replacement.id);
+      expect(salvageView(setup, id).progress).toBe(2);
+    } finally {
+      await server.destroy();
+    }
+  }, 120_000);
+});
 
 describe("Hens are out", () => {
   it("shares calls, keeps the line waiting, and saves the original hens back inside the pen", async () => {

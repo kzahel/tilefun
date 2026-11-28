@@ -28,6 +28,7 @@ export interface TrackedQuest {
   /** The player who last took something in hand. */
   holderId?: number | undefined;
   matchMiss?: QuestView["matchMiss"];
+  delivery?: QuestStepView["delivery"];
 }
 
 export function questView(quest: TrackedQuest, treed: boolean): QuestView {
@@ -78,7 +79,7 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
 }
 
 function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
-  const { spot, parts, things, trail, ...presentation } = step;
+  const { spot, parts, things, trail, delivery: _delivery, ...presentation } = step;
   const { who } = spot;
   const actor =
     who === "giver" ? quest.giver : who === "pet" ? quest.pet : questPerson(quest, step);
@@ -86,9 +87,12 @@ function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
   const view: QuestStepView = {
     ...presentation,
     spot: who,
+    ...(step.delivery ? { square: step.delivery.halfSize } : {}),
     at: { wx, wy },
     trail: trail.map((p) => ({ wx: p.wx, wy: p.wy })),
   };
+  if (step.delivery && quest.delivery && quest.plan.steps[quest.progress - 1] === step)
+    view.delivery = quest.delivery;
   if (actor) view.actorId = actor.id;
   if (things) view.things = things.map((p) => ({ wx: p.wx, wy: p.wy }));
   if (parts)

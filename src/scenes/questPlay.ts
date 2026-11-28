@@ -15,6 +15,7 @@ import { projectWorld } from "../rendering/Projection.js";
 import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import { gap } from "../shared/gap.js";
+import { drawQuestDeliverySquares } from "../ui/QuestDeliveryArt.js";
 import {
   type DrawPet,
   drawQuestBursts,
@@ -306,6 +307,7 @@ class QuestPlay {
       if (buffer) gc.audioManager.playOneShot({ buffer, volume: 0.5, pitch: 0.85 });
     }
     if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
+    if (moved && step?.do === "deliver") this.bursts.push({ at: step.at, from: gc.time.elapsed });
     if (moved && step?.result && !step.things)
       this.bursts.push({ at: step.result.at ?? step.at, from: gc.time.elapsed });
     const picked = moved && step?.match?.options.find(({ item }) => item === step.item);
@@ -335,6 +337,7 @@ class QuestPlay {
     // Markers are placed through the fixed camera, as player markers are.
     if (!view.drawn3d) {
       const thanked = this.thanks?.quest.id;
+      drawQuestDeliverySquares(ctx, view.camera, quests);
       drawQuestSpreads(ctx, collectQuestSpreads(view.camera, quests));
       const things = collectQuestThings(view.camera, quests, (id) => {
         const miss = this.misses.get(id);

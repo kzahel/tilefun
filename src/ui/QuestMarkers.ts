@@ -18,6 +18,7 @@ import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpola
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
 import { gap } from "../shared/gap.js";
+import { deliveryMarks } from "./QuestDeliveryArt.js";
 
 /** Edge marks keep clear of the buttons and tracker chips along the top and the
  * hotbar and touch buttons along the bottom. */
@@ -59,11 +60,11 @@ function head(entity: Entity, height: number, alpha: number) {
   return { ...pos, z: (interpolateWz(entity, alpha) ?? 0) + height };
 }
 
-type Anchor = { wx: number; wy: number; z: number };
+export type Anchor = { wx: number; wy: number; z: number };
 type Mark = Pick<QuestMarker, "glyph" | "tone" | "picture" | "bubble">;
 /** A mark, where it belongs, whether it shows at the edge while that is off
  * screen, and whether it shows only there (things in sight mark themselves). */
-type Placed = readonly [Anchor, Mark, boolean, boolean?];
+export type Placed = readonly [Anchor, Mark, boolean, boolean?];
 
 /** The mark at its anchor, or on the view's inset edge toward an off-screen one. */
 function place(view: RenderView, [target, mark, edge, away]: Placed): QuestMarker | undefined {
@@ -171,6 +172,7 @@ function questMarks(
       ]);
     return [...waiting, ...marks];
   }
+  if (step.delivery) return [...waiting, ...deliveryMarks(quest, step, spot, find, over)];
   if (step.parts) return [...waiting, ...partMarks(quest, step, find, alpha)];
   return stepMarks(quest, step, spot, waiting, hearted(petEntity, PET_HEAD));
 }
@@ -245,6 +247,7 @@ function stepMarks(
       return [...waiting, [spot, { ...QUESTION, picture: questWants(quest) }, true, true]];
     case "collect":
     case "gather":
+    case "deliver":
       return waiting;
     case "take":
     case "call":

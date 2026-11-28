@@ -44,6 +44,7 @@ const WORDS: Record<QuestVerb, string> = {
   home: "",
   collect: "",
   gather: "",
+  deliver: "",
   match: "Pick",
 };
 
@@ -180,12 +181,14 @@ function choices(
       },
       giver,
     ]);
+  else if (giver && step?.delivery?.recall)
+    found.push(stepChoice(quest, step.delivery.vehiclePicture, "Recall", giver));
   // Beside the giver with nothing to hand in yet: a reminder of what to do.
   else if (giver && step && !found.some(([, at]) => at === giver))
     found.push([
       {
         request: null,
-        ...(step.do === "match" || quest.followers
+        ...(step.do === "match" || step.do === "deliver" || quest.followers
           ? promptPicture(questWants(quest), "?", step.line)
           : {
               label: [step.do === "call" ? "🐾" : questGlyph(questWants(quest)), step.line]

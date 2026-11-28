@@ -9,9 +9,10 @@ import type { Prop } from "../entities/Prop.js";
 import { ActionManager } from "../input/ActionManager.js";
 import { seatKeyMap } from "../input/KeyboardSchemes.js";
 import { PadActions } from "../input/PadActions.js";
-import { ActionSeatInput } from "../input/SeatInput.js";
+import { ActionSeatInput, neutralSample } from "../input/SeatInput.js";
 import type { QuestView } from "../quests/Quest.js";
 import { DeviceSeats } from "../session/DeviceSeats.js";
+import { composeDeviceTick } from "../session/DeviceTick.js";
 import { createVehicle } from "../traffic/Vehicle.js";
 import type { DoorRequest, VehicleRequest } from "../ui/PlacePrompts.js";
 import { GuestPlaces, type GuestPlacesHost } from "./GuestPlaces.js";
@@ -174,6 +175,81 @@ describe("guests' place controls (226)", () => {
     await h.settle();
     expect(h.requests.at(-1)).toEqual({ message: { type: "enter-vehicle", entityId: 9 }, seat: 2 });
   });
+
+  it.each(["keyboard", "controller"] as const)(
+    "works the forks with a local %s guest's own controls and movement packet",
+    async (device) => {
+      const h = await harness();
+      const forklift = { ...createVehicle("forklift", 400, 100), id: 7 };
+      h.replica.entities.push(forklift);
+      h.replica.serverEntities.push(forklift);
+      const pad = new PadActions(1);
+      const poll = (dy: number, toggle = false) =>
+        pad.poll(
+          {
+            connected: true,
+            axes: [0, dy],
+            buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 13 && toggle })),
+          },
+          false,
+        );
+      const usePad = device === "controller";
+      const seat = usePad ? await h.seats.join(requester, 2, 2, new ActionSeatInput(pad)) : h.seat;
+      if (usePad) {
+        const body = { ...h.guest, id: 3, parentId: forklift.id };
+        h.replica.seats.entities.set(2, body.id);
+        h.replica.serverEntities.push(body);
+      } else h.guest.parentId = forklift.id;
+
+      const toggle = () => {
+        if (usePad) {
+          poll(0);
+          poll(0, true);
+          poll(0);
+        } else h.press("Semicolon");
+        h.step();
+      };
+      const axis = (dy: number) => {
+        if (usePad) poll(dy);
+        else {
+          h.keys.releaseKey("ArrowUp");
+          h.keys.releaseKey("ArrowDown");
+          if (dy) h.keys.pressKey(dy < 0 ? "ArrowUp" : "ArrowDown");
+        }
+      };
+      let seq = 0;
+      const movement = () => {
+        const primary = {
+          seat: h.seats.host,
+          sample: neutralSample(),
+          situation: { vehicle: undefined, locked: false, steering: true, joystick: false },
+        };
+        const frames = [primary, ...h.seats.guestFrames(h.replica, false)];
+        const { input, coSeats } = composeDeviceTick(frames, ++seq, DT);
+        expect(input.excavatorAction).toBeUndefined();
+        const own = input.seats?.find(({ seat: id }) => id === seat.seat);
+        expect(own?.excavatorAction).toBe(coSeats?.get(seat.seat)?.excavatorAction);
+        return own;
+      };
+
+      h.step();
+      expect(seat.prompts).toContain(usePad ? "Work forks · D↓" : "Work forks · ;");
+      toggle();
+      expect(seat.prompts[0]).toMatch(/^Raise forks/);
+      expect(movement()?.excavatorAction).toBeUndefined();
+      axis(-1);
+      expect(movement()).toMatchObject({ dx: 0, dy: 0, excavatorAction: "stick-out" });
+      axis(1);
+      expect(movement()).toMatchObject({ dx: 0, dy: 0, excavatorAction: "stick-in" });
+      axis(0);
+      expect(movement()?.excavatorAction).toBeUndefined();
+      toggle();
+      expect(movement()).toMatchObject({ dy: 0 });
+      axis(-1);
+      expect(movement()).toMatchObject({ dy: -1, relativeDriving: true });
+      expect(movement()?.excavatorAction).toBeUndefined();
+    },
+  );
 
   it("a door takes the device through: pressed, or walked into after a fresh approach", async () => {
     const h = await harness();

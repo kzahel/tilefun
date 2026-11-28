@@ -17,6 +17,7 @@ import { neighbour, questActors } from "./QuestPeople.js";
 import { corners, frontPathTrail, KERB, parkSideTrail } from "./QuestWalks.js";
 import { type Bounds, intersects, type Point } from "./RegionalPlanner.js";
 import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
+import { sortPalletQuest } from "./SortPalletQuest.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
 
 /** Generation-only additions. The quest replica only needs the stops. */
@@ -52,6 +53,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (teddy) quests.push(teddy);
   const mail = mailRoundQuest(plan, seed, quests);
   if (mail) quests.push(mail);
+  const salvage = sortPalletQuest(plan, seed);
+  if (salvage) quests.push(salvage);
   return quests;
 }
 

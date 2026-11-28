@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 10 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: in progress, 11 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -57,13 +57,19 @@ marble run** at the construction playground in place of the dump truck;
   quest; a moved or deleted one needs a recall rule or a quest that accepts
   any vehicle of the kind. The shared physics reset deferred
   [boat boarding and natural spawns](../topics/boats.md). Ball on the water
-  uses a dry pickup on the landing's shallow edge.
-- **Steps from a seat.** A place is reached on foot today. The vehicle, gate
+  uses a dry pickup on the landing's shallow edge. Sort the pallet points to the
+  resident forklift's current position and accepts any forklift and pallet.
+  If either kind has left the work area or been deleted, the keeper's Recall
+  supplies a saved replacement on a clear pad.
+- **Steps from a seat.** Ordinary place prompts use on-foot reach. The vehicle, gate
   and lake quests need steps that work while driving or boating. Forgotten
   suitcase uses station platforms for both actions and accepts any way of
   getting between them, so it needs no request from a seat or named train.
   The lake fallback uses existing on-foot reach. Hens are out uses the ordinary
-  on-foot gate action. Seat-based steps are still open for the driven quests.
+  on-foot gate action. Sort the pallet introduces `deliver`, which checks a
+  driven vehicle, grounded load or coupled tow at a marked square. A nearby
+  player must be driving the matching rig, and the step advances on the server
+  when the subject settles. There is no press at the square.
 - **Animals.** The hens quest uses the pen's own Buff hens. The generator
   preserves their identities, positions and RNG, and authority sets their
   temporary search yard. A saved deletion gets a separately owned replacement
@@ -79,6 +85,7 @@ marble run** at the construction playground in place of the dump truck;
   the sand using the saved handoff. The right flower gives its five beside
   the gardener and saves the potted match there.
   Hens are out gives its five outside the gate when the third hen enters.
+  Sort the pallet gives its five at the square and saves the parked pallet.
   Ordinary inventory parcel deliveries still pay one gem apiece.
 
 ## Progress
@@ -95,7 +102,7 @@ marble run** at the construction playground in place of the dump truck;
 | 8 | Ball on the water | **delivered**. All 6 sampled large lakes. With boats deferred by the physics reset, the ball bobs within reach of dry sand at the northern landing and stays beside the child after Give. |
 | 9 | The right flower | **delivered**. All 20 garden parks in the 54-town sample. The flower wobbles with a soft boing and repeated clue on a different pick, and the matching flower stays potted after Give. |
 | 10 | Hens are out | **delivered**. All 69 sampled farmsteads (34 outskirts, 35 inter-town). The pen's own hens follow through the existing gate and live inside after the round-up. |
-| 11 | Sort the pallet | planned |
+| 11 | Sort the pallet | **delivered**. All 28 salvage yards in the 54-town sample. Drive, lift and set down the physical pallet, with Recall for missing equipment. |
 | 12 | Smoke! | planned |
 | 13 | Tow it home | planned |
 | 14 | Fill the hole | planned |

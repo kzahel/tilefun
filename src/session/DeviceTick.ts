@@ -32,13 +32,11 @@ export function composeDeviceTick(
     after: ClientMessage[] = [],
     commands: { seat: number; movement: Movement }[] = [];
   let host: SeatTick | undefined;
-  for (const { seat, sample, situation } of frames) {
-    const tick = seat.composer.tick(
-      seat.takeCancel() ? neutralSample(sample) : sample,
-      situation,
-      dt,
-    );
+  for (const { seat, sample, situation, equipmentMovement } of frames) {
+    const cancelled = seat.takeCancel();
+    const tick = seat.composer.tick(cancelled ? neutralSample(sample) : sample, situation, dt);
     if (seat.seat === 0 && hostMovement) tick.movement = hostMovement;
+    if (!cancelled && equipmentMovement) tick.movement = equipmentMovement;
     host ??= tick;
     before.push(...tick.before.map((press) => seat.address(press)));
     after.push(...tick.after.map((press) => seat.address(press)));

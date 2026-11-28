@@ -34,6 +34,13 @@ and ContextActions. Physical hints derive from the same semantic bindings the
 input reader consumes. Primary actions require a standard-controller path;
 secondary settings/views may remain in controller-accessible menus.
 
+**Work forks** is available from the forklift's driver seat. The primary
+seat uses the equipment panel with held keyboard, controller or touch input.
+Local guest seats use their own equipment button to switch between driving
+and fork controls. In that mode, hold the left stick up/down or the guest's
+forward/reverse keys to raise/lower. Press the equipment button again to
+return to driving.
+
 
 ## Direction and ownership
 

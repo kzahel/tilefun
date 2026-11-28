@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, and Hens are out at farmsteads. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, and Sort the pallet at salvage yards. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -35,6 +35,7 @@ Ball on the water is planned at the northern landing of all six of those lakes.
 The right flower is planned at all 20 garden parks in the same 54-town sample.
 Hens are out is planned at all 69 farmsteads across the two seven-by-seven
 owner samples, including 34 on town outskirts and 35 along inter-town roads.
+Sort the pallet is planned at all 28 salvage yards in the 54-town sample.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -440,6 +441,35 @@ slot through ordinary actor persistence. The original deletion stays intact.
 The hens are protected from traffic and predation until the round-up ends.
 Afterwards the returned hens forage and lay eggs in their pen as usual.
 
+## Sort the pallet
+
+Find **Town · Sort the pallet** on the Map. The yard keeper waits south of
+the sorting apron. “Move the pallet for me!” Accept **Help** to hear “Use
+the forklift!” and reveal the gold square. A gold `!` marks one pallet,
+an edge arrow can point toward the forklift, and the chip shows the pallet
+going to the square.
+
+Board with the usual Interact action and drive straight in under the marked
+pallet. Open **Work forks** with F, D-pad Down or the on-screen button. Hold
+**Raise forks** (I on the keyboard, focused A on the controller, or press and
+hold the touch button). Close the panel to reverse toward the square, then
+open it to lower the load with K or **Lower forks**. Back the tines out
+while staying in the seat. As soon as a pallet rests on the square, the
+keeper says “All sorted. Thanks!” and five gems fan out from the apron.
+The pallet and painted square survive a reload, and the offer leaves the Map.
+On a local guest seat, **Work forks** uses that seat's equipment button to
+switch between driving and fork controls. Hold the seat's forward or reverse
+key or stick direction to raise or lower the forks.
+
+The generated forklift and two pallets retain their normal physical bodies
+and identities. Any forklift and any grounded pallet can count. When the
+yard's preferred gear moves, its mark uses the live position while the body
+is resident. If there is no forklift or pallet near its yard origin, return
+to the keeper and choose **Recall** to get the missing equipment on a clear
+pad near its usual spot. Recall supplies an ordinary saved replacement
+and preserves equipment elsewhere. If all pads are blocked, clear one
+and ask again. One co-op player can accept or recall while another drives.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -486,13 +516,15 @@ have two people with different quests.
   Forgotten suitcase is one `give` with the suitcase handed over on accepting,
   Campfire is `collect, use`, Buried treasure is one `use` with three things
   and a stick, Ball on the water is `collect, give`, The right flower is
-  `match, give`, and Hens are out is `call, home` with three followers.
+  `match, give`, Hens are out is `call, home` with three followers, and Sort
+  the pallet is one `deliver` step.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
-  `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`, `hens-out`) only labels the formula a
-  plan came from, for tests and the capture runner. A new quest is a new list;
-  a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
+  `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`,
+  `hens-out`, `sort-pallet`) only labels the formula a plan came from, for tests
+  and the capture runner. Each added verb has a shared shape in `Quest.ts`,
+  an authority handler and a way to mark the target.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
   done once at each of up to a few places; `got` holds one bit per thing done
   and is saved with the quest (`{ progress, got, cx, cy }`). The last thing
@@ -549,6 +581,19 @@ have two people with different quests.
   `match.retry` line. The option stays available and progress has no retry
   limit. The saved step progress determines which picture was carried and
   which option disappears. Match steps use no `got` bits.
+- **A delivery can finish from the driver's seat.** The `deliver` verb
+  names a vehicle model, its preferred generated rig, a subject and a
+  square. Its subject can be the driven vehicle itself, a loose load of a
+  specified type, or a named towed vehicle still coupled to the driver's rig.
+  Authority checks an active driver's seat, the subject's position and the
+  shared physics body's ground support and speed. A loose load counts when
+  its centre is within the square, it is at rest on the ground and clear of
+  the driver's rig. The next ordinary quest update advances the step.
+  The keeper's reach-checked Recall uses the usual quest-step
+  request when there is missing gear. It supplies equipment without advancing
+  progress. Runtime target positions, resident ids and Recall availability
+  ride in `sync-quests`. Completion queues the ordinary physical record
+  for the same save as the quest progress, which also keeps the square.
 - **A called friend follows as befriended characters do**
   (`wanderAI.following`, set in `server/QuestFriends.ts`). Who is walking along
   is `led`, one bit per part, replicated and not saved. `RealmQuests` decides
@@ -574,7 +619,8 @@ have two people with different quests.
 - **Words come with the plan.** The generator writes the offer line, each
   step's line and the Map name; nothing downstream words a quest from its kind.
 - **A spot is the giver, the pet, another generated person, or a place.** A
-  place has no body: it is reached by distance alone, on foot.
+  place has no body. Ordinary place actions use on-foot reach. A delivery
+  checks the subject and driver at its square instead.
 - **A carried item is quest state, not an inventory item.** It cannot be
   dropped or lost, and it is shared like the rest of the quest. What is in hand
   is derived from the steps done: the last thing taken, until it is given or used.
@@ -677,6 +723,12 @@ have two people with different quests.
   `server/QuestFollowers.ts` manages the followers' call order, protection,
   yard arrivals and saved replacements. `PetLead.ts` handles the line and
   waits. `ui/QuestHenArt.ts` draws the hen and pen signs on the canvas.
+- `generation/regional/SortPalletQuest.ts` plans the keeper and square at an
+  equipped salvage site. The existing town planning route supplies both
+  streamed offers and the Map. `quests/QuestDelivery.ts` defines the vehicle
+  and delivery subject. `server/QuestDeliveries.ts` resolves bodies, checks
+  arrival and supplies missing gear. `ui/QuestDeliveryArt.ts` draws the square,
+  the marks' pictures and the canvas icons used by the chip and prompts.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.
   `server/RealmQuestView.ts` builds the replicated views.
@@ -697,7 +749,7 @@ have two people with different quests.
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
-  `lake-ball`, `right-flower` or `hens-out`). When it stops early it
+  `lake-ball`, `right-flower`, `hens-out` or `sort-pallet`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -870,6 +922,21 @@ have two people with different quests.
   and a durable replacement for a deleted original. All 775 focused tests,
   typecheck, changed-file Biome and both inventory generators passed.
 
+- Sort the pallet was played by keyboard from the Map at Oakgrove (seed
+  2026) in bundled Chromium. Captures show the marked pallet and square, the
+  load raised on the forks, and the pallet and five gems on the apron. All
+  three lines reached speech synthesis, the completed offer left the Map,
+  and there were no page errors or missing responses. Generator tests cover
+  all 28 sampled salvage yards and skip layouts missing the forklift or pallet.
+  Real server tests cover out-of-turn requests, a guest driving through the
+  physical lift and deposit, one reward and the saved pallet pose after
+  reopening. They also check the moving forklift's edge arrow, the spare
+  pallet, Recall and delivery with replacement equipment. Local keyboard
+  and simulated controller tests cover the guest's own fork hints and
+  equipment commands in its shared input packet. All 884 focused tests,
+  typecheck, changed-file Biome and both inventory generators passed. The
+  code-health ratchet reports its three existing files outside this change.
+
 ## Gaps and next work
 
 - **Nobody sits at the picnic.** People have no sitting pose: the giver and
@@ -914,6 +981,9 @@ have two people with different quests.
   controller, touch, audible feedback and child play review remain open.
 - **Hens are out** draws the hen and gate marks in top-down play. Physical
   controller, touch, audible feedback and child play review remain open.
+- **Sort the pallet** draws the square and world marks in top-down play.
+  The chip remains visible in first person and headsets. Physical controller,
+  touch and audible feedback still await hands-on play.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

@@ -29,8 +29,10 @@ import {
 import { gap } from "../shared/gap.js";
 import { type PetRole, releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
+import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
 import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
 import { callFriend, friendWalk, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
+import { type QuestRewardHost, rewardQuest } from "./QuestReward.js";
 import { questPerson, questView, type TrackedQuest } from "./RealmQuestView.js";
 
 /** Actors are looked for while a player is this close to any part of a quest. */
@@ -38,8 +40,6 @@ const WATCH_RANGE = 2400;
 
 /** A replica hears of the pet's place again once it has moved this far. */
 const PET_MOVED = 24;
-const GEM_SPEED = 70;
-const GEM_OFFSET = 10;
 
 const TOO_FAR = "Move closer to use this.";
 const CHANGED = "This has already changed.";
@@ -52,20 +52,12 @@ const DISCOVER_CHUNKS = 13;
 const DISCOVER_EVERY = 4;
 
 /** What quests need of their realm; read on use, so a reloaded world is seen. */
-interface QuestHost extends FollowerHost {
-  readonly interior: unknown;
-  /** The mod API: its spawns are seen by tags and overlaps. */
-  readonly worldAPI: {
-    entities: {
-      spawn(
-        type: string,
-        wx: number,
-        wy: number,
-      ): { setVelocity(vx: number, vy: number): void } | null;
-    };
+type QuestHost = FollowerHost &
+  DeliveryHost &
+  QuestRewardHost & {
+    readonly interior: unknown;
+    readonly saveManager: { markMetaDirty(): void } | null;
   };
-  readonly saveManager: { markMetaDirty(): void } | null;
-}
 
 /**
  * A realm's quests: plans come from the generator, progress is saved with the
@@ -78,6 +70,7 @@ export class RealmQuests {
   /** Stable identities of rescued pets that are still climbing down. */
   private readonly descending = new Set<string>();
   private readonly followers: QuestFollowers;
+  private readonly deliveries: QuestDeliveries;
   private updates = 0;
 
   /** `plansAt` reads the realm's current generator. */
@@ -86,6 +79,7 @@ export class RealmQuests {
     private readonly plansAt: (cx: number, cy: number) => readonly QuestPlan[],
   ) {
     this.followers = new QuestFollowers(host);
+    this.deliveries = new QuestDeliveries(host);
   }
 
   /** A newly loaded world: its quests in progress or finished, by their giver's chunk. */
@@ -186,6 +180,9 @@ export class RealmQuests {
       )
         this.follow(quest, players);
       if (done && quest.plan.spread) this.keep(quest, players);
+      const { changed, arrived } = this.deliveries.update(quest, players);
+      if (changed) this.revision++;
+      if (arrived) this.advance(quest, arrived);
     }
   }
 
@@ -433,6 +430,12 @@ export class RealmQuests {
     const { plan } = quest;
     const step = questStepNow(this.state(quest));
     if (!step || step.do === "home" || step.do === "collect") throw new Error(CHANGED);
+    if (step.do === "deliver") {
+      if (!step.delivery || !this.reached(player, quest.giver, plan.giver.featureId))
+        throw new Error(TOO_FAR);
+      this.deliveries.recall(step.delivery);
+      return false;
+    }
     if (step.do === "call" && quest.followers.length) {
       if (!this.followers.call(quest, player)) throw new Error(TOO_FAR);
       this.revision++;
@@ -580,16 +583,7 @@ export class RealmQuests {
         );
       else releasePet(pet, pet.position);
     }
-    // A fan of gems toward the street, where the ground is open.
-    const gems = plan.rewardGems ?? QUEST_REWARD_GEMS;
-    for (let i = 0; i < gems; i++) {
-      const angle = Math.PI * (0.15 + (0.7 * i) / Math.max(1, gems - 1));
-      const dx = Math.cos(angle),
-        dy = Math.sin(angle);
-      this.host.worldAPI.entities
-        .spawn("gem", at.wx + dx * GEM_OFFSET, at.wy + 6 + dy * GEM_OFFSET)
-        ?.setVelocity(dx * GEM_SPEED, dy * GEM_SPEED);
-    }
+    rewardQuest(this.host, at, plan.rewardGems ?? QUEST_REWARD_GEMS);
     this.revision++;
     this.host.saveManager?.markMetaDirty();
   }

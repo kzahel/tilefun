@@ -1,4 +1,5 @@
 import type { QuestItem } from "../quests/Quest.js";
+import { DELIVERY_ART } from "./QuestDeliveryArt.js";
 import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
 import { drawHen, drawHenPen } from "./QuestHenArt.js";
 
@@ -135,7 +136,7 @@ function teddy(ctx: Ctx, to: Shapes, bandaged: boolean) {
 const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void> = {
   hen: drawHen,
   "hen-pen": drawHenPen,
-  // A red box, a gold ribbon and a bow.
+  ...DELIVERY_ART, // A red box, a gold ribbon and a bow.
   present(ctx, to) {
     to.rect(-0.43, -0.2, 0.86, 0.66, "#e8404f");
     to.rect(-0.5, -0.42, 1, 0.24, "#ff6b6b");

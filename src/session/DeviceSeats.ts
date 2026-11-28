@@ -1,9 +1,11 @@
 import type { Entity } from "../entities/Entity.js";
 import { devicePacket, type SeatSample, type SeatSituation } from "../input/SeatComposer.js";
 import { NEUTRAL_MOVEMENT, neutralSample, type SeatInput } from "../input/SeatInput.js";
+import type { Movement } from "../shared/Movement.js";
 import type { ClientMessage } from "../shared/protocol.js";
 import type { RequestMessage, RequestResponse } from "../shared/requests.js";
 import type { SharedScreenSpan } from "../shared/SharedScreenSpan.js";
+import { isForklift } from "../traffic/Forklift.js";
 import { occupiedVehicle } from "../traffic/VehicleSeats.js";
 import { ClientSeat } from "./ClientSeat.js";
 import { IdleFollow } from "./IdleFollow.js";
@@ -13,6 +15,7 @@ export interface SeatFrame {
   seat: ClientSeat;
   sample: SeatSample;
   situation: SeatSituation;
+  equipmentMovement?: Movement;
 }
 
 /** Sends a typed request and resolves with its reply. */
@@ -153,7 +156,20 @@ export class DeviceSeats {
         const sample = input?.sample(locked, vehicle) ?? neutralSample();
         const steering = input?.steering ?? false;
         const facing = body?.sprite?.direction;
-        return { seat, sample, situation: { vehicle, locked, steering, joystick: false, facing } };
+        const workingForks =
+          !locked && vehicle && seat.forkliftControlsId === vehicle.id && isForklift(vehicle);
+        return {
+          seat,
+          sample: workingForks ? neutralSample() : sample,
+          situation: {
+            vehicle,
+            locked: locked || !!workingForks,
+            steering,
+            joystick: false,
+            facing,
+          },
+          ...(workingForks ? { equipmentMovement: forkMovement(sample.manual.dy) } : {}),
+        };
       });
   }
 
@@ -183,4 +199,10 @@ export class DeviceSeats {
     if (sharedScreen) input.sharedScreen = sharedScreen;
     return input;
   }
+}
+
+/** Reuse the usual held equipment command with the guest's own driving axes. */
+function forkMovement(dy: number): Movement {
+  if (Math.abs(dy) < 0.3) return NEUTRAL_MOVEMENT;
+  return { ...NEUTRAL_MOVEMENT, excavatorAction: dy < 0 ? "stick-out" : "stick-in" };
 }

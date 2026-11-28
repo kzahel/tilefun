@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TerrainId } from "../../autotile/TerrainId.js";
+import { CONSTRUCTION_PALLET } from "../../entities/ConstructionCargo.js";
 import { aabbOverlapsPropWalls, getEntityAABB } from "../../entities/collision.js";
 import type { PositionComponent } from "../../entities/Entity.js";
 import { ENTITY_FACTORIES } from "../../entities/EntityFactories.js";
@@ -44,6 +45,7 @@ import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
 import { rightFlowerQuest } from "./RightFlowerQuest.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
 import { settlementGreenProps } from "./SettlementPets.js";
+import { sortPalletQuest } from "./SortPalletQuest.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
 import {
   deliveryQuest,
@@ -153,6 +155,73 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("Sort the pallet at salvage yards", () => {
+  it("offers the existing forklift and pallet in every sampled yard", () => {
+    const totals = new Map<number, number>();
+    for (const [seed, , { plan, quests, generator }] of TOWNS) {
+      const yard = plan.civicSites?.find(({ kind }) => kind === "salvage");
+      const offer = quests.find(({ kind }) => kind === "sort-pallet");
+      if (!yard) {
+        expect(offer).toBeUndefined();
+        continue;
+      }
+      const quest = required(offer);
+      const delivery = required(step(quest, 0).delivery);
+      const at = questSpotAt(quest, step(quest, 0));
+      expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["deliver"]);
+      expect(yard.vehicles).toContain(delivery.vehicle);
+      expect(delivery.subject).toEqual({
+        kind: "cargo",
+        spawn: yard.actors.find(({ featureId }) => featureId === `${yard.id}:salvage-pallet`),
+      });
+      expect(delivery.vehicle.wy).toBe(at.wy - 8);
+      expect(at.wx).toBeLessThan(delivery.vehicle.wx);
+      for (const dx of [-delivery.halfSize, delivery.halfSize])
+        for (const dy of [-delivery.halfSize, delivery.halfSize])
+          expect(
+            civicPaving(yard, Math.floor((at.wx + dx) / 16), Math.floor((at.wy + dy) / 16)),
+          ).toBe(RoadType.CityPavement);
+      expectClearGround(generator, { ...quest.giver, ...at, type: CONSTRUCTION_PALLET });
+      expectClearGround(generator, quest.giver);
+      const cx = Math.floor(quest.giver.wx / 256),
+        cy = Math.floor(quest.giver.wy / 256);
+      expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+      expect(generator.actors?.(cx, cy)).toContainEqual(quest.giver);
+      totals.set(seed, (totals.get(seed) ?? 0) + 1);
+    }
+    expect(TOWNS).toHaveLength(54);
+    expect([...totals.values()]).toEqual([16, 12]);
+  });
+
+  it("lists the keeper on the Map and skips a yard without its equipment", () => {
+    const [seed, name, { plan, quests }] = required(
+      TOWNS.find(([, , town]) => town.quests.some(({ kind }) => kind === "sort-pallet")),
+    );
+    const yard = required(plan.civicSites?.find(({ kind }) => kind === "salvage"));
+    const quest = required(quests.find(({ kind }) => kind === "sort-pallet"));
+    const overview = overviewSteps(regionalWorld(seed), {
+      bounds: plan.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    expect(result.value.outings).toContainEqual({
+      id: quest.id,
+      kind: "quest",
+      name: `${name} · Sort the pallet`,
+      arrival: { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 },
+    });
+    expect(
+      sortPalletQuest({ ...plan, civicSites: [{ ...yard, actors: [] }] }, seed),
+    ).toBeUndefined();
+    expect(
+      sortPalletQuest({ ...plan, civicSites: [{ ...yard, vehicles: [] }] }, seed),
+    ).toBeUndefined();
+  });
+});
 
 describe("Hens are out at farmsteads", () => {
   it("offers the pen's own three hens over two 7 × 7 farm owner samples", () => {
@@ -1285,9 +1354,14 @@ describe("a town's whole set of quests", () => {
       expect(
         town.quests.filter(
           (quest) =>
-            !["picnic", "plant-tree", "light-lanterns", "teddy-clinic", "mail-round"].includes(
-              quest.kind,
-            ),
+            ![
+              "picnic",
+              "plant-tree",
+              "light-lanterns",
+              "teddy-clinic",
+              "mail-round",
+              "sort-pallet",
+            ].includes(quest.kind),
         ),
       ).toEqual([
         town.quest,
