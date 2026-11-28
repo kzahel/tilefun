@@ -3,7 +3,7 @@ import { CONSTRUCTION_ART } from "./QuestConstructionArt.js";
 import { DELIVERY_ART } from "./QuestDeliveryArt.js";
 import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
 import { drawHen, drawHenPen } from "./QuestHenArt.js";
-import { PARK_LAMP_ART } from "./QuestLampArt.js";
+import { PARK_LIGHT_ART } from "./QuestLampArt.js";
 import { GATE_PICTURES } from "./QuestRacePictures.js";
 import { SCHOOL_ART } from "./QuestSchoolArt.js";
 import { SPRAY_ART } from "./QuestSprayArt.js";
@@ -444,7 +444,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
   "lit-lantern"(ctx, to) {
     lantern(ctx, to, true);
   },
-  ...PARK_LAMP_ART,
+  ...PARK_LIGHT_ART,
   "torn-teddy"(ctx, to) {
     teddy(ctx, to, false);
   },

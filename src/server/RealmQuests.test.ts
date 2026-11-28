@@ -3075,6 +3075,150 @@ describe("Light the park lamps", () => {
   }, 120_000);
 });
 
+describe("Catch fireflies", () => {
+  it("shares automatic pickups, finishes after dawn and restores the jar's night light", async () => {
+    const seed = 2026;
+    const setup = await openWorld(seed);
+    const { districts } = createGenerator(setup.generation).terrain as NaturalStrategy;
+    const plans = planQuests(required(districts.owner(0, 0)), seed);
+    const plan = required(plans.find(({ kind }) => kind === "fireflies"));
+    const { id, kind, giver } = plan;
+    const flies = required(stepOf(plan, 0).things);
+    const [first, second, last] = [required(flies[0]), required(flies[1]), required(flies[2])];
+    const jar = required(stepOf(plan, 1).result?.at);
+    const arrival = { x: giver.wx / 16 - 1, y: giver.wy / 16 + 2 };
+    const camera = { x: giver.wx, y: giver.wy, zoom: 1, viewportWidth: 1200, viewportHeight: 940 };
+    const things = (quest?: QuestView) => collectQuestThings(camera, quest ? [quest] : []);
+    const firefly = { item: "firefly", done: false };
+    const placed = { item: "firefly-jar", done: true };
+    const flyLight = (at: PositionComponent) => ({ ...at, radius: 32, strength: 0.75 });
+    const viewLights = (server: GameServer, quest: QuestView) =>
+      playAtmosphere(required(server.skyOf(server.getLocalSession())), {
+        entities: [],
+        eye: { x: giver.wx, y: giver.wy, z: 0, yaw: 0, pitch: 0 },
+        scale: 1,
+        region: { width: camera.viewportWidth, height: camera.viewportHeight },
+        indoors: false,
+        headset: false,
+        worldLights: () => questNightLights([quest]),
+        seconds: 0,
+      }).lights ?? [];
+
+    try {
+      const { server } = setup;
+      await server.loadWorld(setup.meta.id, { ...arrival, generation: setup.generation });
+      const session = server.getLocalSession();
+      const clock = required(server.skyOf(session));
+      const quest = () => required(setup.quest(id, kind));
+      await wait(server, 30);
+      expect(things(setup.quest(id, kind))).toEqual([]);
+      expect(setup.quest(id, kind)).toBeUndefined();
+      expect(await request(setup, "quest-accept", id)).toMatchObject({
+        message: "Come back at night.",
+      });
+
+      clock.time = (20 * DAY_SECONDS) / 24 - 0.01;
+      await wait(server, 2);
+      expect(quest()).toMatchObject({ progress: 0, timeWindow: "night" });
+      expect(questChoice(session.player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Help",
+        picture: { item: "firefly-jar", mark: "?" },
+        status: "Help me catch fireflies!",
+      });
+      expect(questNightLights([quest()])).toEqual([]);
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(quest()).toMatchObject({ progress: 1, steps: [{ line: "Catch the fireflies!" }, {}] });
+      expect(things(quest())).toMatchObject([firefly, firefly, firefly]);
+      expect(questCarried(quest())).toBeUndefined();
+      expect(questNightLights([quest()])).toEqual(flies.map(flyLight));
+      expect(viewLights(server, quest())).toHaveLength(3);
+
+      setBodyPose(session.player, second);
+      await wait(server, 16);
+      expect(quest()).toMatchObject({ progress: 1, got: 2 });
+      expect(things(quest())).toMatchObject([firefly, firefly]);
+      expect(questNightLights([quest()])).toEqual([flyLight(first), flyLight(last)]);
+    } finally {
+      await setup.server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server, transport } = resumed;
+      const session = server.getLocalSession();
+      const quest = () => required(resumed.quest(id, kind));
+      await wait(server, 30);
+      expect(quest()).toMatchObject({ progress: 1, got: 2 });
+      expect(viewLights(server, quest())).toHaveLength(2);
+
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      setBodyPose(guest.player, last);
+      await wait(server, 16);
+      expect(quest()).toMatchObject({ progress: 1, got: 6 });
+      expect(questCarried(quest())).toBeUndefined();
+      expect(questNightLights([quest()])).toEqual([flyLight(first)]);
+
+      const clock = required(server.skyOf(session));
+      clock.time = DAY_SECONDS + (8 * DAY_SECONDS) / 24;
+      await wait(server, 2);
+      expect(viewLights(server, quest())).toHaveLength(0);
+      expect(things(quest())).toMatchObject([firefly]);
+      setBodyPose(session.player, first);
+      await wait(server, 16);
+      expect(quest()).toMatchObject({ progress: 2, holderId: session.player.id });
+      expect(quest().steps[1]?.line).toBe("Bring the jar back!");
+      expect(questCarried(quest())).toBe("firefly-jar");
+      expect(collectQuestHeld(camera, [quest()], [session.player], 1)).toMatchObject([
+        { item: "firefly-jar" },
+      ]);
+      expect(things(quest())).toEqual([]);
+      expect(questNightLights([quest()])).toEqual([]);
+
+      setBodyPose(guest.player, { wx: giver.wx, wy: giver.wy + 16 });
+      expect(questChoice(guest.player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Give",
+        picture: { item: "firefly-jar", mark: "heart" },
+        request: { action: "quest-step", questId: id },
+      });
+      const nearbyGems = gemsNear(server, giver);
+      const gems = () => nearbyGems() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
+      expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+      expect(quest()).toMatchObject({
+        progress: 3,
+        feedback: { thanks: "Look how they glow! Thank you!" },
+      });
+      expect(questCarried(quest())).toBeUndefined();
+      expect(things(quest())).toMatchObject([placed]);
+      expect(viewLights(server, quest())).toHaveLength(0);
+      expect(gems() - before).toBe(5);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      const { server } = reopened;
+      const clock = required(server.skyOf(server.getLocalSession()));
+      clock.time = DAY_SECONDS + (20 * DAY_SECONDS) / 24;
+      await wait(server, 30);
+      const saved = required(reopened.quest(id, kind));
+      expect(saved.progress).toBe(3);
+      expect(things(saved)).toMatchObject([placed]);
+      expect(questNightLights([saved])).toEqual([{ ...jar, radius: 56, strength: 0.85 }]);
+      expect(viewLights(server, saved)).toEqual([
+        { x: 600 + jar.wx - giver.wx, y: 470 + jar.wy - giver.wy, radius: 56, strength: 0.85 },
+      ]);
+      expect(await request(reopened, "quest-accept", id)).toBeDefined();
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
+
 describe("the memorial garden's lanterns", () => {
   it("lights the lanterns in any order, shares them and saves the flames one at a time", async () => {
     const seed = 1;

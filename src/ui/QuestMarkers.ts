@@ -15,6 +15,7 @@ import {
   questWants,
 } from "../quests/Quest.js";
 import { nextQuestGate } from "../quests/QuestGates.js";
+import { QUEST_HELD_SIZES } from "../quests/QuestItems.js";
 import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpolation.js";
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
@@ -38,7 +39,6 @@ const PLACE_HEAD = 8;
  * frame height, since a classic player is half as tall as a person. */
 const heldHeight = (holder: Entity) =>
   Math.min(40, Math.max(16, holder.sprite?.spriteHeight ?? 32)) + 4;
-const HELD_SIZES: Partial<Record<QuestItem, number>> = { ladder: 22, sapling: 18, suitcase: 18 };
 /** A used thing stands beside its place: a ladder east of the trunk, where the pet climbs down. */
 const STOOD = { dx: 15, dy: 2, z: 17 };
 
@@ -420,7 +420,7 @@ export function collectQuestHeld(
           item,
           x: sx + (i - (items.length - 1) / 2) * 13 * scale,
           y: sy,
-          size: (HELD_SIZES[item] ?? 12) * scale,
+          size: (QUEST_HELD_SIZES[item] ?? 12) * scale,
         });
     }
     const stood = questDone(quest) && quest.id !== thanked ? undefined : standing(quest);

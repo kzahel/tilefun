@@ -1,33 +1,57 @@
 import type { PositionComponent } from "../entities/Entity.js";
 import type { WorldLight } from "../sky/Atmosphere.js";
-import { type QuestItem, type QuestView, questGot, questThingResult } from "./Quest.js";
+import {
+  type QuestItem,
+  type QuestStepView,
+  type QuestView,
+  questGot,
+  questThingResult,
+} from "./Quest.js";
 
-/** Lit results use the same positions and saved progress as their visible fixtures. */
+/** Quest lights use the same positions and progress as their visible things. */
 const GLOW: Partial<Record<QuestItem, Pick<WorldLight, "radius" | "strength">>> = {
   "lit-lantern": { radius: 54, strength: 0.9 },
   "lit-park-lamp": { radius: 72, strength: 0.95 },
   "lit-fire-circle": { radius: 100 },
+  firefly: { radius: 32, strength: 0.75 },
+  "firefly-jar": { radius: 56, strength: 0.85 },
 };
 
 export function questNightLights(quests: readonly QuestView[]): WorldLight[] {
   const lights: WorldLight[] = [];
-  const emit = (item: QuestItem | undefined, at: PositionComponent, wz?: number) => {
+  const emit: Emit = (item, at, wz) => {
     const glow = item && GLOW[item];
     if (glow) lights.push({ wx: at.wx, wy: at.wy, ...glow, ...(wz === undefined ? {} : { wz }) });
   };
-  for (const quest of quests) {
-    for (const [index, step] of quest.steps.entries()) {
-      const number = index + 1;
-      if (quest.progress < number || step.do !== "use") continue;
-      if (!step.things) {
-        if (quest.progress > number) emit(step.result?.item, step.result?.at ?? step.at);
-        continue;
-      }
-      for (const [thing, at] of step.things.entries()) {
-        if (quest.progress > number || questGot(quest, thing))
-          emit(questThingResult(quest, step, number, thing)?.item, at, step.fixtureHeight);
-      }
-    }
-  }
+  for (const quest of quests)
+    for (const [index, step] of quest.steps.entries()) emitStepLights(quest, step, index + 1, emit);
   return lights;
+}
+
+type Emit = (item: QuestItem | undefined, at: PositionComponent, wz?: number) => void;
+
+function emitStepLights(quest: QuestView, step: QuestStepView, number: number, emit: Emit) {
+  if (quest.progress < number) return;
+  const past = quest.progress > number;
+  switch (step.do) {
+    case "collect":
+      if (past || step.item !== "firefly" || !step.things) return;
+      for (const [thing, at] of step.things.entries())
+        if (!questGot(quest, thing)) emit(step.item, at);
+      return;
+    case "give":
+      if (past && step.result?.at) emit(step.result.item, step.result.at);
+      return;
+    case "use":
+      if (!step.things) {
+        if (past) emit(step.result?.item, step.result?.at ?? step.at);
+        return;
+      }
+      for (const [thing, at] of step.things.entries())
+        if (past || questGot(quest, thing))
+          emit(questThingResult(quest, step, number, thing)?.item, at, step.fixtureHeight);
+      return;
+    default:
+      return;
+  }
 }

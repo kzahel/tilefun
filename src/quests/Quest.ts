@@ -68,6 +68,7 @@ export type QuestKind =
   | "plant-tree"
   | "light-lanterns"
   | "light-park-lamps"
+  | "fireflies"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"
@@ -143,6 +144,8 @@ export interface QuestStepPlan {
   /** What is handed over (`take`), picked up (`collect` or `match`), or what a `use`
    * step's place or things look like before the result. */
   readonly item?: QuestItem;
+  /** What a completed collect step puts in hand when it differs from its pickups. */
+  readonly carried?: QuestItem;
   /** `collect`, and `use` at several places: where each thing is, each done once. */
   readonly things?: readonly PositionComponent[];
   /** A multi-place `use` at existing fixtures. Height in world pixels for the result. */
@@ -288,6 +291,7 @@ export interface QuestStepView {
   /** The step's actor while it is resident on authority; a place has none. */
   actorId?: number;
   item?: QuestItem;
+  carried?: QuestStepPlan["carried"];
   things?: PositionComponent[];
   fixtureHeight?: number;
   thingTrails?: QuestStepPlan["thingTrails"];
@@ -431,6 +435,7 @@ type Carrying = {
   steps: readonly {
     do: QuestVerb;
     item?: QuestItem | undefined;
+    carried?: QuestItem | undefined;
     things?: readonly unknown[] | undefined;
     parts?:
       | readonly { do: QuestPartVerb; item: QuestItem; things?: readonly unknown[] | undefined }[]
@@ -452,9 +457,10 @@ export function questHolding(quest: Carrying): QuestItem[] {
           .map((part) => part.item),
       );
     else if (now) break;
-    else if (step.do === "take" || step.do === "collect" || step.do === "match")
-      items = step.item ? [step.item] : [];
-    else if (step.do === "give" || step.do === "use") items = [];
+    else if (step.do === "take" || step.do === "collect" || step.do === "match") {
+      const item = step.do === "collect" ? (step.carried ?? step.item) : step.item;
+      items = item ? [item] : [];
+    } else if (step.do === "give" || step.do === "use") items = [];
   }
   return items;
 }

@@ -1,3 +1,5 @@
+import { FIREFLY_ART } from "./QuestFireflyArt.js";
+
 /** A tall cast-iron post with a stepped glass globe, drawn on a 16-pixel grid. */
 function parkLamp(ctx: CanvasRenderingContext2D, lit: boolean) {
   const pixel = (x: number, y: number, width: number, height: number, color: string) => {
@@ -22,7 +24,8 @@ function parkLamp(ctx: CanvasRenderingContext2D, lit: boolean) {
   pixel(6, 6, 5, 1, lit ? "#d18f39" : edge);
 }
 
-export const PARK_LAMP_ART = {
+export const PARK_LIGHT_ART = {
+  ...FIREFLY_ART,
   "park-lamp": (ctx: CanvasRenderingContext2D) => parkLamp(ctx, false),
   "lit-park-lamp": (ctx: CanvasRenderingContext2D) => parkLamp(ctx, true),
 };

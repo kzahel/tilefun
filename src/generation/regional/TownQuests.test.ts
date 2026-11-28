@@ -44,7 +44,7 @@ import { MAX_MAIL_ROUND_WALK, mailRoundQuest } from "./MailRoundQuest.js";
 import { MotocrossSource, motocrossTerrain } from "./MotocrossPlanner.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { lapCar, oneLapQuest } from "./OneLapQuest.js";
-import { plantTreeQuest } from "./PlantTreeQuest.js";
+import { PLANT_TREE_CLEARANCE, plantTreeQuest } from "./PlantTreeQuest.js";
 import { frontPaths } from "./QuestDoors.js";
 import { questLocations } from "./QuestPeople.js";
 import { RacetrackSource, racetrackRadius, racetrackSurface } from "./RacetrackPlanner.js";
@@ -52,7 +52,7 @@ import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
 import { rightFlowerQuest } from "./RightFlowerQuest.js";
 import { schoolBusQuest } from "./SchoolBusQuest.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
-import { settlementGreenProps } from "./SettlementPets.js";
+import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
 import { smokeQuest } from "./SmokeQuest.js";
 import { sortPalletQuest } from "./SortPalletQuest.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
@@ -1528,6 +1528,128 @@ describe("Light the park lamps", () => {
   });
 });
 
+describe("Catch fireflies", () => {
+  it.each([
+    [2026, 38],
+    [42, 16],
+  ])("seed %i fits a clear firefly patch in all %i sampled towns", (seed, count) => {
+    const sampled = TOWNS.filter(([worldSeed]) => worldSeed === seed);
+    expect(sampled).toHaveLength(count);
+    for (const [, name, { generator, plan, quests }] of sampled) {
+      const quest = required(quests.find(({ kind }) => kind === "fireflies"));
+      expect(quests.at(-1)).toBe(quest);
+      const { giver } = quest;
+      const flies = required(step(quest, 0).things);
+      const jar = required(step(quest, 1).result?.at);
+      const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+      expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["collect", "give"]);
+      expect(flies).toHaveLength(3);
+      expect(gap(jar, giver)).toBe(32);
+      const targets = [...flies, giver, jar];
+      expect(
+        plan.blocks.some(
+          ({ kind, bounds }) =>
+            kind === "park" &&
+            targets.every(({ wx, wy }) => {
+              const x = wx / 16;
+              const y = wy / 16;
+              return (
+                x > bounds.minX &&
+                x < bounds.maxX &&
+                y > bounds.minY &&
+                y < bounds.maxY &&
+                greenSurfaceAt(plan, Math.floor(x), Math.floor(y)) === RoadType.None
+              );
+            }),
+        ),
+        name,
+      ).toBe(true);
+      const reserved = [
+        ...settlementGreenProps(plan),
+        ...(plan.neighborhoodProps ?? []),
+        ...plan.actors,
+        ...settlementPets(plan, seed),
+        ...quests.filter((other) => other !== quest).flatMap(questLocations),
+      ];
+      const planting = quests.find(({ kind }) => kind === "plant-tree")?.steps[0]?.spot;
+      const terrain = new Map<string, Chunk>();
+      for (const at of [...targets, arrival]) {
+        expectClearGround(generator, { ...giver, ...at });
+        const cx = Math.floor(at.wx / 256);
+        const cy = Math.floor(at.wy / 256);
+        const key = `${cx},${cy}`;
+        let chunk = terrain.get(key);
+        if (!chunk) {
+          chunk = new Chunk();
+          generator.terrain.generate(chunk, cx, cy);
+          terrain.set(key, chunk);
+        }
+        const lx = Math.floor(at.wx / 16) - cx * 16;
+        const ly = Math.floor(at.wy / 16) - cy * 16;
+        expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(0);
+        expect(
+          reserved.every((other) => gap(at, other) >= (at === arrival ? 24 : 48)),
+          name,
+        ).toBe(true);
+        if (planting?.who === "place")
+          expect(
+            Math.max(Math.abs(at.wx - planting.at.wx), Math.abs(at.wy - planting.at.wy)),
+          ).toBeGreaterThanOrEqual(PLANT_TREE_CLEARANCE);
+      }
+      for (const [i, fly] of flies.entries()) {
+        expect(gap(fly, arrival)).toBeGreaterThan(QUEST_PICKUP_REACH);
+        expect(flies.slice(i + 1).every((other) => gap(fly, other) > 2 * QUEST_PICKUP_REACH)).toBe(
+          true,
+        );
+      }
+      const cx = Math.floor(giver.wx / 256);
+      const cy = Math.floor(giver.wy / 256);
+      expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+      for (const actors of [generator.actors, generator.actorAdditions]) {
+        expect(
+          actors?.(cx, cy).filter((actor) => gap(actor, giver) < (actor.type === "gem" ? 24 : 48)),
+        ).toEqual([giver]);
+      }
+    }
+  });
+
+  it("shows the moon-badged Map entry only at night and hides it once finished", () => {
+    const [seed, name, { plan, quests }] = required(TOWNS[0]);
+    const quest = required(quests.find(({ kind }) => kind === "fireflies"));
+    const overview = overviewSteps(regionalWorld(seed), {
+      bounds: plan.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    const arrival = { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 };
+    const hasOffer = ({ id }: { id: string }) => id === quest.id;
+    expect(visibleMapVenues(result.value).outings?.some(hasOffer)).toBe(false);
+    expect(
+      visibleMapVenues(result.value, [], false, { [quest.id]: "active" }).outings?.some(hasOffer),
+    ).toBe(true);
+    expect(
+      visibleMapVenues(result.value, [], true, { [quest.id]: "done" }).outings?.some(hasOffer),
+    ).toBe(false);
+    const night = visibleMapVenues(result.value, [], true);
+    expect(night.outings?.find(hasOffer)).toEqual({
+      id: quest.id,
+      kind: "quest",
+      name: `${name} · Catch fireflies`,
+      timeWindow: "night",
+      arrival,
+    });
+    const button = vi.fn<Parameters<typeof venueButtons>[1]>();
+    venueButtons(night, button);
+    expect(button).toHaveBeenCalledWith(`❗🌙 ${name} · Catch fireflies`, arrival, true, {
+      testid: "world-map-outing",
+      outingId: quest.id,
+    });
+  });
+});
+
 describe("lighting a memorial garden's lanterns", () => {
   it("finds room on the path in all 26 gardens of 54 sampled towns", () => {
     let gardens = 0;
@@ -1854,6 +1976,7 @@ describe("a town's whole set of quests", () => {
               "plant-tree",
               "light-lanterns",
               "light-park-lamps",
+              "fireflies",
               "teddy-clinic",
               "mail-round",
               "sort-pallet",

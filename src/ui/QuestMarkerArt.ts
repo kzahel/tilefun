@@ -82,6 +82,12 @@ export function drawQuestPromptPicture(
  */
 export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: number): void {
   for (const [i, { item: type, x, y, size, done, fixed, hideRing, wobble }] of things.entries()) {
+    if (done && type === "firefly-jar") {
+      ctx.fillStyle = "#35270f60";
+      ctx.beginPath();
+      ctx.ellipse(x, y, size * 0.34, size * 0.12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (!done && !hideRing) {
       const pulse = 0.5 + 0.5 * Math.sin(time * 4 + i);
       ctx.save();
@@ -102,7 +108,8 @@ export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: n
       ctx.restore();
     }
     // Standing on the ground: its foot at the place, bobbing a little while it waits.
-    const bob = done || fixed ? 0 : Math.abs(Math.sin(time * 3 + i)) * size * 0.08;
+    const bobAmount = type === "firefly" ? 0.2 : 0.08;
+    const bob = done || fixed ? 0 : Math.abs(Math.sin(time * 3 + i)) * size * bobAmount;
     const sway =
       wobble === undefined ? 0 : Math.sin(wobble * Math.PI * 6) * (1 - wobble) * size * 0.23;
     if (type)
@@ -113,7 +120,7 @@ export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: n
         y - size * (type === "sand-x" ? 0.04 : 0.5) - bob,
         size,
         !done,
-        time,
+        type === "firefly" ? time + i * 0.7 : time,
       );
   }
 }
@@ -255,7 +262,7 @@ export function drawQuestHeld(ctx: Ctx, held: readonly QuestHeld[], time: number
     ctx.save();
     ctx.translate(x, standing ? y : y + Math.sin(time * 6) * size * 0.03);
     if (type === "ladder") ctx.rotate(standing ? 0.14 : Math.PI / 2 - 0.12);
-    drawQuestItem(ctx, type, 0, 0, size);
+    drawQuestItem(ctx, type, 0, 0, size, false, time);
     ctx.restore();
   }
 }

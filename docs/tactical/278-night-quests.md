@@ -8,7 +8,7 @@ owns the clock, phone and atmospheric lighting.
 | --- | --- | --- |
 | 1 | Night-only quest infrastructure, lasting quest lights and the Phone time skip | Implemented |
 | 2 | Light the park lamps | Implemented |
-| 3 | Catch fireflies | Planned |
+| 3 | Catch fireflies | Implemented |
 | 4 | Fallen shooting stars | Planned |
 | 5 | Midnight campfire | Planned |
 | 6 | Walk me home in the dark | Planned |
@@ -95,3 +95,40 @@ owns the clock, phone and atmospheric lighting.
   `git diff --check` passed. The art catalog and Workshop manifest were
   regenerated, and Chromium verified 2,411 candidate identities. The
   code-health ratchet still reports the two existing Slice 1 findings.
+
+## Slice 3
+
+- **Catch fireflies** uses `collect, give`. The moon-badged Map offer
+  opens from 20:00 to 04:30. The town planner picks a clear grass pocket
+  with a sidewalk approach after the other quests, including the park
+  lamps and the nursery's tree clearance. Visited chunks receive the
+  neighbour through actor additions.
+- Walking over each firefly pops stars, chimes and fills one tracker
+  picture. The three pickups bob and blink independently and cast
+  32-world-pixel night lights at 0.75 strength during collection.
+  After the third catch, the player carries the glowing jar overhead
+  and a gold question mark directs them back to the neighbour.
+- Any co-op player can give the jar back with **Give** (E, controller Y,
+  or tap). The handoff pays five gems, shows hearts, removes the offer
+  from the Map and leaves the jar beside the neighbour. Its 56-world-pixel
+  light at 0.85 strength returns each night from saved progress. The quest
+  stays playable past dawn, including after reopening mid-collection.
+
+### Slice 3 validation
+
+- The standard generator tests fit the quest in all 54 towns (38 on
+  seed 2026 and 16 on seed 42). They check park grass, the Map arrival,
+  clearance from other quests and props, actor additions and the moon badge.
+  A wider sweep over seeds 7, 42, 2026 and 9001 found clear placements in
+  all 246 sampled towns and matched the earlier town quest plans.
+- The seven focused Node files passed 808 tests. The server case checks the
+  daylight refusal, co-op automatic pickups, partial reopen, dawn handoff,
+  single five-gem reward and the jar's restored night light after reopening.
+- Bundled Chromium played **Mapleford · Catch fireflies** on seed 2026.
+  The run showed the three fireflies, the carried jar and the light around the
+  placed jar after the thank-you. It checked the spoken lines and Map removal.
+  Run it with `node scripts/quests/capture.mjs --quest=fireflies`.
+- All four TypeScript checks, changed-file Biome and `git diff --check` passed.
+  The art catalog and Workshop manifest were regenerated and verified, including
+  2,411 candidate identities in Chromium. The code-health ratchet still reports
+  the two existing Slice 1 findings.

@@ -6,6 +6,7 @@ import type { FeaturePlacement } from "../StructureGenerator.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
+import { fireflyQuest } from "./FireflyQuest.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { mailRoundQuest } from "./MailRoundQuest.js";
 import { inActorChunk } from "./OutingRealization.js";
@@ -35,7 +36,8 @@ type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
  * with room along its path asks for its lanterns to be lit. Towns with a
  * clinic and available front paths can also mend a teddy. Postal sites
  * offer a short mail round where they can fit three blue mailboxes. A clear
- * park edge can fit a lamplighter and three lamps for the night. */
+ * park edge can fit a lamplighter and three lamps, and an open patch can
+ * fit a neighbour and three fireflies for the night. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -65,6 +67,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (school) quests.push(school);
   const lamps = parkLampQuest(plan, seed, quests);
   if (lamps) quests.push(lamps);
+  const fireflies = fireflyQuest(plan, seed, quests);
+  if (fireflies) quests.push(fireflies);
   return quests;
 }
 

@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -35,6 +35,8 @@ const picnic = wanted === "picnic";
 const planting = wanted === "plant-tree";
 const lanterns = wanted === "light-lanterns";
 const parkLamps = wanted === "light-park-lamps";
+const fireflies = wanted === "fireflies";
+const nightQuest = parkLamps || fireflies;
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -55,7 +57,7 @@ const kind =
   picnic ||
   planting ||
   lanterns ||
-  parkLamps ||
+  nightQuest ||
   teddy ||
   mail ||
   suitcase ||
@@ -105,7 +107,18 @@ try {
     viewport: { width: 1280, height: 800 },
     hasTouch: filling || lap || jump || busRun,
   });
-  if (parkLamps || flower || hens || salvage || smoke || towing || filling || lap || jump || busRun)
+  if (
+    nightQuest ||
+    flower ||
+    hens ||
+    salvage ||
+    smoke ||
+    towing ||
+    filling ||
+    lap ||
+    jump ||
+    busRun
+  )
     await page.addInitScript(() => {
       const say = speechSynthesis.speak.bind(speechSynthesis);
       window.questSpeech = [];
@@ -127,7 +140,7 @@ try {
   const seed = Number(
     option(
       "seed",
-      parkLamps ||
+      nightQuest ||
         suitcase ||
         treasure ||
         lakeBall ||
@@ -299,6 +312,7 @@ try {
           spread: quest?.spread ?? null,
           parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
+          ...(kind === "fireflies" ? { jar: quest?.steps[1]?.result?.at } : {}),
           ...(kind === "right-flower"
             ? {
                 options: quest?.steps[0]?.match?.options ?? [],
@@ -336,6 +350,7 @@ try {
     "plant-tree": "Plant a tree",
     "light-lanterns": "Light the lanterns",
     "light-park-lamps": "Light the park lamps",
+    fireflies: "Catch fireflies",
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -353,9 +368,9 @@ try {
     "school-bus": "School bus run",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
-  if (parkLamps) {
+  if (nightQuest) {
     await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
-    if (await places.count()) throw new Error("The park lamp offer appeared before night");
+    if (await places.count()) throw new Error(`The ${mapName} offer appeared before night`);
     await page.getByRole("button", { name: "Close map" }).click();
     const skip = page.getByTestId("phone-skip");
     await page.keyboard.press("KeyP");
@@ -396,9 +411,9 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
-  if (parkLamps && !questName.startsWith("❗🌙")) throw new Error("Missing moon on the Map");
+  if (nightQuest && !questName.startsWith("❗🌙")) throw new Error("Missing moon on the Map");
   if (
-    parkLamps ||
+    nightQuest ||
     campfire ||
     treasure ||
     lakeBall ||
@@ -1096,6 +1111,67 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (fireflies) {
+    const beside = { wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 };
+    const readQuest = () =>
+      page.evaluate(async (id) => {
+        const { questCarried } = await import("/tilefun/src/quests/Quest.ts");
+        const { questNightLights } = await import("/tilefun/src/quests/QuestLights.ts");
+        const q = document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id);
+        return { carried: questCarried(q), lights: questNightLights([q]) };
+      }, questId);
+    await stage(1);
+    report.collectLights = (await readQuest()).lights;
+    if (report.collectLights.length !== 3) throw new Error("Missing firefly lights");
+    await shoot("3-three-glowing-fireflies");
+    for (const [i, at] of quest.things.entries()) {
+      await walkTo(at, 10);
+      if (i < quest.things.length - 1) {
+        await got((1 << (i + 1)) - 1);
+        await shoot(`4-caught-${i + 1}`, 120);
+      }
+    }
+    await stage(2);
+    const carried = await readQuest();
+    if (carried.carried !== "firefly-jar" || carried.lights.length)
+      throw new Error("Expected the carried jar and no firefly lights");
+    await shoot("5-glowing-jar-overhead");
+    await walkTo(beside);
+    if (!(await state()).prompt.includes("Give")) throw new Error("Missing jar Give prompt");
+    await shoot("6-jar-give-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("7-thanks-hearts-and-gems", 120);
+    await walkTo(
+      quest.things.reduce((far, at) => {
+        const distance = ({ wx, wy }) => Math.hypot(wx - quest.jar.wx, wy - quest.jar.wy);
+        return distance(at) > distance(far) ? at : far;
+      }),
+    );
+    await shoot("8-placed-jar-still-glowing", 6000);
+    const finished = await readQuest();
+    report.jarLights = finished.lights;
+    if (
+      finished.carried ||
+      finished.lights.length !== 1 ||
+      finished.lights[0].wx !== quest.jar.wx ||
+      finished.lights[0].wy !== quest.jar.wy ||
+      finished.lights[0].radius !== 56
+    )
+      throw new Error("Missing the placed jar's lasting light");
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of [
+      "Help me catch fireflies!",
+      "Catch the fireflies!",
+      "Bring the jar back!",
+      "Look how they glow! Thank you!",
+    ])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await places.and(page.locator(`[data-outing-id="${questId}"]`)).waitFor({ state: "detached" });
+    throw "finished";
+  }
   if (treasure) {
     await stage(1);
     await shoot("3-map-and-three-marks");

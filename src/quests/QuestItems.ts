@@ -35,6 +35,8 @@ export const QUEST_ITEMS = {
   "lit-lantern": { name: "A lit lantern" },
   "park-lamp": { name: "A park lamp" },
   "lit-park-lamp": { name: "A lit park lamp" },
+  firefly: { name: "A firefly" },
+  "firefly-jar": { name: "A firefly jar" },
   "torn-teddy": { name: "A torn teddy" },
   "bandaged-teddy": { name: "A bandaged teddy" },
   clinic: { name: "A clinic" },
@@ -75,6 +77,14 @@ export const QUEST_ITEMS = {
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
+
+/** Heights in world pixels for items that need more room overhead. */
+export const QUEST_HELD_SIZES: Partial<Record<QuestItem, number>> = {
+  ladder: 22,
+  sapling: 18,
+  suitcase: 18,
+  "firefly-jar": 18,
+};
 
 /** Hotbar tools a `use` step can ask for; every player carries them. */
 export const QUEST_TOOLS = {

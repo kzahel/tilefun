@@ -24,6 +24,7 @@ A town with a memorial garden and room along its path offers Light the
 lanterns (26 of 54 sampled towns, including all 26 with a memorial garden).
 Light the park lamps is planned in all 54 sampled towns, including those
 with memorial gardens, and is offered after dark.
+Catch fireflies is planned on clear park grass in all 54 sampled towns.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -283,6 +284,30 @@ acceptance, the posts and rings appear only during the offer window.
 After acceptance, the quest stays playable into daylight, and partial
 or completed lighting survives reopening the world. The planner gives
 the posts their own clear stretch of park edge, with access from the sidewalks.
+
+## Catch fireflies
+
+From 8 PM to 4:30 AM, look for **❗🌙 Town · Catch fireflies** on the Map.
+The neighbour says "Help me catch fireflies!" when you come close.
+Choose **Help** to hear "Catch the fireflies!" and see three firefly
+pictures on the tracker.
+
+Walk over the three gold rings in any order. Each firefly bobs and blinks
+above the grass, with a small warm light while it waits to be caught.
+Each catch removes one light, pops stars, plays a chime and fills a
+tracker picture. Any co-op player can catch a firefly. The last catch
+puts the glowing jar over that player's head, says "Bring the jar back!"
+and marks the neighbour with a gold question mark.
+
+Anyone in co-op can use **Give** (E, controller Y, or tap) beside the
+neighbour. "Look how they glow! Thank you!" plays with hearts and a
+one-time reward of five gems. The entry leaves the Map and the jar
+stays beside the neighbour, lighting the grass each night after a reload.
+Accepted progress survives dawn and reopening, including partial catches.
+
+The planner picks a park grass pocket after the other town quests.
+It leaves the lamplighter, lamps and nursery tree clearing their room
+and checks sidewalk access and clear walks between the firefly spots.
 
 ## Teddy clinic
 
@@ -724,7 +749,8 @@ have two people with different quests.
   high five has no steps and is done by accepting it; a picnic is
   `gather, give`; planting is one `use` with a sapling handed over on accepting,
   each lighting quest is one `use` at three fixtures with a taper handed over
-  on accepting,
+  on accepting. Catch fireflies is `collect, give`, with a `carried` jar
+  from the completed collect step and a placed `give` result.
   Teddy clinic is `give, take, give` with the torn teddy handed over on accepting,
   Mail round is one `use` at three mailboxes with letters handed over on accepting,
   Forgotten suitcase is one `give` with the suitcase handed over on accepting,
@@ -736,7 +762,7 @@ have two people with different quests.
   each use one `gates` step. School bus run is `board, deliver`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
-  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `light-park-lamps`,
+  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `light-park-lamps`, `fireflies`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure`,
   `lake-ball`, `right-flower`,
   `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`,
