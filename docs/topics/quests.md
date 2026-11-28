@@ -1,8 +1,8 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, Fill the hole at construction yards, One lap at racetracks, and Big jump at motocross parks. Owner play review pending.
-Updated: 2026-12-18.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, Fill the hole at construction yards, One lap at racetracks, Big jump at motocross parks, and School bus run at clocktower schools. All 17 special-place quests are delivered. Owner and child play review is pending.
+Updated: 2026-11-28.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
 overhead needs help, and a `?` marks where to finish. The player is about six and
@@ -17,7 +17,7 @@ fetches, each with its own neighbour. A town whose park has a cat the lost-pet
 quest has not taken (33 of 54 sampled) also has a cat in a tree. Every town
 also has easy quests in a park, for learning the buttons: always a high five,
 and in over four towns in five all four of them. Over four towns in five
-also have a picnic, the one quest with a list to gather in any order.
+also have a picnic with a list to gather in any order.
 A town with a plant nursery and a clear grass spot in a park offers Plant a tree
 (38 of 54 sampled towns, including all 38 with a nursery).
 A town with a memorial garden and room along its path offers Light the
@@ -45,6 +45,8 @@ One lap is planned at all 19 racetracks in the same owner sample, nine in
 seed 2026 and ten in seed 42.
 Big jump is planned at all 13 motocross parks in that owner sample, seven in
 seed 2026 and six in seed 42.
+School bus run is planned at all 25 equipped clocktower schools in the
+54-town sample, 14 in seed 2026 and 11 in seed 42.
 
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
@@ -611,6 +613,35 @@ vehicle that clears the arch in the air. Any co-op player can accept or jump.
 The driver who clears the arch completes it by landing in the same vehicle.
 [Vehicle riders](vehicle-riders.md#gate-and-next-work)
 
+## School bus run
+
+Find **Town · School bus run** on the Map. The teacher waits by the school
+entrance, beside the forecourt with the yellow bus.
+
+1. **Help.** “The children need the bus!” Accept with the pictured Help prompt.
+   Board with the ordinary **Drive car** prompt. Help, boarding and Recall
+   use Interact (E or the chosen keyboard layout, controller Y, or a tap).
+2. **Pick up.** “Stop beside each child!” Three children on nearby sidewalks
+   have gold exclamation marks. An off-screen face points toward each
+   unvisited stop. Pull the bus into each gold square and let it come to a
+   stop. Any order works. The waiting child hops aboard automatically,
+   their face fills in on the chip, and stars and a higher note mark each pickup.
+3. **Return.** “Bring them to school!” The chip and edge arrow show the
+   clocktower school. Stop in the gold square outside the entrance. The
+   children appear by the gate and walk into the schoolyard, where they keep
+   their places on later visits and after reopening. “We're at school!
+   Thank you!” Five gems appear by the gate and the completed offer leaves
+   the Map.
+
+Stops are spaced along the town's street grid and use paved sidewalks clear
+of props and quest actors. The teacher stands clear of the school door so
+the book fetch can still use its own keeper. Six of the sampled towns have
+both offers. Use **Recall** at the teacher if the home pad has lost its bus.
+Any school bus can finish the run, and the pickup count carries across buses,
+co-op drivers and saves. The route uses ordinary standing and walking people,
+with faces on the chip for riders because people lack a seated pose and the
+vehicle has a driver seat for players.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -646,6 +677,7 @@ have two people with different quests.
   | `gather` | a list of parts in any order, each done its own way | one mark per part still to do, each with its picture |
   | `match` | press beside the pictured thing that matches the request | all options on gold rings and the wanted picture in the giver's near bubble and chip |
   | `deliver` | stop the vehicle or its load in a square while driving | gold square and vehicle or load marks |
+  | `board` | stop a matching driven vehicle beside each passenger in any order | gold `!` over those still waiting and squares in the road |
   | `gates` | cross the marked lines in order in the driver's seat | faint chequered gates and one gold crossing, or a gold jump arch |
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
@@ -662,13 +694,13 @@ have two people with different quests.
   `match, give`, Hens are out is `call, home` with three followers, and Sort
   the pallet and Tow it home each use one `deliver` step. Smoke! is
   `deliver, use`, Fill the hole is `use, deliver, use`, and One lap and Big jump
-  each use one `gates` step.
+  each use one `gates` step. School bus run is `board, deliver`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
   `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`,
   `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`,
-  `big-jump`) labels the plan's formula for tests and the capture runner. Each
+  `big-jump`, `school-bus`) labels the plan's formula for tests and the capture runner. Each
   added verb has a shared shape in `Quest.ts`, an authority handler and a way
   to mark the target.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -751,6 +783,18 @@ have two people with different quests.
   pair and replicates the joint. A stopped coupled load counts with its rear
   wheels grounded and its centre in the square. Completion releases and
   saves both bodies, and the saved quest progress lets the coupe be driven.
+- **Passengers board when a driver stops.** A `board` step's `passengers`
+  describe a waiting actor, stopping square, destination entrance and
+  standing place. The step uses the existing delivery plan for the matching
+  vehicle, Recall and the square size. Authority checks an active driver's
+  ownership plus solved ground support, speed and position. One bit per
+  rider in `got` tracks pickups; the last advances to ordinary `deliver`.
+  The bits and stop locations replicate with `sync-quests`. Rider actors
+  occupy the loaded stop chunks until their bit is set. At completion they
+  walk from the destination entrance to their standing places, and the
+  saved progress streams them directly to those places on later visits.
+  The quest owns their lifetime and positions on reopening. They use
+  ordinary streamed simulation and carry no individual actor saves.
 - **Gates advance in driving order.** A `gates` step has a `gateRun` with
   ordered crossing lines. Each has a centre, a forward unit vector and a
   half-width. An optional `vehicleModel` restricts the run, and a gate can
@@ -962,6 +1006,13 @@ have two people with different quests.
   `OverviewVenues.ts` lists the same plan. `QuestGateDriving.ts` follows the
   flight using the solved chassis state. `QuestJumpArt.ts` draws the arch
   and star flag, and `questPlay.ts` plays the apex and landing feedback.
+- `generation/regional/SchoolBusQuest.ts` selects the gate and clear
+  sidewalk stops. `TownQuests.ts` supplies the offer to the shared Map and
+  discovery path. `QuestPassengers.ts` defines the stop and actor plans.
+  `QuestDeliveries.ts` validates stops and provides Recall.
+  `QuestPassengerActors.ts` streams the waiting and arriving children.
+  `QuestDeliveryArt.ts` draws the marks and squares, and `QuestSchoolArt.ts`
+  draws the bus, child and clocktower for the chip and prompts.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.
   `server/RealmQuestView.ts` builds the replicated views.
@@ -983,7 +1034,7 @@ have two people with different quests.
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
   `lake-ball`, `right-flower`, `hens-out`, `sort-pallet`, `smoke`, `tow-home`,
-  `fill-hole`, `one-lap` or `big-jump`). When it stops early it saves
+  `fill-hole`, `one-lap`, `big-jump` or `school-bus`). When it stops early it saves
   `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -1245,6 +1296,20 @@ have two people with different quests.
   `git diff --check` passed. The code-health ratchet reported its three
   pre-existing findings.
 
+- School bus run was played from the Map at Brookhaven (seed 4) in
+  bundled Chromium. A touch tap accepted Help, and keyboard boarding and
+  driving picked up all three riders out of order. The captures show the
+  chip fill, the clocktower on return, and the children walking to the
+  schoolyard. All four lines reached speech synthesis. The offer left the
+  Map with no page errors or missing responses. Generation tests cover all
+  25 equipped schools, six coexisting book fetches and omitted incomplete
+  layouts. The real server test refuses out-of-turn requests, requires a
+  driver, recalls a moved bus, restores a partial run, lets a guest finish
+  and reopens with the children and one five-gem reward. A simulated
+  controller routes Y to Help and Recall. All 843 focused tests passed,
+  along with typecheck, changed-file Biome and both inventory generators.
+  The code-health ratchet reported its three pre-existing findings.
+
 ## Gaps and next work
 
 - **Nobody sits at the picnic.** People have no sitting pose: the giver and
@@ -1309,6 +1374,10 @@ have two people with different quests.
   view. First person and headsets have the chip and prompts. Physical
   controller and touch driving, audible feedback and child play review
   remain open.
+- **School bus run** shows the children's faces on the chip and uses
+  the top-down world marks. Physical controller and touch driving,
+  first-person and headset play, audible feedback and family play review
+  remain open.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.
@@ -1348,8 +1417,8 @@ have two people with different quests.
   controller and touch, and audible speech and chimes await hands-on review.
 - **More quests.** With the step list, a new quest is a new list of steps.
   Candidates that reuse `take` and `use`: a wrench on a broken-down car.
-  Candidates with a new verb: rounding up chicks (several followers to
-  gather), a ride for a neighbour (a passenger). More one-press spots (feed
+  The hen and bus quests now supply grouped followers and passenger pickups
+  for other places to reuse. More one-press spots (feed
   the ducks, ring a bell) fit `use` with one thing. A rescue
   that ends with a walk home (`take, use, home`) is already expressible and is
   not planned by the generator.

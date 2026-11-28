@@ -1,5 +1,6 @@
 import { CHUNK_SIZE_PX } from "../config/constants.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
+import type { EntityManager } from "../entities/EntityManager.js";
 import {
   type QuestFollower,
   type QuestPlan,
@@ -21,6 +22,7 @@ export interface TrackedQuest {
   giver?: Entity | undefined;
   /** The people of its steps and parts while resident, by their stable identity. */
   people: Map<string, Entity>;
+  passengerActors?: Map<number, Entity>;
   pet?: Entity | undefined;
   /** Where the pet waits, then its last position. */
   petAt: PositionComponent;
@@ -72,14 +74,7 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
     ...(plan.spread ? { spread: at(plan.spread) } : {}),
     giver: at(plan.giver),
     ...(giver ? { giverId: giver.id } : {}),
-    ...(plan.witnesses
-      ? {
-          witnessIds: plan.witnesses.flatMap(({ featureId }) => {
-            const actor = quest.people.get(featureId);
-            return actor ? [actor.id] : [];
-          }),
-        }
-      : {}),
+    ...questWitnesses(quest, done),
     ...(quest.effectFrom ? { effectFrom: at(quest.effectFrom) } : {}),
     ...(plan.handed ? { handed: plan.handed } : {}),
     ...(plan.showHandoffs ? { showHandoffs: true as const } : {}),
@@ -111,8 +106,20 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
   };
 }
 
+function questWitnesses(quest: TrackedQuest, done: boolean): Pick<QuestView, "witnessIds"> {
+  const { witnesses } = quest.plan;
+  const riders = done ? quest.passengerActors : undefined;
+  if (!witnesses && !riders) return {};
+  const witnessIds = (witnesses ?? []).flatMap(({ featureId }) => {
+    const actor = quest.people.get(featureId);
+    return actor ? [actor.id] : [];
+  });
+  for (const { id } of riders?.values() ?? []) witnessIds.push(id);
+  return { witnessIds };
+}
+
 function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
-  const { spot, parts, things, trail, delivery: _delivery, ...presentation } = step;
+  const { spot, parts, things, trail, passengers, delivery: _delivery, ...presentation } = step;
   const { who } = spot;
   const actor =
     who === "giver" ? quest.giver : who === "pet" ? quest.pet : questPerson(quest, step);
@@ -120,13 +127,20 @@ function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
   const view: QuestStepView = {
     ...presentation,
     spot: who,
-    ...(step.delivery && step.do === "deliver" ? { square: step.delivery.halfSize } : {}),
+    ...(step.delivery && (step.do === "deliver" || step.do === "board")
+      ? { square: step.delivery.halfSize }
+      : {}),
     ...(step.delivery && step.do === "use" ? { driverModel: step.delivery.vehicle.model } : {}),
     at: { wx, wy },
     trail: trail.map((p) => ({ wx: p.wx, wy: p.wy })),
   };
   if (step.delivery && quest.delivery && quest.plan.steps[Math.max(0, quest.progress - 1)] === step)
     view.delivery = quest.delivery;
+  if (passengers)
+    view.passengers = passengers.map(({ actor, stop }, index) => {
+      const resident = quest.passengerActors?.get(index);
+      return { at: atPosition(actor), stop, ...(resident ? { id: resident.id } : {}) };
+    });
   if (actor) view.actorId = actor.id;
   if (things) view.things = things.map((p) => ({ wx: p.wx, wy: p.wy }));
   if (parts)
@@ -144,10 +158,21 @@ function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
   return view;
 }
 
+const atPosition = ({ wx, wy }: PositionComponent) => ({ wx, wy });
+
 /** The resident person a step or part is asked of. */
 export function questPerson(
   quest: TrackedQuest,
   { spot }: Pick<QuestStepPlan, "spot">,
 ): Entity | undefined {
   return spot.who === "person" ? quest.people.get(spot.actor.featureId) : undefined;
+}
+
+export function questResident(
+  { byId, entities }: EntityManager,
+  cached: Entity | undefined,
+  featureId: string,
+): Entity | undefined {
+  if (cached && byId.get(cached.id) === cached) return cached;
+  return entities.find((entity) => entity.proceduralId === featureId);
 }

@@ -1,6 +1,9 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
+import type { EntityManager } from "../entities/EntityManager.js";
 import { setBodyPose } from "../physics/PhysicalEdits.js";
+import { questSeat } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
+import { questResident, type TrackedQuest } from "./RealmQuestView.js";
 
 /** A friend who has been called keeps this close behind, a little faster than
  * a walking player, and goes home if they are left this far behind. They have
@@ -55,4 +58,29 @@ export function seatFriend(friend: Entity, at: PositionComponent, arrived: boole
     blocked: 0,
     last: { ...friend.position },
   };
+}
+
+/** A finished quest's friends are still beside its spread whenever someone is near. */
+export function keepFriends(
+  entities: EntityManager,
+  quest: TrackedQuest,
+  players: readonly Entity[],
+  watchRange: number,
+): void {
+  const { plan } = quest;
+  const { spread } = plan;
+  if (!spread || !players.some((p) => gap(p.position, plan.giver) < watchRange)) return;
+  const nearSpread = players.some((p) => gap(p.position, spread) < SEAT_RANGE);
+  for (const step of plan.steps) {
+    const friends = (step.parts ?? []).filter((part) => part.do === "bring");
+    for (const [index, { spot }] of friends.entries()) {
+      if (spot.who !== "person") continue;
+      const { featureId } = spot.actor;
+      const friend = questResident(entities, quest.people.get(featureId), featureId);
+      if (friend) {
+        quest.people.set(featureId, friend);
+        if (nearSpread) seatFriend(friend, questSeat(spread, index), false);
+      } else quest.people.delete(featureId);
+    }
+  }
 }

@@ -15,7 +15,7 @@ tool also opens each of the seven addresses at its street entrance.
 | Salvage yard | Drive the forklift between wreck stacks and carry a pallet to the sorting apron | 365.5, 474 |
 | City hospital | Drive beneath the covered drop-off, then enter the waiting room and treatment area | 277.5, 513 |
 | Parcel depot | Interact with the parcels by the van, carry one to a blue neighborhood or village mailbox, and interact again for one gem | 322.5, 513 |
-| Clocktower school | Visit the classroom, drive the school bus and play with the ball by the goal | 365.5, 513 |
+| Clocktower school | Visit the classroom, play with the ball by the goal and drive the [School bus run](quests.md#school-bus-run) | 365.5, 513 |
 
 Cities reserve existing blocks for these institutions. The selection keeps a
 downtown shopping block and core housing. Village main streets get a post office,

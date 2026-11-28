@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Entity } from "../entities/Entity.js";
+import { createPerson1 } from "../entities/Person.js";
 import { createPlayer } from "../entities/Player.js";
 import type { Prop } from "../entities/Prop.js";
 import { ActionManager } from "../input/ActionManager.js";
@@ -236,6 +237,75 @@ describe("guests' place controls (226)", () => {
       expect(seat.prompts).toContain("Get out · Y");
     },
   );
+
+  it("Y accepts the bus run and recalls the bus from the teacher", async () => {
+    const h = await harness();
+    const pad = new PadActions(1);
+    const seat = await h.seats.join(requester, 2, 2, new ActionSeatInput(pad));
+    const teacher = { ...createPerson1(400, 120), id: 7 };
+    const driver = { ...createPlayer(400, 100), id: 3 };
+    h.replica.entities.push(teacher, driver);
+    h.replica.serverEntities.push(teacher, driver);
+    h.replica.seats.entities.set(seat.seat, driver.id);
+    const quest: QuestView = {
+      id: "quest:bus",
+      kind: "school-bus",
+      picture: "school-bus",
+      offer: "The children need the bus!",
+      progress: 0,
+      giver: teacher.position,
+      giverId: teacher.id,
+      steps: [
+        {
+          do: "board",
+          spot: "giver",
+          at: teacher.position,
+          item: "school-child",
+          trail: [],
+          line: "Stop beside each child!",
+          delivery: {
+            vehicle: { at: { wx: 480, wy: 100 } },
+            vehiclePicture: "school-bus",
+            recall: true,
+          },
+        },
+      ],
+    };
+    const pressY = async () => {
+      for (const pressed of [false, true])
+        pad.poll(
+          {
+            connected: true,
+            axes: [0, 0],
+            buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed && i === 3 })),
+          },
+          false,
+        );
+      await h.settle();
+    };
+    h.replica.quests = [quest];
+    h.step();
+    expect(seat.prompts).toContainEqual({
+      label: "Help · Y",
+      picture: { item: "school-bus", mark: "?" },
+    });
+    await pressY();
+    expect(h.host.request).toHaveBeenLastCalledWith(
+      { type: "farm-action", action: "quest-accept", questId: quest.id },
+      seat.seat,
+    );
+    h.replica.quests = [{ ...quest, progress: 1 }];
+    h.step();
+    expect(seat.prompts).toContainEqual({
+      label: "Recall · Y",
+      picture: { item: "school-bus", mark: "heart" },
+    });
+    await pressY();
+    expect(h.host.request).toHaveBeenLastCalledWith(
+      { type: "farm-action", action: "quest-step", questId: quest.id },
+      seat.seat,
+    );
+  });
 
   it("Y hooks the marked car from the guest's tow truck seat", async () => {
     const h = await harness();

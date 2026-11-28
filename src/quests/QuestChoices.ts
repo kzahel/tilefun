@@ -48,6 +48,7 @@ const WORDS: Record<QuestVerb, string> = {
   gather: "",
   deliver: "",
   gates: "",
+  board: "",
   match: "Pick",
 };
 
@@ -146,6 +147,7 @@ function stepChoices(
   inventory: Inventory | undefined,
   reached: Reach,
 ): ChoiceAt[] {
+  if (step.do === "board") return [];
   if (quest.followers && (step.do === "call" || step.do === "home"))
     return followerChoices(player, quest, step, reached);
   if (step.parts) return partChoices(quest, step, reached);
@@ -221,6 +223,7 @@ function choices(
         request: null,
         ...(step.do === "match" ||
         step.do === "deliver" ||
+        step.do === "board" ||
         step.gateRun ||
         step.driverModel ||
         quest.followers

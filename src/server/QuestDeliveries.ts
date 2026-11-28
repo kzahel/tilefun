@@ -97,6 +97,7 @@ export class QuestDeliveries {
   ): {
     changed?: true;
     arrived?: PositionComponent;
+    boarded?: { step: QuestStepPlan; index: number };
   } {
     const first = quest.plan.steps[0];
     const step =
@@ -109,6 +110,8 @@ export class QuestDeliveries {
     const gear = this.gear(plan);
     const arrived = this.finishAt(quest, step, at, plan, gear, players);
     if (arrived) return { arrived };
+    const boarded = this.boarded(quest, step, plan, players);
+    if (boarded !== undefined) return { boarded: { step, index: boarded } };
 
     const { vehicle, subject } = plan;
     const ready =
@@ -161,6 +164,28 @@ export class QuestDeliveries {
       return {};
     quest.delivery = view;
     return { changed: true };
+  }
+
+  private boarded(
+    quest: TrackedQuest,
+    step: QuestStepPlan,
+    plan: QuestDeliveryPlan,
+    players: readonly Entity[],
+  ): number | undefined {
+    if (step.do !== "board" || !step.passengers) return undefined;
+    for (const session of this.host.sessions.values()) {
+      if (session.editorEnabled || session.debugPaused || session.transitioning) continue;
+      if (!players.includes(session.player)) continue;
+      const bus = this.host.vehicles.get(session);
+      if (bus?.type !== `vehicle-v1:${plan.vehicle.model}`) continue;
+      if (this.host.vehicleRegistry?.states.get(bus.id)?.driverId !== session.player.id) continue;
+      const index = step.passengers.findIndex(
+        ({ stop }, i) =>
+          !(quest.got & (1 << i)) && this.parked(bus, stop, plan.halfSize, GROUND_MARGIN),
+      );
+      if (index >= 0) return index;
+    }
+    return undefined;
   }
 
   private finishAt(

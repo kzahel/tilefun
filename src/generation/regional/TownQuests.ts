@@ -16,6 +16,7 @@ import { type Door, type FrontPath, frontPaths } from "./QuestDoors.js";
 import { neighbour, questActors } from "./QuestPeople.js";
 import { corners, frontPathTrail, KERB, parkSideTrail } from "./QuestWalks.js";
 import { type Bounds, intersects, type Point } from "./RegionalPlanner.js";
+import { schoolBusQuest } from "./SchoolBusQuest.js";
 import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
 import { smokeQuest } from "./SmokeQuest.js";
 import { sortPalletQuest } from "./SortPalletQuest.js";
@@ -58,6 +59,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (salvage) quests.push(salvage);
   const smoke = smokeQuest(plan, seed, quests);
   if (smoke) quests.push(smoke);
+  const school = schoolBusQuest(plan, seed, quests);
+  if (school) quests.push(school);
   return quests;
 }
 

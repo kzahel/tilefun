@@ -258,6 +258,7 @@ function stepMarks(
     case "collect":
     case "gather":
     case "deliver":
+    case "board":
       return waiting;
     case "gates": {
       if (quest.gateInFlight) return [];

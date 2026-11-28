@@ -2,6 +2,9 @@ import { AXE, type ItemId, STICK } from "../inventory/Inventory.js";
 
 /** Things to carry: the prompt's picture and the words of its one spoken line. */
 export const QUEST_ITEMS = {
+  "school-bus": { name: "School bus" },
+  "school-child": { name: "A child" },
+  school: { name: "Clocktower school" },
   "race-flag": { name: "Chequered flag" },
   "race-gate": { name: "Chequered gate" },
   "jump-gate": { name: "Gold jump arch" },

@@ -49,6 +49,7 @@ import { questLocations } from "./QuestPeople.js";
 import { RacetrackSource, racetrackRadius, racetrackSurface } from "./RacetrackPlanner.js";
 import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
 import { rightFlowerQuest } from "./RightFlowerQuest.js";
+import { schoolBusQuest } from "./SchoolBusQuest.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
 import { settlementGreenProps } from "./SettlementPets.js";
 import { smokeQuest } from "./SmokeQuest.js";
@@ -1757,6 +1758,7 @@ describe("a town's whole set of quests", () => {
               "mail-round",
               "sort-pallet",
               "smoke",
+              "school-bus",
             ].includes(quest.kind),
         ),
       ).toEqual([
@@ -2075,5 +2077,80 @@ describe("a picnic to gather", () => {
       for (const point of theirs)
         expect(Math.hypot(point.wx - spread.wx, point.wy - spread.wy)).toBeGreaterThan(40);
     }
+  });
+});
+
+describe("School bus run", () => {
+  it("fits three clear roadside stops and a schoolyard at all 25 equipped schools", () => {
+    let schools = 0;
+    let bookFetches = 0;
+    for (const [seed, name, { plan, generator, quests, fetches }] of TOWNS) {
+      const school = plan.civicSites?.find(({ kind }) => kind === "school");
+      const quest = quests.find(({ kind }) => kind === "school-bus");
+      if (!school) {
+        expect(quest, name).toBeUndefined();
+        continue;
+      }
+      schools++;
+      expect(quest, name).toBeDefined();
+      const route = required(quest);
+      const board = step(route, 0);
+      const drop = step(route, 1);
+      expect(route.steps.map(({ do: verb }) => verb)).toEqual(["board", "deliver"]);
+      expect(board.delivery?.vehicle).toEqual(
+        school.vehicles.find(({ model }) => model === "school-bus"),
+      );
+      expect(questBitCount(board)).toBe(3);
+      expectClearGround(generator, route.giver);
+      const gate = questSpotAt(route, drop);
+      const passengers = required(board.passengers);
+      for (const [i, passenger] of passengers.entries()) {
+        const { actor, stop, entrance, home } = passenger;
+        expect(denseSurfaceAt(plan, Math.floor(actor.wx / 16), Math.floor(actor.wy / 16))).toBe(
+          RoadType.CityPavement,
+        );
+        expect(
+          denseSurfaceAt(plan, Math.floor(stop.wx / 16), Math.floor(stop.wy / 16)),
+        ).toBeGreaterThanOrEqual(RoadType.CityAsphalt);
+        expect(gap(actor, stop)).toBeLessThan(130);
+        expect(gap(gate, stop)).toBeGreaterThanOrEqual(256);
+        expect(gap(gate, stop)).toBeLessThan(1408);
+        for (const other of passengers.slice(0, i))
+          expect(gap(other.stop, stop)).toBeGreaterThanOrEqual(260);
+        expectClearGround(generator, actor);
+        expectClearGround(generator, { ...actor, ...entrance });
+        expectClearGround(generator, { ...actor, ...home });
+        expect(home.wy).toBeLessThan(entrance.wy - 32);
+      }
+      const book = fetches.find(({ picture }) => picture === "book");
+      if (book) {
+        bookFetches++;
+        expect(gap(route.giver, person(book, 0))).toBeGreaterThanOrEqual(52);
+      }
+      if (schools === 1) {
+        const map = overviewSteps(regionalWorld(seed), {
+          bounds: plan.bounds,
+          detail: "region",
+          sampleStep: 16,
+          limits: QUERY_LIMITS,
+        });
+        let result = map.next();
+        while (!result.done) result = map.next();
+        expect(result.value.outings).toContainEqual({
+          id: route.id,
+          name: `${name} · School bus run`,
+          kind: "quest",
+          arrival: { x: route.giver.wx / 16 - 1, y: route.giver.wy / 16 + 2 },
+        });
+        const unequipped = {
+          ...plan,
+          civicSites: [{ ...school, vehicles: [] }],
+        };
+        expect(schoolBusQuest(unequipped, seed, [])).toBeUndefined();
+        expect(schoolBusQuest({ ...plan, streets: [] }, seed, [])).toBeUndefined();
+      }
+    }
+    expect(schools).toBe(25);
+    expect(bookFetches).toBe(6);
   });
 });

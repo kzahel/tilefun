@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 16 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: delivered, all 17 quests · 2026-11-28. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -70,7 +70,9 @@ marble run** at the construction playground in place of the dump truck;
   Any road vehicle qualifies, including the depot's cars if the coupe moves.
   Big jump uses the park's rally hatchback while normal dirt-bike riding is
   [deferred](../topics/vehicle-riders.md#gate-and-next-work). Any driven vehicle
-  that can make the jump qualifies.
+  that can make the jump qualifies. School bus run uses the resident school
+  bus, accepts any bus of that model and offers Recall at the teacher when
+  the school pad has lost its bus.
 - **Steps from a seat.** Ordinary place prompts use on-foot reach. The vehicle, gate
   and lake quests need steps that work while driving or boating. Forgotten
   suitcase uses station platforms for both actions and accepts any way of
@@ -93,7 +95,11 @@ marble run** at the construction playground in place of the dump truck;
   A gate can require an airborne chassis, and a run can specify a model.
   Big jump uses the airborne gate and checks height at the crossing. The
   same driver lands the same vehicle for credit. A slow crossing gets
-  “Faster!” and leaves the gate waiting.
+  “Faster!” and leaves the gate waiting. School bus run adds `board` for
+  any-order stops and reuses `deliver` at the gate. Both advance when the
+  appropriate vehicle stops with a driver aboard. The chip shows riders’
+  faces while they board. Ordinary standing and walking actors return in
+  the schoolyard, and the book keeper keeps their school door.
 - **Animals.** The hens quest uses the pen's own Buff hens. The generator
   preserves their identities, positions and RNG, and authority sets their
   temporary search yard. A saved deletion gets a separately owned replacement
@@ -118,7 +124,9 @@ marble run** at the construction playground in place of the dump truck;
   beside the line from the saved completion.
   Big jump gives its five in the grass by the jump and keeps a star flag
   at the ramp lip with the saved completion.
-  Ordinary inventory parcel deliveries still pay one gem apiece.
+  School bus run pays five at the school gate and saves the children in
+  the schoolyard. Ordinary inventory parcel deliveries still pay one gem
+  apiece.
 
 ## Progress
 
@@ -140,7 +148,4 @@ marble run** at the construction playground in place of the dump truck;
 | 14 | Fill the hole | **delivered**. All 13 construction yards in the 54-town sample. One press loads the truck, and the real bed tips into a hole whose flat patch stays with the quest save. |
 | 15 | One lap | **delivered**. All 19 sampled racetracks. Four clockwise crossings with any road vehicle, ending at the painted line with a crowd cheer and a saved flag. |
 | 16 | Big jump | **delivered**. All 13 sampled motocross parks. The parked rally hatchback substitutes for the deferred dirt bike and clears the sky lip without Boost. The star flag stays after landing. |
-| 17 | School bus run | planned |
-
-Each row is updated to **delivered** with a one-line note (how many sampled
-places have it, anything cut) by the session that builds it.
+| 17 | School bus run | **delivered**. All 25 equipped schools in the 54-town sample (14 in seed 2026 and 11 in seed 42). Automatic pickups fill the pictured chip, and the children walk into the schoolyard and stay. |

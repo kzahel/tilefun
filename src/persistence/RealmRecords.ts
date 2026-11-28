@@ -165,6 +165,11 @@ export class RealmRecords {
     saves.beforeFlush = (scope) => (scope === undefined ? this.sweepAll() : this.sweepScope(scope));
     entities.onMutation = (entity) => this.changed(entity);
     entities.onSpawn = (entity) => {
+      if (entity.tags?.has("quest-passenger")) {
+        // Quest progress owns their save, but they still walk and collide in streamed chunks.
+        this.index(entity);
+        return;
+      }
       if (
         entity.type === "player" ||
         entity.type.startsWith("vehicle-v1:") ||
@@ -179,9 +184,9 @@ export class RealmRecords {
       }
     };
     entities.onDespawn = (entity, destroyed) => {
+      this.unindex(entity);
       if (!entity.persistentId) return;
       this.byId.delete(entity.persistentId);
-      this.unindex(entity);
       if (destroyed) {
         for (const child of [...(this.children.get(entity.id) ?? [])]) {
           Reflect.set(child, "parentId", undefined);

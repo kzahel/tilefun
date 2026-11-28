@@ -13105,7 +13105,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:375"
+          "source": "src/generation/regional/TownQuests.ts:378"
         },
         {
           "system": "Gameplay",
@@ -14718,6 +14718,10 @@
         {
           "system": "Regional district facades",
           "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
         }
       ]
     },
@@ -14736,6 +14740,10 @@
         {
           "system": "Regional district facades",
           "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
         }
       ]
     },
@@ -14754,6 +14762,10 @@
         {
           "system": "Regional district facades",
           "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
         }
       ]
     },
@@ -14772,6 +14784,10 @@
         {
           "system": "Regional district facades",
           "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
         }
       ]
     },
@@ -31607,7 +31623,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:214"
+          "source": "src/generation/regional/TownQuests.ts:217"
         },
         {
           "system": "Interiors",
@@ -39325,7 +39341,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/persistence/RealmRecords.ts:169"
+          "source": "src/persistence/RealmRecords.ts:174"
         },
         {
           "system": "Gameplay",
@@ -40165,7 +40181,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/quests/Quest.ts:70"
+          "source": "src/quests/Quest.ts:73"
         },
         {
           "system": "Gameplay",
@@ -41701,7 +41717,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:375"
+          "source": "src/generation/regional/TownQuests.ts:378"
         },
         {
           "system": "Gameplay",

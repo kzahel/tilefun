@@ -364,7 +364,7 @@ function listChip(
   const next = now.gateRun ? nextQuestGate(now.gateRun, quest.got) : -1;
   const pictures = now.parts
     ? partShades(quest, now).map((shade, i) => ({ item: now.parts?.[i]?.item, shade, todo: false }))
-    : (now.gateRun?.gates ?? now.things ?? []).map((_, i) => {
+    : (now.gateRun?.gates ?? now.passengers ?? now.things ?? []).map((_, i) => {
         const done = filled || questGot(quest, i) || (quest.gateInFlight && i === next);
         return {
           item:
@@ -447,7 +447,11 @@ export function drawQuestTracker(
     return;
   }
   const picture =
-    last?.do === "give" || last?.bedUse?.action === "tip" ? last.result?.item : undefined;
+    last?.destination === "school"
+      ? last.destination
+      : last?.do === "give" || last?.bedUse?.action === "tip"
+        ? last.result?.item
+        : undefined;
   const tow = towChip(quest, now);
   icon(ctx, drawPet, tow?.item ?? picture ?? questWants(quest), centre - 28, y, 80);
   const step = now?.do;

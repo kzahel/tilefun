@@ -3122,3 +3122,165 @@ describe("Teddy clinic", () => {
     }
   }, 120_000);
 });
+
+describe("School bus run", () => {
+  it("shares unordered stops, recalls the bus, and reopens with the children in the schoolyard", async () => {
+    const seed = 4;
+    const setup = await openWorld(seed);
+    let resumed: typeof setup | undefined;
+    let reopened: typeof setup | undefined;
+    const view = (world: typeof setup, id: string) => required(world.quest(id, "school-bus"));
+
+    function park(car: Entity, at: PositionComponent) {
+      teleportBody(car, { ...at, wz: 0 });
+      car.bodyRotation = yawRotation(Math.PI / 2);
+      car.bodyAngularVelocity = [0, 0, 0];
+    }
+    async function board(world: typeof setup, bus: Entity, player: Entity, seat?: number) {
+      teleportBody(player, { wx: bus.position.wx + 34, wy: bus.position.wy, wz: 0 });
+      await wait(world.server, 24);
+      const message = {
+        type: "enter-vehicle" as const,
+        entityId: bus.id,
+        requestId: nextRequest++,
+      };
+      world.transport.clientSend(
+        "local",
+        seat === undefined ? message : { type: "seat", seat, message },
+      );
+      await wait(world.server, 24);
+      expect(player.parentId).toBe(bus.id);
+    }
+    try {
+      const { server, transport } = setup;
+      await wait(server, 90);
+      const plan = planOf(seed, required(setup.quest(undefined, "school-bus")));
+      const { id, giver } = plan;
+      const pickup = stepOf(plan, 0);
+      const stops = required(pickup.passengers);
+      const vehicle = required(pickup.delivery).vehicle;
+      const returnTo = questSpotAt(plan, stepOf(plan, 1));
+      const beside = { wx: giver.wx - 10, wy: giver.wy + 20, wz: 0 };
+      await server.loadWorld(setup.meta.id, {
+        x: beside.wx / 16,
+        y: beside.wy / 16,
+        generation: setup.generation,
+      });
+      await wait(server, 75);
+      const { player } = server.getLocalSession();
+      const offered = view(setup, id);
+      expect(questChoice(player, server.entityManager.entities, [offered])).toMatchObject({
+        label: "Help",
+        picture: { item: "school-bus", mark: "?" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      const original = required(featured(server, vehicle.identity));
+      const first = required(stops[2]);
+      // A bus at the square with nobody driving it cannot take a rider.
+      park(original, first.stop);
+      teleportBody(player, { wx: first.actor.wx, wy: first.actor.wy, wz: 0 });
+      await wait(server, 45);
+      expect(view(setup, id).got).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+
+      // The teacher can provide a loaner while the original is away.
+      teleportBody(player, beside);
+      await wait(server, 30);
+      expect(questChoice(player, server.entityManager.entities, [view(setup, id)])).toMatchObject({
+        label: "Recall",
+        picture: { item: "school-bus", mark: "heart" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const loaner = required(
+        server.entityManager.byId.get(required(view(setup, id).steps[0]?.delivery?.vehicle.id)),
+      );
+      expect(loaner.id).not.toBe(original.id);
+      expect(loaner.persistentId).toBeDefined();
+
+      park(loaner, returnTo);
+      await board(setup, loaner, player);
+      expect(view(setup, id).progress).toBe(1);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const stopActorId = required(view(setup, id).steps[0]?.passengers?.[2]?.id);
+      park(original, { wx: first.stop.wx, wy: first.stop.wy + 220 });
+      park(loaner, first.stop);
+      await wait(server, 40);
+      expect(view(setup, id)).toMatchObject({ progress: 1, got: 4 });
+      expect(server.entityManager.byId.has(stopActorId)).toBe(false);
+      transport.clientSend("local", { type: "exit-vehicle", requestId: nextRequest++ });
+      await wait(server, 30);
+      await server.destroy();
+
+      resumed = await openWorld(seed, setup);
+      await wait(resumed.server, 75);
+      const saved = view(resumed, id);
+      expect(saved).toMatchObject({ progress: 1, got: 4 });
+      expect(saved.steps[0]?.passengers?.[2]?.id).toBeUndefined();
+      const driver = resumed.server;
+      const held = required(
+        driver.entityManager.entities.find((e) => e.persistentId === loaner.persistentId),
+      );
+      resumed.transport.clientSend("local", {
+        type: "join-seat",
+        seat: 1,
+        requestId: nextRequest++,
+      });
+      await driver.settle();
+      const guest = required([...driver.getSessions()].find(({ seat }) => seat === 1));
+      park(held, first.stop);
+      await board(resumed, held, guest.player, 1);
+      expect(view(resumed, id).got).toBe(4);
+      for (const index of [0, 1]) {
+        park(held, required(stops[index]).stop);
+        await wait(driver, 40);
+        const current = view(resumed, id);
+        expect(current.progress).toBe(index === 0 ? 1 : 2);
+        expect(current.got).toBe(index === 0 ? 5 : undefined);
+      }
+      const gems = () => gemsNear(driver, returnTo)() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      park(held, returnTo);
+      await wait(driver, 45);
+      expect(view(resumed, id).progress).toBe(3);
+      expect(view(resumed, id).witnessIds).toHaveLength(3);
+      expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      const children = () =>
+        driver.entityManager.entities.filter((e) => e.tags?.has("quest-passenger"));
+      for (const { entrance, home } of stops)
+        expect(
+          children().some(
+            ({ position }) =>
+              Math.abs(position.wx - entrance.wx) < 8 &&
+              position.wy < entrance.wy - 4 &&
+              position.wy > home.wy + 4,
+          ),
+        ).toBe(true);
+      await wait(driver, 240);
+      for (const { home } of stops)
+        expect(children().some((e) => gap(e.position, home) < 4)).toBe(true);
+      expect(children()).toHaveLength(3);
+      const primary = driver.getLocalSession().player;
+      teleportBody(primary, beside);
+      await wait(driver, 32);
+      await driver.destroy();
+
+      reopened = await openWorld(seed, setup);
+      await wait(reopened.server, 75);
+      expect(view(reopened, id).progress).toBe(3);
+      const residents = reopened.server.entityManager.entities.filter((e) =>
+        e.tags?.has("quest-passenger"),
+      );
+      for (const { home } of stops)
+        expect(residents.some((e) => gap(e.position, home) < 4)).toBe(true);
+      expect(residents).toHaveLength(3);
+      expect(await request(reopened, "quest-accept", id)).toBeDefined();
+      expect(gemsNear(reopened.server, returnTo)()).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await (reopened?.server ?? resumed?.server ?? setup.server).destroy();
+    }
+  }, 120_000);
+});

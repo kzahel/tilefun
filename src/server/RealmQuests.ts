@@ -31,11 +31,18 @@ import { type PetRole, releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
 import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
-import { callFriend, friendWalk, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
+import { callFriend, friendWalk, keepFriends, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
 import { crossQuestGates } from "./QuestGateDriving.js";
+import { updatePassengerActors } from "./QuestPassengerActors.js";
 import { type QuestRewardHost, rewardQuest } from "./QuestReward.js";
 import { blocksQuestTow } from "./QuestTowing.js";
-import { questPerson, questView, saveQuestProgress, type TrackedQuest } from "./RealmQuestView.js";
+import {
+  questPerson,
+  questResident,
+  questView,
+  saveQuestProgress,
+  type TrackedQuest,
+} from "./RealmQuestView.js";
 
 /** Actors are looked for while a player is this close to any part of a quest. */
 const WATCH_RANGE = 2400;
@@ -182,10 +189,13 @@ export class RealmQuests {
         quest.plan.steps.some((step) => step.do === "give" && step.result)
       )
         this.follow(quest, players);
-      if (done && quest.plan.spread) this.keep(quest, players);
-      const { changed, arrived } = this.deliveries.update(quest, players);
+      if (done && quest.plan.spread)
+        keepFriends(this.host.entityManager, quest, players, WATCH_RANGE);
+      const { changed, arrived, boarded } = this.deliveries.update(quest, players);
       if (changed) this.revision++;
       if (arrived) this.advance(quest, arrived);
+      if (boarded !== undefined) this.got(quest, boarded.step, boarded.index);
+      if (updatePassengerActors(this.host, quest, !!arrived)) this.revision++;
     }
   }
 
@@ -209,7 +219,9 @@ export class RealmQuests {
         [step, ...(step.parts ?? [])].some((s) => near(questSpotAt(plan, s))),
       );
     const resident = (cached: Entity | undefined, featureId: string | undefined) =>
-      watched && featureId !== undefined ? this.resident(cached, featureId) : undefined;
+      watched && featureId !== undefined
+        ? questResident(this.host.entityManager, cached, featureId)
+        : undefined;
     const giver = resident(quest.giver, plan.giver.featureId);
     const pet = resident(quest.pet, plan.pet?.featureId);
     const people = new Map<string, Entity>();
@@ -326,21 +338,6 @@ export class RealmQuests {
     seatFriend(friend, questSeat(spread, brought), !players);
   }
 
-  /** A finished quest's friends are still beside its spread whenever someone is near. */
-  private keep(quest: TrackedQuest, players: readonly Entity[]): void {
-    const { plan } = quest;
-    if (!players.some((p) => gap(p.position, plan.giver) < WATCH_RANGE)) return;
-    for (const step of plan.steps)
-      for (const [i, part] of (step.parts ?? []).entries()) {
-        if (part.do !== "bring" || part.spot.who !== "person") continue;
-        const { featureId } = part.spot.actor;
-        const friend = this.resident(quest.people.get(featureId), featureId);
-        if (friend) quest.people.set(featureId, friend);
-        else quest.people.delete(featureId);
-        this.seat(quest, step, i, players);
-      }
-  }
-
   private state(quest: TrackedQuest) {
     const { plan } = quest;
     return { progress: quest.progress, got: quest.got, steps: plan.steps, handed: plan.handed };
@@ -423,7 +420,10 @@ export class RealmQuests {
 
   /** The resident actor of that identity, if the player is within reach of them. */
   private reached(player: Entity, cached: Entity | undefined, featureId: string | undefined) {
-    const actor = featureId === undefined ? undefined : this.resident(cached, featureId);
+    const actor =
+      featureId === undefined
+        ? undefined
+        : questResident(this.host.entityManager, cached, featureId);
     return actor && canReachFarmTarget(player, actor, QUEST_REACH) ? actor : undefined;
   }
 
@@ -554,13 +554,6 @@ export class RealmQuests {
     this.quests.set(plan.id, quest);
     this.followers.track(quest);
     this.revision++;
-  }
-
-  private resident(cached: Entity | undefined, featureId: string): Entity | undefined {
-    const { byId, entities } = this.host.entityManager;
-    if (cached && byId.get(cached.id) === cached) return cached;
-    for (const entity of entities) if (entity.proceduralId === featureId) return entity;
-    return undefined;
   }
 
   /** `pet` is the one that has just been walked home, if that is how the quest ended. */

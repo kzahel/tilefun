@@ -376,6 +376,7 @@ class QuestPlay {
   private popStepResult(gc: GameContext, quest: QuestView, step: QuestView["steps"][number]) {
     const from = gc.time.elapsed;
     if (step.do === "deliver") this.bursts.push({ at: step.at, from });
+    if (step.passengers) chime(gc, [CHIMES.one[step.passengers.length - 1] ?? 2]);
     if (step.result && !step.things && !step.gateRun?.landing)
       this.bursts.push({
         at: step.result.at ?? step.at,

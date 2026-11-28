@@ -4,13 +4,11 @@ import { DELIVERY_ART } from "./QuestDeliveryArt.js";
 import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
 import { drawHen, drawHenPen } from "./QuestHenArt.js";
 import { GATE_PICTURES } from "./QuestRacePictures.js";
+import { SCHOOL_ART } from "./QuestSchoolArt.js";
 import { SPRAY_ART } from "./QuestSprayArt.js";
 import { TOW_ART } from "./QuestTowArt.js";
 
-/**
- * The pictures of the things quests are about, drawn as shapes rather than
- * taken from an emoji font, so every device shows the same picture.
- */
+/** Quest item pictures use the same drawn shapes on every device. */
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -141,6 +139,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
   hen: drawHen,
   "hen-pen": drawHenPen,
   ...DELIVERY_ART,
+  ...SCHOOL_ART,
   ...SPRAY_ART,
   ...TOW_ART,
   ...GATE_PICTURES,

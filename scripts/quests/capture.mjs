@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -47,6 +47,7 @@ const towing = wanted === "tow-home";
 const filling = wanted === "fill-hole";
 const lap = wanted === "one-lap";
 const jump = wanted === "big-jump";
+const busRun = wanted === "school-bus";
 const hens = wanted === "hens-out";
 const kind =
   easy ||
@@ -66,7 +67,8 @@ const kind =
   towing ||
   filling ||
   lap ||
-  jump
+  jump ||
+  busRun
     ? wanted
     : present
       ? "delivery"
@@ -99,9 +101,9 @@ try {
   });
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
-    hasTouch: filling || lap || jump,
+    hasTouch: filling || lap || jump || busRun,
   });
-  if (flower || hens || salvage || smoke || towing || filling || lap || jump)
+  if (flower || hens || salvage || smoke || towing || filling || lap || jump || busRun)
     await page.addInitScript(() => {
       const say = speechSynthesis.speak.bind(speechSynthesis);
       window.questSpeech = [];
@@ -137,7 +139,7 @@ try {
         ? "2026"
         : mail
           ? "23"
-          : planting || teddy
+          : planting || teddy || busRun
             ? "4"
             : "1",
     ),
@@ -246,6 +248,24 @@ try {
                 ),
               }
             : {}),
+          ...(kind === "school-bus"
+            ? {
+                delivery: quest?.steps[quest.progress - 1]?.delivery,
+                stops: quest?.steps[0]?.passengers,
+                school: quest?.steps[1]?.at,
+                children: quest?.witnessIds?.map(
+                  (id) => g.stateView.entities.find((e) => e.id === id)?.position,
+                ),
+                buses: g.stateView.entities
+                  .filter((e) => e.type === "vehicle-v1:school-bus")
+                  .map((e) => ({
+                    id: e.id,
+                    ...e.position,
+                    heading: e.vehicleHeading ?? 0,
+                    speed: Math.hypot(e.velocity?.vx ?? 0, e.velocity?.vy ?? 0),
+                  })),
+              }
+            : {}),
           ...(kind === "one-lap"
             ? {
                 gates: quest?.steps[0]?.gateRun?.gates,
@@ -326,6 +346,7 @@ try {
     "fill-hole": "Fill the hole",
     "one-lap": "One lap",
     "big-jump": "Big jump",
+    "school-bus": "School bus run",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
   if (
@@ -338,7 +359,8 @@ try {
     towing ||
     filling ||
     lap ||
-    jump
+    jump ||
+    busRun
   ) {
     const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
     await settledMap.waitFor();
@@ -366,7 +388,8 @@ try {
     towing ||
     filling ||
     lap ||
-    jump
+    jump ||
+    busRun
   )
     questId = await pick.getAttribute("data-outing-id");
   await pick.click();
@@ -450,6 +473,147 @@ try {
   await shoot("2-offer-bubble-and-prompt");
   if (lap || jump) await page.locator(".farm-control button").filter({ hasText: "Help" }).tap();
   else await page.keyboard.press("KeyE");
+  if (busRun) {
+    await stage(1);
+    const busId = await page
+      .waitForFunction((id) => {
+        const q = document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id);
+        return q?.steps[0]?.delivery?.vehicle.id;
+      }, questId)
+      .then((handle) => handle.jsonValue());
+    const { buses, stops, school } = await state();
+    const start = buses.find(({ id }) => id === busId);
+    const bus = async () => (await state()).buses.find(({ id }) => id === busId);
+    await shoot("3-three-waiting-children");
+    await walkTo({ wx: start.wx, wy: quest.giver.wy + 24 });
+    await walkTo({ wx: start.wx, wy: start.wy + 46 });
+    await page.getByRole("button", { name: /^Drive car/ }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      (id) => document.querySelector("#game").__game.stateView.playerEntity.parentId === id,
+      busId,
+    );
+
+    const columns = await page.evaluate(
+      async ([generation, giver]) => {
+        const { createGenerator } = await import("/tilefun/src/generation/Generator.ts");
+        const { districts } = createGenerator(generation).terrain;
+        const x = giver.wx / 16,
+          y = giver.wy / 16;
+        const district = districts.query({ minX: x, maxX: x, minY: y, maxY: y })[0];
+        return district.streets
+          .filter(({ points: [a, b] }) => a.x === b.x)
+          .map(({ points: [a] }) => a.x * 16);
+      },
+      [generation, quest.giver],
+    );
+    const angleTo = (from, to) => {
+      const angle = Math.atan2(to.wy - from.wy, to.wx - from.wx) - from.heading;
+      return Math.atan2(Math.sin(angle), Math.cos(angle));
+    };
+    // A short manoeuvre can be reversed just as a player can reverse the bus.
+    const driveTo = async (target, reach = 19) => {
+      const initial = await bus();
+      const reverse = Math.abs(angleTo(initial, target)) > Math.PI * 0.57;
+      const held = new Set();
+      try {
+        for (let tick = 0; tick < 900; tick++) {
+          const current = await bus();
+          const distance = Math.hypot(current.wx - target.wx, current.wy - target.wy);
+          if (distance < reach) return;
+          const facing = { ...current, heading: current.heading + (reverse ? Math.PI : 0) };
+          const error = angleTo(facing, target) * (reverse ? -1 : 1);
+          const keys = [];
+          if (current.speed < (distance < 115 || Math.abs(error) > 0.2 ? 74 : 150))
+            keys.push(reverse ? "KeyS" : "KeyW");
+          if (Math.abs(error) > 0.045) keys.push(error > 0 ? "KeyD" : "KeyA");
+          for (const key of held)
+            if (!keys.includes(key)) {
+              await page.keyboard.up(key);
+              held.delete(key);
+            }
+          for (const key of keys)
+            if (!held.has(key)) {
+              await page.keyboard.down(key);
+              held.add(key);
+            }
+          await page.waitForTimeout(20);
+        }
+        throw new Error(`Bus missed ${JSON.stringify(target)}: ${JSON.stringify(await bus())}`);
+      } finally {
+        for (const key of held) await page.keyboard.up(key);
+      }
+    };
+    const streetRoute = ({ stop, at }) => {
+      // Pull to the child's side of the street, leaving the opposite lane free.
+      const curbside = {
+        wx: stop.wx + Math.sign(at.wx - stop.wx) * 24,
+        wy: stop.wy + Math.sign(at.wy - stop.wy) * 24,
+      };
+      if (stop.wy === school.wy) return [curbside];
+      const column =
+        stop.wy === at.wy
+          ? stop.wx
+          : columns.reduce((best, x) =>
+              Math.abs(x - stop.wx) + Math.abs(x - school.wx) <
+              Math.abs(best - stop.wx) + Math.abs(best - school.wx)
+                ? x
+                : best,
+            );
+      const junction = { wx: column, wy: school.wy };
+      return stop.wy === at.wy
+        ? [junction, curbside]
+        : [junction, { wx: column, wy: stop.wy }, curbside];
+    };
+
+    await driveTo(school);
+    let outgoing = [];
+    for (const [n, i] of [2, 0, 1].entries()) {
+      const route = streetRoute(stops[i]);
+      // Two stops on the same cross street can use one straight leg.
+      const sameStreet =
+        outgoing.length === 1 && route.length === 2 && outgoing[0].wx === route[0].wx;
+      for (const to of sameStreet ? route.slice(1) : [...outgoing, ...route]) await driveTo(to);
+      await page.waitForFunction(
+        ([id, i]) => {
+          const q = document
+            .querySelector("#game")
+            .__game.stateView.quests.find((q) => q.id === id);
+          return q.progress === 2 || q.got & (1 << i);
+        },
+        [questId, i],
+        { timeout: 8000 },
+      );
+      await shoot(`4-${n + 1}-riders`);
+      outgoing = route.slice(0, -1).reverse();
+    }
+    for (const to of outgoing) await driveTo(to);
+    await stage(2);
+    await driveTo(school);
+    await stage(3);
+    await shoot("5-children-walking-in", 0);
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      () => document.querySelector("#game").__game.stateView.playerEntity.parentId === undefined,
+    );
+    const { player } = await state();
+    const pathX = school.wx - 105;
+    if (player.wy > school.wy - 33) await walkTo({ wx: pathX, wy: player.wy });
+    await walkTo({ wx: pathX, wy: quest.giver.wy - 72 });
+    await shoot("6-children-in-the-schoolyard");
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of [
+      "The children need the bus!",
+      "Stop beside each child!",
+      "Bring them to school!",
+      "We're at school! Thank you!",
+    ])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    throw "finished";
+  }
   if (jump) {
     await stage(1);
     await shoot("3-arch-chip-and-edge-arrow");
