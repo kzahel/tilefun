@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Entity } from "../entities/Entity.js";
 import { createPerson1 } from "../entities/Person.js";
-import { PRESENT, type QuestStage, type QuestView } from "../quests/Quest.js";
+import type { QuestStage, QuestView } from "../quests/Quest.js";
 import { createFauna } from "../wildlife/Fauna.js";
-import { collectQuestMarkers, collectQuestPaws, questTracker } from "./QuestMarkers.js";
+import { collectQuestMarkers, collectQuestPaws, questTrackers } from "./QuestMarkers.js";
 
 /** An 800×600 view at zoom 1 shows about 267×200 world pixels. */
 const view = (x: number, y: number) => ({
@@ -83,8 +83,11 @@ describe("quest markers", () => {
     const { giver, pet, quest } = scene("done");
     expect(collectQuestMarkers(view(0, 0), [quest], [giver, pet], { wx: 0, wy: 0 }, 1)).toEqual([]);
     expect(collectQuestPaws(view(0, 0), [quest])).toEqual([]);
-    expect(questTracker([quest])).toBeUndefined();
-    expect(questTracker([quest, scene("search").quest])?.stage).toBe("search");
+    expect(questTrackers([quest])).toEqual([]);
+    // One chip for each quest under way: what is in hand first, then what is looked for.
+    const looking = scene("search").quest,
+      leading = scene("return").quest;
+    expect(questTrackers([quest, looking, leading])).toEqual([leading, looking]);
   });
 });
 
@@ -111,6 +114,7 @@ describe("a present to deliver", () => {
   const delivery = (stage: QuestStage): QuestView => ({
     id: "quest:delivery:town",
     kind: "delivery",
+    item: "present",
     stage,
     giver: { wx: 0, wy: 0 },
     recipient: { ...friend.position },
@@ -123,7 +127,7 @@ describe("a present to deliver", () => {
     const { giver } = scene("offer");
     const offer = delivery("offer");
     expect(collectQuestMarkers(view(0, 0), [offer], [giver], { wx: 20, wy: 10 }, 1)).toEqual([
-      expect.objectContaining({ glyph: "?", bubble: true, picture: PRESENT }),
+      expect.objectContaining({ glyph: "?", bubble: true, picture: "present" }),
     ]);
     expect(collectQuestMarkers(view(900, 0), [offer], [friend], { wx: 5000, wy: 0 }, 1)).toEqual(
       [],
@@ -145,7 +149,7 @@ describe("a present to deliver", () => {
     expect(dots.every((mark) => mark.dot)).toBe(true);
     // Dots sit on the line itself; only paws step from side to side.
     expect(new Set(dots.map((mark) => Math.round(mark.y))).size).toBe(1);
-    expect(questTracker([carried])).toBe(carried);
+    expect(questTrackers([carried])).toEqual([carried]);
   });
 
   it("thanks with hearts over both friends", () => {
@@ -157,5 +161,57 @@ describe("a present to deliver", () => {
     expect(
       collectQuestMarkers(view(900, 0), [done], [friend], friend.position, 1, done.id),
     ).toEqual([expect.objectContaining({ glyph: "heart", offscreen: false })]);
+  });
+});
+
+describe("something to fetch", () => {
+  const keeper: Entity = { ...createPerson1(900, 0), id: 5 };
+  const fetch = (stage: QuestStage): QuestView => ({
+    id: "quest:fetch:town:bread",
+    kind: "fetch",
+    item: "bread",
+    stage,
+    giver: { wx: 0, wy: 0 },
+    keeper: { ...keeper.position },
+    trail: scene(stage).quest.trail,
+    giverId: 2,
+    keeperId: keeper.id,
+  });
+
+  it("while fetching: a grey ? at home, the item at the edge, ! over the keeper, dots between", () => {
+    const { giver } = scene("search");
+    const looking = fetch("search");
+    expect(collectQuestMarkers(view(0, 0), [looking], [giver], { wx: 0, wy: 20 }, 1)).toEqual([
+      expect.objectContaining({ glyph: "?", tone: "grey", offscreen: false }),
+      expect.objectContaining({ glyph: "!", picture: "bread", offscreen: true }),
+    ]);
+    expect(collectQuestMarkers(view(900, 0), [looking], [keeper], { wx: 880, wy: 0 }, 1)).toEqual([
+      expect.objectContaining({ glyph: "!", tone: "gold", offscreen: false }),
+    ]);
+    expect(collectQuestPaws(view(450, 52), [looking]).every((mark) => mark.dot)).toBe(true);
+  });
+
+  it("on the way back: a gold ? leads to the giver, with dots and no heart on the keeper", () => {
+    const carrying = fetch("return");
+    expect(collectQuestMarkers(view(900, 0), [carrying], [keeper], { wx: 880, wy: 0 }, 1)).toEqual([
+      expect.objectContaining({ glyph: "?", tone: "gold", offscreen: true }),
+    ]);
+    expect(collectQuestPaws(view(450, 52), [carrying]).length).toBeGreaterThan(5);
+  });
+});
+
+describe("several offers", () => {
+  it("only the nearest off-screen offer points itself out; those in view all show", () => {
+    const near = { ...scene("offer").quest, id: "near", giver: { wx: -700, wy: 0 } };
+    const far = { ...scene("offer").quest, id: "far", giver: { wx: -900, wy: 40 } };
+    const { giver: _, giverId: __, ...rest } = scene("offer").quest;
+    const here = { ...rest, id: "here", giver: { wx: 40, wy: 0 } };
+    const marks = collectQuestMarkers(view(0, 0), [far, near, here], [], { wx: 0, wy: 0 }, 1);
+    expect(marks.filter((mark) => mark.offscreen)).toHaveLength(1);
+    expect(marks.filter((mark) => !mark.offscreen)).toHaveLength(1);
+    // The edge mark is the nearer one's: level with the view's middle, not below it.
+    const edge = marks.find((mark) => mark.offscreen);
+    const alone = collectQuestMarkers(view(0, 0), [near], [], { wx: 0, wy: 0 }, 1)[0];
+    expect(edge).toEqual(alone);
   });
 });

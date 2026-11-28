@@ -1,6 +1,6 @@
 import type { GameContext } from "../core/GameScene.js";
 import { Direction } from "../entities/Entity.js";
-import { QUEST_LINES, type QuestStage, type QuestView, questChoice } from "../quests/Quest.js";
+import { type QuestStage, type QuestView, questChoice, questLines } from "../quests/Quest.js";
 import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import {
@@ -8,8 +8,9 @@ import {
   drawQuestMarkers,
   drawQuestTracker,
   PET_ASPECT,
+  TRACKER_WIDTH,
 } from "../ui/QuestMarkerArt.js";
-import { collectQuestMarkers, collectQuestPaws, questTracker } from "../ui/QuestMarkers.js";
+import { collectQuestMarkers, collectQuestPaws, questTrackers } from "../ui/QuestMarkers.js";
 import { faunaProfile } from "../wildlife/Fauna.js";
 
 const THANKS_SECONDS = 5;
@@ -104,7 +105,7 @@ class QuestPlay {
       chime(gc, CHIMES[quest.stage]);
       // A found pet has just been called; every other step says its line.
       if (quest.kind !== "lost-pet" || quest.stage !== "return")
-        speak(QUEST_LINES[quest.kind][quest.stage]);
+        speak(questLines(quest)[quest.stage]);
       if (quest.stage === "done") this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
     }
     if (this.thanks && gc.time.elapsed >= this.thanks.until) this.thanks = undefined;
@@ -119,8 +120,9 @@ class QuestPlay {
   draw(gc: GameContext, view: View, alpha: number): void {
     const { ctx, session, stateView } = gc;
     const quests = stateView.quests;
-    const tracked = this.thanks?.quest ?? questTracker(quests);
-    if (!tracked && quests.every((quest) => quest.stage === "done")) return;
+    // A quest finished moments ago keeps its chip, with a heart, beside those under way.
+    const tracked = [...(this.thanks ? [this.thanks.quest] : []), ...questTrackers(quests)];
+    if (!tracked.length && quests.every((quest) => quest.stage === "done")) return;
     const drawPet: DrawPet = (petType, to) => petPicture(gc, petType, to);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -148,7 +150,18 @@ class QuestPlay {
         view.camera.zoom,
       );
     }
-    if (tracked) drawQuestTracker(ctx, tracked, drawPet, view.region.width / 2, 12, !!this.thanks);
+    // As many chips as the view has room for between its corner buttons.
+    const pitch = TRACKER_WIDTH + 8;
+    const shown = tracked.slice(0, Math.max(1, Math.floor((view.region.width - 420) / pitch)));
+    for (const [i, quest] of shown.entries())
+      drawQuestTracker(
+        ctx,
+        quest,
+        drawPet,
+        view.region.width / 2 + (i - (shown.length - 1) / 2) * pitch,
+        12,
+        quest === this.thanks?.quest,
+      );
     ctx.restore();
   }
 }

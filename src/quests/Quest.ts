@@ -7,8 +7,10 @@ import { gap } from "../shared/gap.js";
  * A quest is offered by a giver, then moves through its stages once per world.
  * A lost pet: `offer` (a ! over the giver) → `search` (accepted, the pet is
  * still lost) → `return` (the pet has been found and follows) → `done`.
- * A delivery: `offer` → `return` (the present is being carried to the friend)
- * → `done`. In `return` a gold ? always marks where to bring what you have.
+ * A delivery: `offer` → `return` (the item is being carried to the friend)
+ * → `done`. A fetch: `offer` → `search` (on the way to the keeper who has the
+ * item) → `return` (carrying it back to the giver) → `done`.
+ * In `return` a gold ? always marks where to bring what you have.
  */
 export type QuestStage = "offer" | "search" | "return" | "done";
 export type QuestAction = "quest-accept" | "quest-find" | "quest-give";
@@ -22,11 +24,26 @@ export interface QuestChoice {
   use?: never;
 }
 
+/** Things to carry: the prompt's picture and the words of its one spoken line. */
+export const QUEST_ITEMS = {
+  present: { glyph: "🎁", name: "A present" },
+  flowers: { glyph: "💐", name: "Flowers" },
+  letter: { glyph: "✉️", name: "A letter" },
+  bread: { glyph: "🍞", name: "Bread" },
+  "ice-cream": { glyph: "🍦", name: "Ice cream" },
+  medicine: { glyph: "💊", name: "Medicine" },
+  book: { glyph: "📕", name: "A book" },
+  hat: { glyph: "⛑️", name: "A hat" },
+  wrench: { glyph: "🔧", name: "A wrench" },
+} as const;
+export type QuestItem = keyof typeof QUEST_ITEMS;
+export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
+
 interface PlanBase {
   readonly id: string;
   /** The stationary giver, a generated actor of its own. */
   readonly giver: ActorPlacement;
-  /** Walkable corner route from the giver to the pet or the friend, for the trail marks. */
+  /** Walkable corner route from the giver to the quest's other actor, for the trail marks. */
   readonly trail: readonly PositionComponent[];
 }
 /** Generator output: who offers the quest, which existing pet is lost and the way there. */
@@ -40,13 +57,21 @@ export interface LostPetPlan extends PlanBase {
   /** World-pixel yard the pet lives in once it is home. */
   readonly yard: { minX: number; minY: number; maxX: number; maxY: number };
 }
-/** Generator output: a present to carry from the giver to a friend at another home. */
+/** Generator output: something to carry from the giver to a friend at another door. */
 export interface DeliveryPlan extends PlanBase {
   readonly kind: "delivery";
+  readonly item: QuestItem;
   /** The stationary friend, a generated actor of its own. */
   readonly recipient: ActorPlacement;
 }
-export type QuestPlan = LostPetPlan | DeliveryPlan;
+/** Generator output: something the giver wants from a keeper at a shop's door. */
+export interface FetchPlan extends PlanBase {
+  readonly kind: "fetch";
+  readonly item: QuestItem;
+  /** The stationary keeper who hands the item over, a generated actor of its own. */
+  readonly keeper: ActorPlacement;
+}
+export type QuestPlan = LostPetPlan | DeliveryPlan | FetchPlan;
 export type QuestKind = QuestPlan["kind"];
 
 interface ViewBase {
@@ -66,11 +91,18 @@ export interface LostPetView extends ViewBase {
 }
 export interface DeliveryView extends ViewBase {
   kind: "delivery";
+  item: QuestItem;
   recipient: PositionComponent;
   recipientId?: number;
 }
+export interface FetchView extends ViewBase {
+  kind: "fetch";
+  item: QuestItem;
+  keeper: PositionComponent;
+  keeperId?: number;
+}
 /** What a replica needs to mark, prompt and guide one quest. */
-export type QuestView = LostPetView | DeliveryView;
+export type QuestView = LostPetView | DeliveryView | FetchView;
 
 /** Saved with the world. An absent quest is still on offer. */
 export interface SavedQuest {
@@ -80,39 +112,88 @@ export interface SavedQuest {
   cy: number;
 }
 
-/** Reach for talking to the giver or the friend and calling the pet. */
+/** Reach for talking to a quest's people and calling the pet. */
 export const QUEST_REACH = 40;
 /** The pet is home once it is this close to its owner. */
 export const QUEST_HOME_REACH = 56;
 export const QUEST_REWARD_GEMS = 5;
 
-/** One short line per stage, shown and read aloud. A delivery has nothing to search for. */
-export const QUEST_LINES = {
-  "lost-pet": {
-    offer: "Find my dog!",
-    search: "Follow the paws!",
-    return: "Bring the dog home!",
-    done: "Thank you!",
-  },
-  delivery: {
-    offer: "A present for my friend!",
-    search: "",
-    return: "Take it to my friend!",
-    done: "Thank you!",
-  },
-} as const satisfies Record<QuestKind, Record<QuestStage, string>>;
+/**
+ * A quest's steps: whom each is asked of, the stage it needs and the stage it
+ * leads to. Prompts and the authority read the same table.
+ */
+export function questStep(
+  kind: QuestKind,
+  action: QuestAction,
+): { of: "giver" | "target"; from: QuestStage; to: QuestStage } | undefined {
+  if (action === "quest-accept")
+    return { of: "giver", from: "offer", to: kind === "delivery" ? "return" : "search" };
+  // The pet is called and the keeper asked while they are looked for.
+  if (action === "quest-find")
+    return kind === "delivery" ? undefined : { of: "target", from: "search", to: "return" };
+  // What is carried goes to the friend, or back to the giver who asked for it.
+  if (kind === "lost-pet") return undefined;
+  return { of: kind === "delivery" ? "target" : "giver", from: "return", to: "done" };
+}
 
-/** The picture a quest is known by: its pet's entity type, or the present. */
-export const PRESENT = "present";
+type Described =
+  | { kind: "lost-pet"; petType: string }
+  | { kind: "delivery" | "fetch"; item: QuestItem };
+const isCat = (petType: string) => petType.includes("-cat");
+
+/** One short line per stage, shown and read aloud. A delivery has nothing to search for. */
+export function questLines(quest: Described): Record<QuestStage, string> {
+  const done = "Thank you!";
+  if (quest.kind === "lost-pet") {
+    const pet = isCat(quest.petType) ? "cat" : "dog";
+    return {
+      offer: `Find my ${pet}!`,
+      search: "Follow the paws!",
+      return: `Bring the ${pet} home!`,
+      done,
+    };
+  }
+  const { name } = QUEST_ITEMS[quest.item];
+  return quest.kind === "delivery"
+    ? { offer: `${name} for my friend!`, search: "", return: "Take it to my friend!", done }
+    : { offer: `${name}, please!`, search: "Go and get it!", return: "Bring it back!", done };
+}
+
+/** A quest's name on the Map. */
+export function questName(quest: Described): string {
+  if (quest.kind === "lost-pet") return isCat(quest.petType) ? "Lost cat" : "Lost dog";
+  const name = QUEST_ITEMS[quest.item].name.toLowerCase();
+  return `${quest.kind === "delivery" ? "Deliver" : "Fetch"} ${name}`;
+}
+
+/** The picture a quest is known by: its pet's entity type, or the item carried. */
 export const questPicture = (quest: QuestView) =>
-  quest.kind === "lost-pet" ? quest.petType : PRESENT;
-/** The actor a quest leads to: the lost pet, or the friend. */
+  quest.kind === "lost-pet" ? quest.petType : quest.item;
+/** The actor a quest leads to: the lost pet, the friend, or the keeper. */
 export const questTargetId = (quest: QuestView) =>
-  quest.kind === "lost-pet" ? quest.petId : quest.recipientId;
+  quest.kind === "lost-pet"
+    ? quest.petId
+    : quest.kind === "delivery"
+      ? quest.recipientId
+      : quest.keeperId;
+/** Where that actor waits, or was last seen. */
+export const questTargetAt = (quest: QuestView) =>
+  quest.kind === "lost-pet"
+    ? quest.pet
+    : quest.kind === "delivery"
+      ? quest.recipient
+      : quest.keeper;
 
 /** Pictures carry the meaning; each prompt has at most one short word. */
 export const questGlyph = (quest: QuestView) =>
-  quest.kind === "delivery" ? "🎁" : quest.petType.includes("-cat") ? "🐱" : "🐶";
+  quest.kind !== "lost-pet" ? QUEST_ITEMS[quest.item].glyph : isCat(quest.petType) ? "🐱" : "🐶";
+
+/** The one word beside each step's pictures. */
+const WORDS = {
+  "lost-pet": { "quest-find": "Come", "quest-give": "" },
+  delivery: { "quest-find": "", "quest-give": "Give" },
+  fetch: { "quest-find": "Take", "quest-give": "Give" },
+} as const;
 
 /** One quest's prompts for a player, each with the actor it belongs to. */
 function choices(
@@ -126,23 +207,21 @@ function choices(
     return actor && canReachFarmTarget(player, actor, QUEST_REACH) ? actor : undefined;
   };
   const glyph = questGlyph(quest);
-  const lines = QUEST_LINES[quest.kind];
-  const pet = quest.kind === "lost-pet";
-  // The pet is called while it is lost; the friend is given what is carried.
-  const target = quest.stage === (pet ? "search" : "return") && reached(questTargetId(quest));
-  if (target)
-    found.push([
-      {
-        request: {
-          type: "farm-action",
-          action: pet ? "quest-find" : "quest-give",
-          entityId: target.id,
+  const lines = questLines(quest);
+  const actors = { giver: reached(quest.giverId), target: reached(questTargetId(quest)) };
+  for (const action of ["quest-find", "quest-give"] as const) {
+    const step = questStep(quest.kind, action);
+    const actor = step?.from === quest.stage ? actors[step.of] : undefined;
+    if (actor)
+      found.push([
+        {
+          request: { type: "farm-action", action, entityId: actor.id },
+          label: `${glyph}💛 ${WORDS[quest.kind][action]}`,
         },
-        label: `${glyph}💛 ${pet ? "Come" : "Give"}`,
-      },
-      target.position,
-    ]);
-  const giver = reached(quest.giverId);
+        actor.position,
+      ]);
+  }
+  const { giver } = actors;
   if (giver && quest.stage === "offer")
     found.push([
       {
@@ -152,9 +231,13 @@ function choices(
       },
       giver.position,
     ]);
-  else if (giver)
+  // Beside the giver with nothing to hand in yet: a reminder of what to do.
+  else if (giver && !found.some(([, at]) => at === giver.position))
     found.push([
-      { request: null, label: `${quest.stage === "search" ? "🐾" : glyph} ${lines[quest.stage]}` },
+      {
+        request: null,
+        label: `${quest.kind === "lost-pet" && quest.stage === "search" ? "🐾" : glyph} ${lines[quest.stage]}`,
+      },
       giver.position,
     ]);
   return found;
@@ -162,8 +245,8 @@ function choices(
 
 /**
  * The quest prompt beside a player: talk to a giver with a quest on offer, call
- * the lost pet, or hand the present to the friend. The authority rechecks the
- * same reach and stage.
+ * the lost pet, take what a keeper has, or hand over what is carried. The
+ * authority rechecks the same reach and stage.
  */
 export function questChoice(
   player: Entity,

@@ -112,8 +112,9 @@ async function request(
   await wait(server, 16);
 }
 
-describe("the lost-dog quest of the town a new world starts in", () => {
-  it.each([1, 42])(
+describe("the lost-pet quest of the town a new world starts in", () => {
+  // Seeds 1 and 42 start beside a lost cat, seed 7 beside a lost dog.
+  it.each([1, 42, 7])(
     "seed %i: is offered, accepted, walked home, rewarded once and saved with the world",
     async (seed) => {
       const setup = await openWorld(seed);
@@ -187,7 +188,8 @@ describe("the lost-dog quest of the town a new world starts in", () => {
           });
         }
         await wait(server, 240);
-        // It keeps up the whole way: never left waiting behind a lamp post or a corner.
+        // It keeps up the whole way: never left waiting behind a lamp post, a corner
+        // or (seed 42) a neighbour strolling the same way along the sidewalk.
         expect(furthest).toBeLessThan(120);
         expect(quest()?.stage).toBe("done");
         expect(gems() - before).toBe(QUEST_REWARD_GEMS);
@@ -215,7 +217,7 @@ describe("the lost-dog quest of the town a new world starts in", () => {
   );
 });
 
-describe("the present to deliver in the town a new world starts in", () => {
+describe("the delivery of the town a new world starts in", () => {
   it.each([1, 42])(
     "seed %i: is offered, carried to the friend, rewarded once and saved with the world",
     async (seed) => {
@@ -292,6 +294,93 @@ describe("the present to deliver in the town a new world starts in", () => {
       try {
         await wait(again.server, 30);
         expect(again.quest(plan.id, "delivery")?.stage).toBe("done");
+      } finally {
+        await again.server.destroy();
+      }
+    },
+    120_000,
+  );
+});
+
+describe("a fetch quest of the town a new world starts in", () => {
+  it.each([1, 42])(
+    "seed %i: is asked for, taken from the keeper, brought back, rewarded once and saved",
+    async (seed) => {
+      const setup = await openWorld(seed);
+      const { server } = setup;
+      let plan: QuestPlan & { kind: "fetch" };
+      try {
+        await wait(server, 90);
+        const offered = setup.quest(undefined, "fetch");
+        if (!offered) throw new Error("Nothing to fetch is offered near the start");
+        expect(offered.stage).toBe("offer");
+        plan = planOf(seed, offered);
+        expect(offered.item).toBe(plan.item);
+        const quest = () => setup.quest(plan.id, "fetch");
+
+        await server.loadWorld(setup.meta.id, {
+          x: plan.giver.wx / 16 - 1,
+          y: plan.giver.wy / 16 + 2,
+          generation: setup.generation,
+        });
+        const player = server.getLocalSession().player;
+        await wait(server, 30);
+        const giver = featured(server, plan.giver.featureId);
+        if (!giver) throw new Error("The neighbour must be resident");
+        const beside = (actor: Entity) =>
+          setBodyPose(player, { wx: actor.position.wx - 14, wy: actor.position.wy + 12 });
+
+        // Nothing can be handed in before it is asked for, or before it is fetched.
+        beside(giver);
+        await request(setup, "quest-give", giver.id);
+        expect(quest()?.stage).toBe("offer");
+        await request(setup, "quest-accept", giver.id);
+        expect(quest()?.stage).toBe("search");
+        await request(setup, "quest-give", giver.id);
+        expect(quest()?.stage).toBe("search");
+
+        // Along the trail to the keeper at the shop's door, who hands it over once.
+        for (const point of plan.trail.slice(1, -1)) await walk(server, player, point, 128);
+        await wait(server, 30);
+        const keeper = featured(server, plan.keeper.featureId);
+        if (!keeper) throw new Error("The keeper must be resident");
+        expect(quest()).toMatchObject({ keeperId: keeper.id });
+        expect(gap(keeper.position, plan.keeper)).toBeLessThan(6);
+        beside(keeper);
+        await request(setup, "quest-give", keeper.id);
+        expect(quest()?.stage).toBe("search");
+        await request(setup, "quest-find", keeper.id);
+        expect(quest()?.stage).toBe("return");
+        await request(setup, "quest-find", keeper.id);
+        expect(quest()?.stage).toBe("return");
+
+        // Back the same way; the reward lands beside the neighbour who asked.
+        const gems = () =>
+          server.getLocalSession().gameplaySession.gemsCollected +
+          server.entityManager.entities.filter(
+            (e) => e.type === "gem" && gap(e.position, plan.giver) < 48,
+          ).length;
+        for (const point of [...plan.trail].reverse().slice(1, -1))
+          await walk(server, player, point, 128);
+        await wait(server, 30);
+        beside(giver);
+        const before = gems();
+        await request(setup, "quest-give", giver.id);
+        expect(quest()?.stage).toBe("done");
+        await wait(server, 60);
+        expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+        await request(setup, "quest-give", giver.id);
+        await request(setup, "quest-accept", giver.id);
+        expect(quest()?.stage).toBe("done");
+        expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      } finally {
+        await server.destroy();
+      }
+
+      const again = await openWorld(seed, setup);
+      try {
+        await wait(again.server, 30);
+        expect(again.quest(plan.id, "fetch")?.stage).toBe("done");
       } finally {
         await again.server.destroy();
       }

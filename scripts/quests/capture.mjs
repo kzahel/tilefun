@@ -3,10 +3,10 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=dog|present] [--out=DIR] [--seed=N]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch] [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
-// `--quest` chooses the lost dog (the default) or the present to deliver;
+// `--quest` chooses a lost pet (the default), a delivery or a fetch;
 // `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -17,7 +17,10 @@ import { createServer } from "vite";
 
 const option = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const present = option("quest", "dog") === "present";
+const wanted = option("quest", "pet");
+const present = wanted === "deliver";
+const fetching = wanted === "fetch";
+const kind = present ? "delivery" : fetching ? "fetch" : "lost-pet";
 const temp = await mkdtemp(path.join(os.tmpdir(), "tilefun-quest-"));
 const output = path.resolve(option("out", path.join(os.tmpdir(), "tilefun-quest-captures")));
 await mkdir(output, { recursive: true });
@@ -92,11 +95,12 @@ try {
           giver: quest?.giver,
           trail: quest?.trail,
           pet: pet ? { ...pet.position } : (quest?.pet ?? null),
-          friend: quest?.recipient ?? null,
+          friend: quest?.recipient ?? quest?.keeper ?? null,
+          picture: quest?.petType ?? quest?.item,
           prompt: document.querySelector(".farm-control:not([hidden])")?.textContent ?? "",
         };
       },
-      [questId, present ? "delivery" : "lost-pet"],
+      [questId, kind],
     );
   const shoot = async (name) => {
     await page.waitForTimeout(700);
@@ -111,7 +115,7 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText: present ? "Present" : "Lost dog",
+    hasText: present ? "Deliver" : fetching ? "Fetch" : "Lost",
   });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
@@ -172,6 +176,25 @@ try {
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
   const [, ...trail] = quest.trail;
+  if (fetching) {
+    await stage("search");
+    await shoot("3-asked-grey-question");
+    await walkTo(trail[0]);
+    await shoot("4-dotted-trail-and-keeper-arrow");
+    for (const point of trail.slice(1, -1)) await walkTo(point);
+    await walkTo({ wx: quest.friend.wx - 4, wy: quest.friend.wy + 20 });
+    await shoot("5-keeper-and-take-prompt");
+    await page.keyboard.press("KeyE");
+    await stage("return");
+    await shoot("6-in-hand-and-home-arrow");
+    for (const point of [...quest.trail].reverse().slice(1, -1)) await walkTo(point);
+    await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
+    await shoot("7-home-and-give-prompt");
+    await page.keyboard.press("KeyE");
+    await stage("done");
+    await shoot("8-thank-you-and-gems");
+    throw "finished";
+  }
   if (present) {
     await stage("return");
     await shoot("3-present-in-hand");

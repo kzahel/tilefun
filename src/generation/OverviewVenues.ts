@@ -1,3 +1,4 @@
+import { questName } from "../quests/Quest.js";
 import type { MapDestination, OverviewResult } from "./Overview.js";
 import { constructionYard } from "./regional/ConstructionYard.js";
 import type { DenseDistrictSource } from "./regional/DenseDistrictSource.js";
@@ -83,7 +84,7 @@ function questPlaces(
       if (places.length < limit && intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y }))
         places.push({
           id: quest.id,
-          name: `${town.name} · ${quest.kind === "lost-pet" ? "Lost dog" : "Present"}`,
+          name: `${town.name} · ${questName(quest)}`,
           kind: "quest",
           arrival: { x, y },
         });

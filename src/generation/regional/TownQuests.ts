@@ -1,4 +1,10 @@
-import type { DeliveryPlan, LostPetPlan, QuestPlan } from "../../quests/Quest.js";
+import type {
+  DeliveryPlan,
+  FetchPlan,
+  LostPetPlan,
+  QuestItem,
+  QuestPlan,
+} from "../../quests/Quest.js";
 import type { ActorPlacement } from "../Generator.js";
 import { edgeHash } from "../RoadGenerator.js";
 import { civicBuilding } from "./CivicBuildings.js";
@@ -11,16 +17,27 @@ import { settlementPets } from "./SettlementPets.js";
 
 const PEOPLE = 20;
 
-/** A town's quests: a lost pet where there is a home and a park dog, and a
- * present to deliver where two more buildings have front paths. */
+/** A town's quests: a lost pet where there is a home and a park pet, something
+ * to deliver where two more buildings have front paths, and up to two things to
+ * fetch from the shops that have them. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
-  return [...(lost ? [lost] : []), ...(delivery ? [delivery] : [])];
+  return [
+    ...(lost ? [lost] : []),
+    ...(delivery ? [delivery] : []),
+    ...fetchQuests(plan, seed, delivery?.item),
+  ];
+}
+
+/** The people a quest adds to its town. */
+function questActors(quest: QuestPlan): ActorPlacement[] {
+  if (quest.kind === "delivery") return [quest.giver, quest.recipient];
+  return quest.kind === "fetch" ? [quest.giver, quest.keeper] : [quest.giver];
 }
 
 /** Every town's quests by the chunk their giver stands in, and the actors they
- * add (givers and friends) by each actor's own chunk. */
+ * add (givers, friends and keepers) by each actor's own chunk. */
 export function townQuests(districts: DenseDistrictSource, seed: number) {
   // District plans are held in the source's bounded memory; a replanned town replans its quests.
   const planned = new WeakMap<DenseDistrictPlan, QuestPlan[]>();
@@ -38,11 +55,7 @@ export function townQuests(districts: DenseDistrictSource, seed: number) {
     at: (cx: number, cy: number): QuestPlan[] =>
       near(cx, cy).filter((quest) => inActorChunk(cx, cy)(quest.giver)),
     actors: (cx: number, cy: number): ActorPlacement[] =>
-      near(cx, cy)
-        .flatMap((quest) =>
-          quest.kind === "delivery" ? [quest.giver, quest.recipient] : [quest.giver],
-        )
-        .filter(inActorChunk(cx, cy)),
+      near(cx, cy).flatMap(questActors).filter(inActorChunk(cx, cy)),
   };
 }
 
@@ -52,7 +65,12 @@ interface FrontPath {
   /** Where the neighbour waits: the east edge of the front path, a step in from
    * the sidewalk and clear of the door. */
   stand: Point;
+  /** The path's west edge, where a fetch quest's people wait: the same door can
+   * have someone from each kind of quest. */
+  west: Point;
 }
+/** One end of a walk between front paths. */
+type Door = Pick<FrontPath, "block" | "stand">;
 
 /** Buildings with a front path to the sidewalk. `homes` keeps houses only; civic
  * sites in home blocks are not homes. */
@@ -67,7 +85,12 @@ function frontPaths(plan: DenseDistrictPlan, homes: boolean): FrontPath[] {
     for (const lot of block.lots) {
       const path = plan.entrancePaths?.find((p) => p.lotId === lot.id);
       if (path && (!homes || civicBuilding(lot.buildingType)?.kind === "apartment"))
-        paths.push({ block, lot, stand: { x: path.bounds.maxX - 0.4, y: path.sidewalk.y - 0.75 } });
+        paths.push({
+          block,
+          lot,
+          stand: { x: path.bounds.maxX - 0.4, y: path.sidewalk.y - 0.75 },
+          west: { x: path.bounds.minX + 0.4, y: path.sidewalk.y - 0.75 },
+        });
     }
   }
   return paths;
@@ -107,7 +130,7 @@ function sidewalkTrail(stand: Point, home: DistrictBlock, park: DistrictBlock, p
  * along the first one's sidewalk, down the side street beside the second
  * one's block and along its own sidewalk.
  */
-function homeTrail(from: FrontPath, to: FrontPath) {
+function homeTrail(from: Door, to: Door) {
   const row = from.block.bounds.maxY + KERB,
     last = to.block.bounds.maxY + KERB;
   const west = to.block.bounds.minX - KERB,
@@ -166,18 +189,22 @@ function neighbour(featureId: string, stand: Point, seed: number): ActorPlacemen
 
 /**
  * A town's lost-pet quest: a neighbour waits on the front path of the home
- * nearest a park, and that park's dog is the one that wandered off. No actor is
- * added for the pet, so the park never holds two dogs.
+ * nearest a park, and that park's dog or cat (one or the other in each town)
+ * is the one that wandered off. No actor is added for the pet, so the park
+ * never holds two of them.
  */
 export function lostPetQuest(plan: DenseDistrictPlan, seed: number): LostPetPlan | undefined {
-  const dogs = settlementPets(plan, seed).filter((pet) => pet.featureId.endsWith(":dog"));
+  const pets = settlementPets(plan, seed);
+  const cat = edgeHash(plan.bounds.minX, plan.bounds.minY, seed + 7723) < 0.5;
+  const kept = pets.filter((pet) => pet.featureId.endsWith(cat ? ":cat" : ":dog"));
+  const dogs = kept.length ? kept : pets;
   let best:
     | { score: number; front: FrontPath; park: DistrictBlock; dog: ActorPlacement }
     | undefined;
   for (const front of frontPaths(plan, true))
     for (const dog of dogs) {
       const park = plan.blocks.find(
-        (b) => b.kind === "park" && dog.featureId === `settlement-pet:${b.id}:dog`,
+        (b) => b.kind === "park" && dog.featureId.startsWith(`settlement-pet:${b.id}:`),
       );
       const score = Math.abs(dog.wx / 16 - front.stand.x) + Math.abs(dog.wy / 16 - front.stand.y);
       if (park && !(best && best.score <= score)) best = { score, front, park, dog };
@@ -197,14 +224,54 @@ export function lostPetQuest(plan: DenseDistrictPlan, seed: number): LostPetPlan
   };
 }
 
-/** A present is carried about this many tiles: a short walk, a few blocks at most. */
+/** Something is carried about this many tiles: a short walk, a few blocks at most. */
 const DELIVERY_WALK = 60;
+/** A fetch is walked both ways, so its shop is nearer. */
+const FETCH_WALK = 45;
+const MAX_FETCHES = 2;
+
+/** What each kind of shop has to give, by a part of its building type. */
+const SHOP_ITEMS: readonly (readonly [string, QuestItem])[] = [
+  ["bakery", "bread"],
+  ["ice-cream", "ice-cream"],
+  ["nursery", "flowers"],
+  ["civic-post", "letter"],
+  ["clinic", "medicine"],
+  ["hospital", "medicine"],
+  ["school", "book"],
+  ["civic-fire", "hat"],
+  ["salvage", "wrench"],
+];
+const shopItem = (buildingType: string) =>
+  SHOP_ITEMS.find(([part]) => buildingType.includes(part))?.[1];
+
+/** The front path nearest a wanted walk from a door, in another block where there is one. */
+function nearby(
+  from: Door,
+  doors: readonly FrontPath[],
+  stand: (door: FrontPath) => Point,
+  wanted: number,
+  cost: (door: FrontPath) => number = () => 0,
+): FrontPath | undefined {
+  let found: FrontPath | undefined;
+  let best = Infinity;
+  for (const door of doors) {
+    const at = stand(door);
+    const walk = Math.abs(at.x - from.stand.x) + Math.abs(at.y - from.stand.y);
+    const score = Math.abs(walk - wanted) + (door.block === from.block ? wanted : 0) + cost(door);
+    if (score >= best) continue;
+    found = door;
+    best = score;
+  }
+  return found;
+}
 
 /**
- * A town's delivery quest: a neighbour on one building's front path has a
- * present for a friend who waits on another's, a short walk away and in another
- * block where the town has one. Few towns have three houses, so a shop's or a
- * civic building's front path serves as well. The lost pet's owner keeps theirs.
+ * A town's delivery quest: a neighbour on one building's front path has
+ * something for a friend who waits on another's, a short walk away and in
+ * another block where the town has one: what their shop sells, or a present.
+ * Few towns have three houses, so a shop's or a civic building's front path
+ * serves as well. The lost pet's owner keeps theirs.
  */
 export function deliveryQuest(
   plan: DenseDistrictPlan,
@@ -217,23 +284,69 @@ export function deliveryQuest(
   const pick = edgeHash(plan.bounds.minX, plan.bounds.minY, seed + 7717) * homes.length;
   const from = homes[Math.min(homes.length - 1, Math.floor(pick))];
   if (!from) return undefined;
-  let to: FrontPath | undefined;
-  let best = Infinity;
-  for (const home of homes) {
-    if (home === from) continue;
-    const walk = Math.abs(home.stand.x - from.stand.x) + Math.abs(home.stand.y - from.stand.y);
-    const score = Math.abs(walk - DELIVERY_WALK) + (home.block === from.block ? DELIVERY_WALK : 0);
-    if (score >= best) continue;
-    to = home;
-    best = score;
-  }
+  const to = nearby(
+    from,
+    homes.filter((home) => home !== from),
+    (home) => home.stand,
+    DELIVERY_WALK,
+  );
   if (!to) return undefined;
   const id = `quest:delivery:${plan.settlementId}`;
   return {
     id,
     kind: "delivery",
+    item: shopItem(from.lot.buildingType) ?? "present",
     giver: neighbour(`${id}:giver`, from.stand, seed),
     recipient: neighbour(`${id}:friend`, to.stand, seed),
     trail: homeTrail(from, to),
   };
+}
+
+/**
+ * A town's fetch quests, one for each of up to two things its shops have: a
+ * neighbour asks for it, the keeper at the shop's door hands it over, and it
+ * is carried back. Their people wait on the west edge of front paths, houses
+ * for choice, so a door can also have someone from another quest. What the
+ * town's delivery already carries is fetched only when the shops have little else.
+ */
+export function fetchQuests(
+  plan: DenseDistrictPlan,
+  seed: number,
+  delivered = deliveryQuest(plan, seed)?.item,
+): FetchPlan[] {
+  const doors = frontPaths(plan, false);
+  const order = (door: FrontPath) =>
+    edgeHash(door.west.x * 16, door.west.y * 16, seed + 7741) +
+    (shopItem(door.lot.buildingType) === delivered ? 1 : 0);
+  const shops = doors
+    .filter((door) => shopItem(door.lot.buildingType))
+    .sort((a, b) => order(a) - order(b));
+  const quests: FetchPlan[] = [];
+  const taken = new Set<FrontPath>();
+  for (const shop of shops) {
+    const item = shopItem(shop.lot.buildingType);
+    if (!item || taken.has(shop) || quests.some((quest) => quest.item === item)) continue;
+    const keeper: Door = { block: shop.block, stand: shop.west };
+    const home = nearby(
+      keeper,
+      doors.filter((door) => door !== shop && !taken.has(door)),
+      (door) => door.west,
+      FETCH_WALK,
+      // Someone at home asks for it, where the town has a house to spare.
+      (door) => (shopItem(door.lot.buildingType) || door.block.kind !== "homes" ? FETCH_WALK : 0),
+    );
+    if (!home) continue;
+    taken.add(shop).add(home);
+    const id = `quest:fetch:${plan.settlementId}:${item}`;
+    quests.push({
+      id,
+      kind: "fetch",
+      item,
+      giver: neighbour(`${id}:giver`, home.west, seed),
+      keeper: neighbour(`${id}:keeper`, shop.west, seed),
+      trail: homeTrail({ block: home.block, stand: home.west }, keeper),
+    });
+    if (quests.length === MAX_FETCHES) break;
+  }
+  return quests;
 }

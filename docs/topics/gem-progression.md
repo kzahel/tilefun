@@ -62,8 +62,8 @@ all TypeScript projects, changed-file lint and `git diff --check` pass. The isol
 bundled-Chromium streaming benchmark passes `--assert-ready`. Art catalog and
 Workshop manifest are regenerated through the normal scripts.
 
-Gems are also earned: a parcel delivery pays one, and each of a town's two
-[quests](quests.md) pays five as ordinary gem pickups, once per town.
+Gems are also earned: a parcel delivery pays one, and each of a town's four or
+five [quests](quests.md) pays five as ordinary gem pickups, once per town.
 
 ## Next decisions
 

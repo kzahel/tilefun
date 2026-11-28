@@ -31590,6 +31590,10 @@
           "source": "src/generation/regional/CivicSites.ts:131"
         },
         {
+          "system": "World generation",
+          "source": "src/generation/regional/TownQuests.ts:237"
+        },
+        {
           "system": "Interiors",
           "source": "src/interiors/CivicRooms.ts:9"
         },

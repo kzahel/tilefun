@@ -12,6 +12,7 @@ Several early plans contain original unchecked lists superseded by later work.
 
 | Plan | Recorded state / continuing owner |
 | --- | --- |
+| [272 Quest variety](272-quest-variety.md) | Four or five quests per town: the lost pet is a dog or a cat, deliveries carry what the shop has, and one or two fetches bring something back from a keeper. Nine drawn items. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [271 Present delivery quest](271-present-delivery-quest.md) | The second quest in every town: a neighbour's present carried to a friend along a dotted sidewalk trail, for gems. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [270 Lost-dog quest](270-lost-dog-quest.md) | The first quest: a neighbour in every town with a `!` overhead and a Map entry, paw prints to the park dog, a walk home and a burst of gems. Pictures and one spoken line carry it. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [269 Held-item actions](269-held-item-actions.md) | X uses the held item: infinite ball, a stick that bats balls, an axe that chops woodlot trees, corn scatter and an empty-hand wave. Eight-slot hotbar with hold-to-step, picker strip and last-item swap. Owner play review pending. [Steam Deck and menus](../topics/steam-deck-and-menus.md) owns the scheme. |

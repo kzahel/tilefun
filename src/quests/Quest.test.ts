@@ -3,7 +3,14 @@ import type { Entity } from "../entities/Entity.js";
 import { createPerson1 } from "../entities/Person.js";
 import { createPlayer } from "../entities/Player.js";
 import { createFauna } from "../wildlife/Fauna.js";
-import { QUEST_LINES, type QuestStage, type QuestView, questChoice } from "./Quest.js";
+import {
+  type QuestStage,
+  type QuestView,
+  questChoice,
+  questLines,
+  questName,
+  questStep,
+} from "./Quest.js";
 
 function scene(stage: QuestStage) {
   const player: Entity = { ...createPlayer(100, 100), id: 1 };
@@ -29,7 +36,7 @@ describe("quest prompts", () => {
     expect(questChoice(player, entities, [quest])).toEqual({
       request: { type: "farm-action", action: "quest-accept", entityId: giver.id },
       label: "🐶❓ Help",
-      status: QUEST_LINES["lost-pet"].offer,
+      status: "Find my dog!",
     });
     player.position.wx = 20;
     expect(questChoice(player, entities, [quest])).toBeUndefined();
@@ -53,7 +60,7 @@ describe("quest prompts", () => {
       const { player, entities, quest } = scene(stage);
       const choice = questChoice(player, entities, [quest]);
       expect(choice?.request).toBeNull();
-      expect(choice?.label).toContain(QUEST_LINES["lost-pet"][stage]);
+      expect(choice?.label).toContain(questLines(quest)[stage]);
     }
     const done = scene("done");
     expect(questChoice(done.player, done.entities, [done.quest])).toBeUndefined();
@@ -78,6 +85,7 @@ describe("delivery prompts", () => {
     const quest: QuestView = {
       id: "quest:delivery:town",
       kind: "delivery",
+      item: "present",
       stage,
       giver: { ...giver.position },
       recipient: { ...friend.position },
@@ -93,7 +101,7 @@ describe("delivery prompts", () => {
     expect(questChoice(player, entities, [quest])).toEqual({
       request: { type: "farm-action", action: "quest-accept", entityId: giver.id },
       label: "🎁❓ Help",
-      status: QUEST_LINES.delivery.offer,
+      status: "A present for my friend!",
     });
     player.position.wx = 390;
     expect(questChoice(player, entities, [quest])).toBeUndefined();
@@ -103,7 +111,7 @@ describe("delivery prompts", () => {
     const { player, friend, entities, quest } = delivery("return");
     expect(questChoice(player, entities, [quest])).toEqual({
       request: null,
-      label: `🎁 ${QUEST_LINES.delivery.return}`,
+      label: "🎁 Take it to my friend!",
     });
     player.position.wx = 390;
     expect(questChoice(player, entities, [quest])).toEqual({
@@ -113,5 +121,91 @@ describe("delivery prompts", () => {
     const done = delivery("done");
     done.player.position.wx = 390;
     expect(questChoice(done.player, done.entities, [done.quest])).toBeUndefined();
+  });
+});
+
+describe("fetch prompts", () => {
+  function fetch(stage: QuestStage) {
+    const player: Entity = { ...createPlayer(100, 100), id: 1 };
+    const giver: Entity = { ...createPerson1(120, 100), id: 2 };
+    const keeper: Entity = { ...createPerson1(400, 100), id: 3 };
+    const quest: QuestView = {
+      id: "quest:fetch:town:ice-cream",
+      kind: "fetch",
+      item: "ice-cream",
+      stage,
+      giver: { ...giver.position },
+      keeper: { ...keeper.position },
+      trail: [giver.position, keeper.position],
+      giverId: giver.id,
+      keeperId: keeper.id,
+    };
+    return { player, giver, keeper, quest, entities: [player, giver, keeper] };
+  }
+
+  it("asks for it beside the giver, and the keeper has nothing to say before that", () => {
+    const { player, giver, entities, quest } = fetch("offer");
+    expect(questChoice(player, entities, [quest])).toEqual({
+      request: { type: "farm-action", action: "quest-accept", entityId: giver.id },
+      label: "🍦❓ Help",
+      status: "Ice cream, please!",
+    });
+    player.position.wx = 390;
+    expect(questChoice(player, entities, [quest])).toBeUndefined();
+  });
+
+  it("takes it from the keeper, then gives it to the giver", () => {
+    const looking = fetch("search");
+    expect(questChoice(looking.player, looking.entities, [looking.quest])).toEqual({
+      request: null,
+      label: "🍦 Go and get it!",
+    });
+    looking.player.position.wx = 390;
+    expect(questChoice(looking.player, looking.entities, [looking.quest])).toEqual({
+      request: { type: "farm-action", action: "quest-find", entityId: looking.keeper.id },
+      label: "🍦💛 Take",
+    });
+    const carrying = fetch("return");
+    expect(questChoice(carrying.player, carrying.entities, [carrying.quest])).toEqual({
+      request: { type: "farm-action", action: "quest-give", entityId: carrying.giver.id },
+      label: "🍦💛 Give",
+    });
+    // The keeper has already handed it over.
+    carrying.player.position.wx = 390;
+    expect(questChoice(carrying.player, carrying.entities, [carrying.quest])).toBeUndefined();
+  });
+});
+
+describe("what a quest is called and how it moves on", () => {
+  it("names each quest for the Map and words its lines for what it is about", () => {
+    const cat = { kind: "lost-pet", petType: "wildlife-cat-provisional-v1" } as const;
+    expect(questName(cat)).toBe("Lost cat");
+    expect(questLines(cat)).toMatchObject({ offer: "Find my cat!", return: "Bring the cat home!" });
+    expect(questName({ kind: "delivery", item: "flowers" })).toBe("Deliver flowers");
+    expect(questLines({ kind: "delivery", item: "letter" }).offer).toBe("A letter for my friend!");
+    expect(questName({ kind: "fetch", item: "book" })).toBe("Fetch a book");
+    expect(questLines({ kind: "fetch", item: "bread" }).offer).toBe("Bread, please!");
+  });
+
+  it("steps each kind through its own stages", () => {
+    expect(questStep("lost-pet", "quest-accept")).toEqual({
+      of: "giver",
+      from: "offer",
+      to: "search",
+    });
+    expect(questStep("lost-pet", "quest-give")).toBeUndefined();
+    expect(questStep("delivery", "quest-accept")?.to).toBe("return");
+    expect(questStep("delivery", "quest-find")).toBeUndefined();
+    expect(questStep("delivery", "quest-give")).toEqual({
+      of: "target",
+      from: "return",
+      to: "done",
+    });
+    expect(questStep("fetch", "quest-find")).toEqual({
+      of: "target",
+      from: "search",
+      to: "return",
+    });
+    expect(questStep("fetch", "quest-give")).toEqual({ of: "giver", from: "return", to: "done" });
   });
 });

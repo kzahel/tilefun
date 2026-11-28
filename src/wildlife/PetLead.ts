@@ -122,7 +122,9 @@ function nextStep(
     delete lead.gaveUp;
     lead.tries = 0;
   }
-  lead.stalled = far && moved < WALK * dt * 0.25 ? lead.stalled + dt : 0;
+  // Under half its pace counts as no headway: a pet behind someone strolling the
+  // same way is carried along slowly, and has to step around them too.
+  lead.stalled = far && moved < WALK * dt * 0.5 ? lead.stalled + dt : 0;
   if (lead.stalled > STALL) {
     lead.stalled = 0;
     if (lead.tries >= TRIES) {

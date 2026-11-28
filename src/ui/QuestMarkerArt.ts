@@ -1,10 +1,10 @@
 import { PIXEL_SCALE } from "../config/constants.js";
-import { PRESENT, type QuestView, questPicture } from "../quests/Quest.js";
+import { isQuestItem, type QuestItem, type QuestView, questPicture } from "../quests/Quest.js";
 import type { QuestMarker, QuestPaw } from "./QuestMarkers.js";
 
 /**
  * Quest marks on the UI canvas: the ! and ? over actors, edge arrows toward
- * off-screen targets, paw prints, trail dots, the present and the tracker chip. Shapes are drawn rather
+ * off-screen targets, paw prints, trail dots, carried items and the tracker chip. Shapes are drawn rather
  * than taken from an emoji font, so every device shows the same picture.
  */
 
@@ -54,47 +54,147 @@ function heart(ctx: Ctx, x: number, y: number, size: number) {
   ctx.fill();
 }
 
-/** A wrapped present centred on (x, y), `size` wide: a red box, a gold ribbon and a bow. */
-function present(ctx: Ctx, x: number, y: number, size: number) {
-  const half = size / 2,
-    band = size * 0.18,
-    lid = size * 0.24;
-  ctx.save();
-  ctx.translate(x, y + size * 0.08);
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = INK;
-  const box = (bx: number, by: number, width: number, height: number, fill: string) => {
-    ctx.beginPath();
-    ctx.rect(bx, by, width, height);
+/** Outlined shapes for the item pictures: each call strokes in ink, then fills. */
+function shapes(ctx: Ctx) {
+  const paint = (fill: string) => {
     ctx.stroke();
     ctx.fillStyle = fill;
     ctx.fill();
   };
-  box(-half * 0.86, -half + lid, size * 0.86, size - lid - half * 0.1, "#e8404f");
-  box(-half, -half, size, lid, "#ff6b6b");
-  ctx.fillStyle = GOLD;
-  ctx.fillRect(-band / 2, -half, band, size - half * 0.1);
-  // The bow: two loops above the lid.
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(
-      side * size * 0.17,
-      -half - size * 0.1,
-      size * 0.17,
-      size * 0.11,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.stroke();
+  return {
+    rect(x: number, y: number, width: number, height: number, fill: string, radius = 0) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, radius);
+      paint(fill);
+    },
+    oval(x: number, y: number, rx: number, ry: number, fill: string) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      paint(fill);
+    },
+    path(points: readonly (readonly [number, number])[], fill: string) {
+      ctx.beginPath();
+      for (const [i, [x, y]] of points.entries()) i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      ctx.closePath();
+      paint(fill);
+    },
+  };
+}
+type Shapes = ReturnType<typeof shapes>;
+
+/** Each item in a unit box (-0.5 to 0.5 each way), drawn large and plain. */
+const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
+  // A red box, a gold ribbon and a bow.
+  present(ctx, to) {
+    to.rect(-0.43, -0.2, 0.86, 0.66, "#e8404f");
+    to.rect(-0.5, -0.42, 1, 0.24, "#ff6b6b");
     ctx.fillStyle = GOLD;
+    ctx.fillRect(-0.09, -0.42, 0.18, 0.88);
+    for (const side of [-1, 1]) to.oval(side * 0.17, -0.52, 0.17, 0.11, GOLD);
+  },
+  // Three blooms over a green paper cone.
+  flowers(_ctx, to) {
+    to.path(
+      [
+        [-0.3, -0.05],
+        [0.3, -0.05],
+        [0, 0.52],
+      ],
+      "#4caf6a",
+    );
+    for (const [x, y, fill] of [
+      [-0.26, -0.2, "#ff7eb6"],
+      [0.26, -0.2, "#ffd43b"],
+      [0, -0.36, "#ff6b6b"],
+    ] as const) {
+      to.oval(x, y, 0.21, 0.21, fill);
+      to.oval(x, y, 0.07, 0.07, "#fff6dc");
+    }
+  },
+  // A white envelope with its flap and a red heart seal.
+  letter(ctx, to) {
+    to.rect(-0.5, -0.32, 1, 0.64, "#fff6dc", 0.04);
+    ctx.beginPath();
+    ctx.moveTo(-0.5, -0.3);
+    ctx.lineTo(0, 0.08);
+    ctx.lineTo(0.5, -0.3);
+    ctx.stroke();
+    to.oval(0, 0.08, 0.09, 0.09, "#e8404f");
+  },
+  // A round loaf with three cuts.
+  bread(ctx, to) {
+    to.rect(-0.5, -0.3, 1, 0.62, "#d9903d", 0.3);
+    ctx.save();
+    ctx.strokeStyle = "#fff0c2";
+    ctx.lineCap = "round";
+    for (const x of [-0.24, 0, 0.24]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 0.06, -0.14);
+      ctx.lineTo(x + 0.06, 0.1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+  // A pink scoop on a cone.
+  "ice-cream"(_ctx, to) {
+    to.path(
+      [
+        [-0.24, -0.02],
+        [0.24, -0.02],
+        [0, 0.54],
+      ],
+      "#e0a458",
+    );
+    to.oval(0, -0.2, 0.3, 0.28, "#ff9ec4");
+    to.oval(0.08, -0.46, 0.08, 0.08, "#e8404f");
+  },
+  // A white bottle with a red cross.
+  medicine(ctx, to) {
+    to.rect(-0.14, -0.52, 0.28, 0.18, "#4c8df6", 0.03);
+    to.rect(-0.3, -0.36, 0.6, 0.86, "#fff6dc", 0.08);
+    ctx.fillStyle = "#e8404f";
+    ctx.fillRect(-0.06, -0.14, 0.12, 0.4);
+    ctx.fillRect(-0.2, 0, 0.4, 0.12);
+  },
+  // A closed red book with its pages showing and a gold label.
+  book(_ctx, to) {
+    to.rect(-0.36, -0.4, 0.8, 0.9, "#fff6dc", 0.04);
+    to.rect(-0.44, -0.5, 0.8, 0.9, "#e8404f", 0.04);
+    to.rect(-0.26, -0.32, 0.44, 0.2, GOLD, 0.03);
+  },
+  // A firefighter's red helmet: a dome, a brim and a gold badge.
+  hat(ctx, to) {
+    ctx.beginPath();
+    ctx.arc(0, 0.24, 0.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = "#e8404f";
     ctx.fill();
-  }
+    to.rect(-0.62, 0.22, 1.24, 0.2, "#c92f3e", 0.1);
+    to.oval(0, -0.02, 0.14, 0.16, GOLD);
+  },
+  // A grey spanner on a slant, with an open jaw.
+  wrench(ctx, to) {
+    ctx.rotate(-Math.PI / 4);
+    to.rect(-0.09, -0.2, 0.18, 0.72, "#aeb8c2", 0.06);
+    to.oval(0, -0.3, 0.24, 0.24, "#aeb8c2");
+    to.rect(-0.08, -0.6, 0.16, 0.3, "#14251e");
+  },
+};
+
+/** A carried item's picture centred on (x, y), `size` across. */
+function item(ctx: Ctx, type: QuestItem, x: number, y: number, size: number) {
+  ctx.save();
+  ctx.translate(x, y + size * 0.04);
+  ctx.scale(size, size);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3 / size;
+  ctx.strokeStyle = INK;
+  ITEM_ART[type](ctx, shapes(ctx));
   ctx.restore();
 }
 
-/** A trail dot toward the friend: the present's gold, small enough to read as a path. */
+/** A trail dot where something is carried: gold, small enough to read as a path. */
 function dot(ctx: Ctx, { x, y }: QuestPaw, scale: number) {
   ctx.beginPath();
   ctx.arc(x, y, 2.2 * scale, 0, Math.PI * 2);
@@ -130,11 +230,11 @@ function paw(ctx: Ctx, { x, y, angle }: QuestPaw, scale: number) {
   ctx.restore();
 }
 
-/** A quest's picture centred on (x, y) in a space `width` wide: the present, or the
+/** A quest's picture centred on (x, y) in a space `width` wide: a carried item, or the
  * pet's own sprite. Pixel art wants whole multiples of its 40 source pixels. */
 function icon(ctx: Ctx, drawPet: DrawPet, type: string, x: number, y: number, width: number) {
   const height = width * PET_ASPECT;
-  if (type === PRESENT) present(ctx, x, y, height * 0.72);
+  if (isQuestItem(type)) item(ctx, type, x, y, height * 0.72);
   else drawPet(type, { x: x - width / 2, y: y - height / 2, width, height });
 }
 
@@ -210,7 +310,8 @@ export function drawQuestMarkers(
   ctx.restore();
 }
 
-/** The tracker chip at the top of a view: the pet or the present, then where it goes. */
+/** A tracker chip at the top of a view: the pet or the item, then where it goes. */
+export const TRACKER_WIDTH = 148;
 export function drawQuestTracker(
   ctx: Ctx,
   quest: QuestView,
@@ -220,7 +321,7 @@ export function drawQuestTracker(
   thanks: boolean,
 ): void {
   ctx.save();
-  const width = 148,
+  const width = TRACKER_WIDTH,
     height = 60,
     y = top + height / 2;
   badge(ctx, centre, y, width, height, GOLD);
