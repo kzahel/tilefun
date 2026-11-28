@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -34,6 +34,7 @@ const easy = wanted in EASY;
 const picnic = wanted === "picnic";
 const planting = wanted === "plant-tree";
 const lanterns = wanted === "light-lanterns";
+const parkLamps = wanted === "light-park-lamps";
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -54,6 +55,7 @@ const kind =
   picnic ||
   planting ||
   lanterns ||
+  parkLamps ||
   teddy ||
   mail ||
   suitcase ||
@@ -103,7 +105,7 @@ try {
     viewport: { width: 1280, height: 800 },
     hasTouch: filling || lap || jump || busRun,
   });
-  if (flower || hens || salvage || smoke || towing || filling || lap || jump || busRun)
+  if (parkLamps || flower || hens || salvage || smoke || towing || filling || lap || jump || busRun)
     await page.addInitScript(() => {
       const say = speechSynthesis.speak.bind(speechSynthesis);
       window.questSpeech = [];
@@ -125,7 +127,8 @@ try {
   const seed = Number(
     option(
       "seed",
-      suitcase ||
+      parkLamps ||
+        suitcase ||
         treasure ||
         lakeBall ||
         flower ||
@@ -332,6 +335,7 @@ try {
     picnic: "A picnic",
     "plant-tree": "Plant a tree",
     "light-lanterns": "Light the lanterns",
+    "light-park-lamps": "Light the park lamps",
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -349,6 +353,21 @@ try {
     "school-bus": "School bus run",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
+  if (parkLamps) {
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    if (await places.count()) throw new Error("The park lamp offer appeared before night");
+    await page.getByRole("button", { name: "Close map" }).click();
+    const skip = page.getByTestId("phone-skip");
+    await page.keyboard.press("KeyP");
+    await skip.getByText("Night", { exact: false }).waitFor();
+    await skip.click();
+    await page
+      .getByTestId("phone-time")
+      .filter({ hasText: /^8:\d\d PM$/ })
+      .waitFor();
+    await page.keyboard.press("KeyP");
+    await page.getByTestId("open-world-map").click();
+  }
   if (
     treasure ||
     lakeBall ||
@@ -377,7 +396,9 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
+  if (parkLamps && !questName.startsWith("❗🌙")) throw new Error("Missing moon on the Map");
   if (
+    parkLamps ||
     campfire ||
     treasure ||
     lakeBall ||
@@ -1220,12 +1241,12 @@ try {
     await shoot("9-teddy-stays-with-the-child", 6000);
     throw "finished";
   }
-  if (lanterns) {
+  if (lanterns || parkLamps) {
     await stage(1);
     await shoot("3-taper-overhead");
     const { things } = quest;
     // Line up with the garden path before walking north through the gate.
-    await walkTo({ wx: things[0].wx, wy: quest.giver.wy + 20 });
+    if (lanterns) await walkTo({ wx: things[0].wx, wy: quest.giver.wy + 20 });
     for (const [i, at] of things.entries()) {
       await walkTo({ wx: at.wx, wy: at.wy + 24 });
       if (!(await state()).prompt.includes("Light")) throw new Error("Missing Light prompt");
@@ -1239,7 +1260,14 @@ try {
     await stage(2);
     await shoot("6-all-lit-and-rewarded", 120);
     await walkTo({ wx: things[1].wx, wy: things[1].wy + 16 });
-    await shoot("7-lanterns-afterwards", 6000);
+    await shoot(parkLamps ? "7-park-lamps-afterwards" : "7-lanterns-afterwards", 6000);
+    if (parkLamps) {
+      report.speech = await page.evaluate(() => window.questSpeech);
+      await page.getByTestId("open-world-map").click();
+      await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+      if (await places.and(page.locator(`[data-outing-id="${questId}"]`)).count())
+        throw new Error("The completed park lamp quest stayed on the Map");
+    }
     throw "finished";
   }
   if (planting) {

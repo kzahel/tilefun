@@ -33,6 +33,8 @@ export const QUEST_ITEMS = {
   taper: { name: "A taper" },
   lantern: { name: "A lantern" },
   "lit-lantern": { name: "A lit lantern" },
+  "park-lamp": { name: "A park lamp" },
+  "lit-park-lamp": { name: "A lit park lamp" },
   "torn-teddy": { name: "A torn teddy" },
   "bandaged-teddy": { name: "A bandaged teddy" },
   clinic: { name: "A clinic" },

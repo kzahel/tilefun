@@ -67,6 +67,7 @@ export type QuestKind =
   | "picnic"
   | "plant-tree"
   | "light-lanterns"
+  | "light-park-lamps"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"

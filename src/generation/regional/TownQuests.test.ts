@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TerrainId } from "../../autotile/TerrainId.js";
 import { CONSTRUCTION_PALLET } from "../../entities/ConstructionCargo.js";
 import { aabbOverlapsPropWalls, getEntityAABB } from "../../entities/collision.js";
@@ -20,6 +20,7 @@ import { trailMarks } from "../../quests/QuestTrail.js";
 import { RoadType } from "../../road/RoadType.js";
 import { gap } from "../../shared/gap.js";
 import { required } from "../../shared/required.js";
+import { venueButtons, visibleMapVenues } from "../../ui/WorldMapVenues.js";
 import { Chunk } from "../../world/Chunk.js";
 import { CollisionFlag, TileId } from "../../world/TileRegistry.js";
 import { createDescriptor } from "../GenerationDescriptor.js";
@@ -1429,6 +1430,104 @@ describe("planting a tree at a town's nursery", () => {
   });
 });
 
+describe("Light the park lamps", () => {
+  it.each([
+    [2026, 38],
+    [42, 16],
+  ])("seed %i fits a lamplighter and three lamps in all %i sampled towns", (seed, count) => {
+    const sampled = TOWNS.filter(([worldSeed]) => worldSeed === seed);
+    expect(sampled).toHaveLength(count);
+    for (const [, name, { generator, plan, quests }] of sampled) {
+      const quest = required(quests.find(({ kind }) => kind === "light-park-lamps"));
+      const { giver, steps } = quest;
+      const lamps = required(step(quest, 0).things);
+      expect(steps).toHaveLength(1);
+      expect(lamps).toHaveLength(3);
+      const targets = [giver, ...lamps];
+      const park = plan.blocks.find(
+        ({ kind, bounds }) =>
+          kind === "park" &&
+          targets.every(({ wx, wy }) => {
+            const x = wx / 16;
+            const y = wy / 16;
+            return (
+              Math.min(x - bounds.minX, bounds.maxX - x, y - bounds.minY, bounds.maxY - y) === 3
+            );
+          }),
+      );
+      expect(park, name).toBeDefined();
+      const reserved = [
+        ...settlementGreenProps(plan),
+        ...quests.filter((other) => other !== quest).flatMap(questLocations),
+      ];
+      const terrain = new Map<string, Chunk>();
+      for (const [i, at] of [...targets, { wx: giver.wx - 16, wy: giver.wy + 32 }].entries()) {
+        expectClearGround(generator, { ...giver, ...at });
+        const cx = Math.floor(at.wx / 256),
+          cy = Math.floor(at.wy / 256);
+        const key = `${cx},${cy}`;
+        let chunk = terrain.get(key);
+        if (!chunk) {
+          chunk = new Chunk();
+          generator.terrain.generate(chunk, cx, cy);
+          terrain.set(key, chunk);
+        }
+        const lx = Math.floor(at.wx / 16) - cx * 16,
+          ly = Math.floor(at.wy / 16) - cy * 16;
+        expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(0);
+        if (i >= targets.length) continue;
+        expect(
+          reserved.every((other) => gap(at, other) >= 48),
+          name,
+        ).toBe(true);
+        expect(targets.slice(i + 1).every((other) => gap(at, other) > 2 * QUEST_REACH)).toBe(true);
+      }
+      const cx = Math.floor(giver.wx / 256),
+        cy = Math.floor(giver.wy / 256);
+      expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+      for (const actors of [generator.actors, generator.actorAdditions]) {
+        expect(actors?.(cx, cy).filter((actor) => gap(actor, giver) < 48)).toEqual([giver]);
+      }
+    }
+  });
+
+  it("lists the moon-badged night offer alongside the all-day memorial quest", () => {
+    const [seed, name, { plan, quests }] = required(
+      TOWNS.find(([, , town]) => town.quests.some(({ kind }) => kind === "light-lanterns")),
+    );
+    const park = required(quests.find(({ kind }) => kind === "light-park-lamps"));
+    const memorial = required(quests.find(({ kind }) => kind === "light-lanterns"));
+    const overview = overviewSteps(regionalWorld(seed), {
+      bounds: plan.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    const day = visibleMapVenues(result.value);
+    const night = visibleMapVenues(result.value, [], true);
+    expect(day.outings?.find(({ id }) => id === park.id)).toBeUndefined();
+    expect(day.outings?.find(({ id }) => id === memorial.id)?.name).toBe(
+      `${name} · Light the lanterns`,
+    );
+    const arrival = { x: park.giver.wx / 16 - 1, y: park.giver.wy / 16 + 2 };
+    expect(night.outings).toContainEqual({
+      id: park.id,
+      kind: "quest",
+      name: `${name} · Light the park lamps`,
+      timeWindow: "night",
+      arrival,
+    });
+    const button = vi.fn<Parameters<typeof venueButtons>[1]>();
+    venueButtons(night, button);
+    expect(button).toHaveBeenCalledWith(`❗🌙 ${name} · Light the park lamps`, arrival, true, {
+      testid: "world-map-outing",
+      outingId: park.id,
+    });
+  });
+});
+
 describe("lighting a memorial garden's lanterns", () => {
   it("finds room on the path in all 26 gardens of 54 sampled towns", () => {
     let gardens = 0;
@@ -1754,6 +1853,7 @@ describe("a town's whole set of quests", () => {
               "picnic",
               "plant-tree",
               "light-lanterns",
+              "light-park-lamps",
               "teddy-clinic",
               "mail-round",
               "sort-pallet",

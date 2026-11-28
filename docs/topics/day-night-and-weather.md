@@ -17,7 +17,7 @@ lightning), how replicas show and sound it, and the player's phone.
   dawn until 7 AM and an orange sunset from 5:30 PM.
 - **Night.** The world is tinted blue and darker. Each player carries a lantern:
   a warm circle of normal light around them, so play stays readable. In first
-  person the lantern lights the middle of the view. Lit memorial-garden
+  person the lantern lights the middle of the view. Lit park lamps, lit memorial
   lanterns and completed Campfire circles cast warm light from 8 PM to 4:30 AM.
   Night quests offer help in the same window and can be finished at any hour
   after acceptance. [Night Quests](../tactical/278-night-quests.md).

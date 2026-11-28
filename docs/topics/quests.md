@@ -2,7 +2,7 @@
 
 Topic: quests
 Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, Fill the hole at construction yards, One lap at racetracks, Big jump at motocross parks, and School bus run at clocktower schools. All 17 special-place quests are delivered. Owner and child play review is pending.
-Updated: 2026-11-28.
+Updated: 2026-11-29.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
 overhead needs help, and a `?` marks where to finish. The player is about six and
@@ -22,6 +22,8 @@ A town with a plant nursery and a clear grass spot in a park offers Plant a tree
 (38 of 54 sampled towns, including all 38 with a nursery).
 A town with a memorial garden and room along its path offers Light the
 lanterns (26 of 54 sampled towns, including all 26 with a memorial garden).
+Light the park lamps is planned in all 54 sampled towns, including those
+with memorial gardens, and is offered after dark.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -263,6 +265,24 @@ along the paved path inside.
 The planner needs a stone gate, a clear approach and room for all three
 lanterns away from memorial markers, props and other quests. The lanterns
 are drawn quest objects with no colliders.
+
+## Light the park lamps
+
+From 8 PM to 4:30 AM, look for **❗🌙 Town · Light the park lamps** on the
+Map. A lamplighter waits by the park edge near three tall iron lamp posts.
+Choose **Help** to take a lit taper overhead and hear "Light each park lamp!"
+
+Walk beside a dark post and use **Light** (E, controller Y, or tap). Any
+co-op player can go to any lamp. Its gold ring disappears, the globe
+lights, stars pop and a chime sounds as the tracker fills. Each lit lamp
+casts its own warm light at night.
+
+The last lamp pays five gems, shows hearts, and the lamplighter says
+"Now the park is bright! Thank you!" The quest leaves the Map. Before
+acceptance, the posts and rings appear only during the offer window.
+After acceptance, the quest stays playable into daylight, and partial
+or completed lighting survives reopening the world. The planner gives
+the posts their own clear stretch of park edge, with access from the sidewalks.
 
 ## Teddy clinic
 
@@ -703,7 +723,8 @@ have two people with different quests.
   dropped things are `collect, give`; watering and clearing are one `use`; a
   high five has no steps and is done by accepting it; a picnic is
   `gather, give`; planting is one `use` with a sapling handed over on accepting,
-  lighting is one `use` at three lanterns with a taper handed over on accepting,
+  each lighting quest is one `use` at three fixtures with a taper handed over
+  on accepting,
   Teddy clinic is `give, take, give` with the torn teddy handed over on accepting,
   Mail round is one `use` at three mailboxes with letters handed over on accepting,
   Forgotten suitcase is one `give` with the suitcase handed over on accepting,
@@ -715,8 +736,9 @@ have two people with different quests.
   each use one `gates` step. School bus run is `board, deliver`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
-  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
-  `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`,
+  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `light-park-lamps`,
+  `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure`,
+  `lake-ball`, `right-flower`,
   `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`,
   `big-jump`, `school-bus`) labels the plan's formula for tests and the capture runner. Each
   added verb has a shared shape in `Quest.ts`, an authority handler and a way
@@ -953,7 +975,8 @@ have two people with different quests.
   (`ParkQuests.ts`: the easy quests and their park plots; `PicnicQuest.ts`:
   the picnic's blanket, apples, keeper and friend; `PlantTreeQuest.ts`: nursery
   giver and clear planting spot; `LanternQuest.ts`: garden gate and clear
-  lantern spots; `TeddyClinicQuest.ts`: medical entrance and child placement;
+  lantern spots; `ParkLampQuest.ts`: lamplighter and park-edge lamp spots;
+  `TeddyClinicQuest.ts`: medical entrance and child placement;
   `QuestWalks.ts`: shared trails and clearance checks;
   `QuestDoors.ts`: front paths
   people can wait on; `QuestPeople.ts`: a waiting neighbour and a quest's actors; `lostPetQuest`: home, park pet, sidewalk trail, front yard; `deliveryQuest`:

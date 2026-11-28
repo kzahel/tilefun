@@ -10,7 +10,7 @@ import type { Point } from "./RegionalPlanner.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
 import { settlementGreenProps } from "./SettlementPets.js";
 
-const CLEAR = 4 * 16;
+export const PLANT_TREE_CLEARANCE = 4 * 16;
 const pixels = ({ x, y }: Point) => ({ wx: x * 16, wy: y * 16 });
 
 /** From the edge of a park on a clear row, leaving room around the new tree. */
@@ -33,7 +33,13 @@ function plantingSpot(
         const at = { x, y };
         const side = parkSide(park, at);
         const { wx, wy } = pixels(at);
-        if (reserved.some((p) => Math.abs(p.wx - wx) < CLEAR && Math.abs(p.wy - wy) < CLEAR))
+        if (
+          reserved.some(
+            (p) =>
+              Math.abs(p.wx - wx) < PLANT_TREE_CLEARANCE &&
+              Math.abs(p.wy - wy) < PLANT_TREE_CLEARANCE,
+          )
+        )
           continue;
         if (!openQuestWalk(props, { x: side, y }, at)) continue;
         const score =

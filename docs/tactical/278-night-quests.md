@@ -7,7 +7,15 @@ owns the clock, phone and atmospheric lighting.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | 1 | Night-only quest infrastructure, lasting quest lights and the Phone time skip | Implemented |
-| 2–10 | Night quest content using the shared offer window and fixture lighting | Pending quest concepts |
+| 2 | Light the park lamps | Implemented |
+| 3 | Catch fireflies | Planned |
+| 4 | Fallen shooting stars | Planned |
+| 5 | Midnight campfire | Planned |
+| 6 | Walk me home in the dark | Planned |
+| 7 | Bedtime fetch | Planned |
+| 8 | Find the hooting owl | Planned |
+| 9 | Midnight snacks for night critters | Planned |
+| 10 | Firefly-chasing pet | Planned |
 
 ## Slice 1
 
@@ -28,7 +36,7 @@ owns the clock, phone and atmospheric lighting.
   path as beds and console time changes. A duplicate co-op request for the
   same period leaves the clock alone. The rest of the Phone stays passive.
 
-## Validation
+### Slice 1 validation
 
 - 52 focused Node checks passed across ten files. They cover the shared night
   boundaries, clockless defaults, offer sync after natural and manual time
@@ -48,3 +56,42 @@ owns the clock, phone and atmospheric lighting.
   Workshop manifest verified 2,411 candidate identities. The code-health
   ratchet still reports the pre-existing `SkinnedWildlifeBatch.ts` complexity
   and `Realm.ts` line-count limits.
+
+## Slice 2
+
+- **Light the park lamps** uses one shared `use` step with three targets. The
+  lamplighter asks for help between 20:00 and 04:30, with a moon on the Map
+  listing and offer marker. Accepting hands over a lit taper that rides
+  overhead, and the quest stays playable after dawn and through reloads.
+- The park planner places the lamplighter and three lamps along open edges after
+  the town's other quests, with a sidewalk approach to each spot. The giver
+  uses the town's regular actor and actor additions paths. The memorial
+  garden's all-day lantern quest has its own caretaker, fixtures and progress.
+- On foot, **Light** uses Interact (E, controller Y, or tap). Any co-op player
+  can light any lamp. Each light swaps a dark cast-iron post and gold ring
+  for a warm globe, pops stars, sounds a chime and fills its tracker icon.
+  The final light triggers the thanks, hearts and five gems.
+- Every lit post adds one warm world light with a 72-world-pixel radius and
+  0.95 strength. The night view projects lights from the same saved progress
+  that restores the lamp art. Dark fixtures are absent before an offer
+  opens. Accepted fixtures stay visible through the day.
+
+### Slice 2 validation
+
+- The standard sample fits a lamplighter and three lamps in all 54 towns
+  (38 on seed 2026 and 16 on seed 42), including all 26 towns with memorial
+  lanterns. The generator tests cover clear ground, separation from other
+  quests, actor additions for visited chunks, and the moon-badged Map entry.
+- All 787 Node tests in the six selected generation, realm, Map, marker
+  and atmosphere files passed. The server test checks daytime refusals,
+  co-op lighting in any order, a dawn finish, the one-time five-gem reward,
+  and restored art and lights after reopening both mid-quest and completed.
+- Bundled Chromium played **Mapleford · Light the park lamps** on seed 2026.
+  The capture runner used the Phone's Night button, traveled from the Map,
+  lit all three lamps with the keyboard, recorded the spoken lines, and
+  checked that the completed quest left the Map. Run it with
+  `node scripts/quests/capture.mjs --quest=light-park-lamps`.
+- All four TypeScript configurations, changed-file Biome and
+  `git diff --check` passed. The art catalog and Workshop manifest were
+  regenerated, and Chromium verified 2,411 candidate identities. The
+  code-health ratchet still reports the two existing Slice 1 findings.

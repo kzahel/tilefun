@@ -5,6 +5,7 @@ import { type QuestItem, type QuestView, questGot, questThingResult } from "./Qu
 /** Lit results use the same positions and saved progress as their visible fixtures. */
 const GLOW: Partial<Record<QuestItem, Pick<WorldLight, "radius" | "strength">>> = {
   "lit-lantern": { radius: 54, strength: 0.9 },
+  "lit-park-lamp": { radius: 72, strength: 0.95 },
   "lit-fire-circle": { radius: 100 },
 };
 

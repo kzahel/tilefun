@@ -9,6 +9,7 @@ import type { DistrictBlock } from "./DistrictPlan.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { mailRoundQuest } from "./MailRoundQuest.js";
 import { inActorChunk } from "./OutingRealization.js";
+import { parkLampQuest } from "./ParkLampQuest.js";
 import { parkQuests } from "./ParkQuests.js";
 import { picnicQuest } from "./PicnicQuest.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
@@ -33,7 +34,8 @@ type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
  * clear spot in a park also asks for a tree to plant, and a memorial garden
  * with room along its path asks for its lanterns to be lit. Towns with a
  * clinic and available front paths can also mend a teddy. Postal sites
- * offer a short mail round where they can fit three blue mailboxes. */
+ * offer a short mail round where they can fit three blue mailboxes. A clear
+ * park edge can fit a lamplighter and three lamps for the night. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -61,6 +63,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (smoke) quests.push(smoke);
   const school = schoolBusQuest(plan, seed, quests);
   if (school) quests.push(school);
+  const lamps = parkLampQuest(plan, seed, quests);
+  if (lamps) quests.push(lamps);
   return quests;
 }
 
