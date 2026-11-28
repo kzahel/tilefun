@@ -2,6 +2,7 @@ import type { PositionComponent } from "../entities/Entity.js";
 import type { ActorPlacement } from "../generation/Generator.js";
 import type { QuestDeliveryPlan, QuestDeliveryView } from "./QuestDelivery.js";
 import type { QuestBedUse } from "./QuestDumpBed.js";
+import type { QuestGateRun } from "./QuestGates.js";
 import type { QuestItem, QuestTool } from "./QuestItems.js";
 
 export {
@@ -31,6 +32,7 @@ export {
  * - `collect`: several things lying about are walked over; no button.
  * - `gather`: several `parts` in any order, each done its own way (see below).
  * - `deliver`: bring a driven vehicle or its load to a marked spot; no button.
+ * - `gates`: cross marked lines in order while driving; no button.
  * - `match`: choose one of several pictured things by pressing beside it.
  *
  * A quest with no steps finishes when accepted.
@@ -45,7 +47,8 @@ export type QuestVerb =
   | "collect"
   | "gather"
   | "match"
-  | "deliver";
+  | "deliver"
+  | "gates";
 /** How one part of a `gather` step is done. */
 export type QuestPartVerb = "take" | "collect" | "bring";
 /** The formula a quest was planned from: a label for the Map, tests and tools. */
@@ -72,7 +75,8 @@ export type QuestKind =
   | "sort-pallet"
   | "smoke"
   | "tow-home"
-  | "fill-hole";
+  | "fill-hole"
+  | "one-lap";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -147,6 +151,7 @@ export interface QuestStepPlan {
   readonly match?: QuestMatch;
   /** Equipment to deliver, or the required driver’s seat for a single-place use. */
   readonly delivery?: QuestDeliveryPlan;
+  readonly gateRun?: QuestGateRun;
   /** A driver use that loads or tips a dump bed at this fixture. */
   readonly bedUse?: QuestBedUse;
   /** `use`: the picture left at each completed place. When provided, `item`
@@ -278,6 +283,7 @@ export interface QuestStepView {
   parts?: QuestPartView[];
   match?: QuestMatch;
   delivery?: QuestDeliveryView;
+  gateRun?: QuestGateRun;
   driverModel?: string;
   bedUse?: QuestBedUse;
   /** Half the width of a delivery step’s painted ground square. */
@@ -373,6 +379,7 @@ export function questThingResult(
 type Parted = {
   things?: readonly unknown[] | undefined;
   parts?: readonly { things?: readonly unknown[] | undefined }[] | undefined;
+  gateRun?: QuestGateRun;
 };
 /** Each part's bits in `got`: its first, and how many. */
 export function questPartBits(step: Parted): { from: number; count: number }[] {
@@ -387,7 +394,7 @@ export function questPartBits(step: Parted): { from: number; count: number }[] {
 export const questBitCount = (step: Parted) =>
   step.parts
     ? questPartBits(step).reduce((sum, { count }) => sum + count, 0)
-    : (step.things?.length ?? 0);
+    : (step.gateRun?.gates.length ?? step.things?.length ?? 0);
 /** Whether a `gather` step's part at `index` is done. */
 export function questPartDone(step: Parted, got: number | undefined, index: number): boolean {
   const bits = questPartBits(step)[index];
@@ -437,10 +444,10 @@ export const questCarried = (quest: Carrying): QuestItem | undefined => questHol
 /** Where each bit of a step's `got` is done: its things, or its parts' things,
  * keepers and (for a friend) the quest's spread. */
 export function questBitSpots(
-  step: Pick<QuestStepView, "things" | "parts">,
+  step: Pick<QuestStepView, "things" | "parts" | "gateRun">,
   spread?: PositionComponent,
 ): PositionComponent[] {
-  if (!step.parts) return step.things ?? [];
+  if (!step.parts) return step.gateRun?.gates.map(({ at }) => at) ?? step.things ?? [];
   return step.parts.flatMap(
     (part) => part.things ?? [part.do === "bring" ? (spread ?? part.at) : part.at],
   );

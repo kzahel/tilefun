@@ -41,10 +41,11 @@ import { lanternQuest } from "./LanternQuest.js";
 import { MAX_MAIL_ROUND_WALK, mailRoundQuest } from "./MailRoundQuest.js";
 import { MotocrossSource } from "./MotocrossPlanner.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
+import { lapCar, oneLapQuest } from "./OneLapQuest.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { frontPaths } from "./QuestDoors.js";
 import { questLocations } from "./QuestPeople.js";
-import { RacetrackSource, racetrackRadius } from "./RacetrackPlanner.js";
+import { RacetrackSource, racetrackRadius, racetrackSurface } from "./RacetrackPlanner.js";
 import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
 import { rightFlowerQuest } from "./RightFlowerQuest.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
@@ -318,6 +319,89 @@ describe("Tow it home at vehicle depots", () => {
         world.seed,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("One lap at racetracks", () => {
+  it.each([
+    [2026, 9],
+    [42, 10],
+  ])("seed %i offers it at all %i sampled tracks", (seed, count) => {
+    const generator = createGenerator(createDescriptor("regional", seed));
+    const terrain = generator.terrain as NaturalStrategy;
+    let offers = 0;
+    for (let y = -3; y <= 3; y++)
+      for (let x = -3; x <= 3; x++) {
+        const track = terrain.racetracks.owner(x, y);
+        if (!track) continue;
+        const quest = oneLapQuest(track, seed);
+        const run = required(step(quest, 0).gateRun);
+        expect(run.gates.map(({ forward }) => forward)).toEqual([
+          [0, 1],
+          [-1, 0],
+          [0, -1],
+          [1, 0],
+        ]);
+        expect(run.vehicleModel).toBeUndefined();
+        expect(quest.witnesses).toHaveLength(2);
+        for (const actor of quest.witnesses ?? []) {
+          expectClearGround(generator, actor);
+          expect(
+            generator.actorAdditions?.(Math.floor(actor.wx / 256), Math.floor(actor.wy / 256)),
+          ).toContainEqual(actor);
+        }
+        for (const {
+          at,
+          forward: [fx, fy],
+          halfWidth,
+        } of run.gates)
+          for (const offset of [-halfWidth + 4, 0, halfWidth - 4])
+            expect(
+              racetrackSurface(
+                track,
+                Math.floor((at.wx - offset * fy) / 16),
+                Math.floor((at.wy + offset * fx) / 16),
+              ),
+            ).not.toBe(RoadType.None);
+        const finish = required(run.gates.at(-1)).at;
+        expect(racetrackSurface(track, finish.wx / 16, finish.wy / 16)).toBe(RoadType.RaceStart);
+        const car = lapCar(track);
+        expect(
+          terrain.depotVehicles(Math.floor(car.wx / 256), Math.floor(car.wy / 256)),
+        ).toContainEqual(car);
+        expectClearGround(generator, quest.giver);
+        expectClearGround(generator, {
+          ...quest.giver,
+          wx: quest.giver.wx - 16,
+          wy: quest.giver.wy + 32,
+        });
+        const cx = Math.floor(quest.giver.wx / 256);
+        const cy = Math.floor(quest.giver.wy / 256);
+        expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+        expect(generator.actorAdditions?.(cx, cy)).toContainEqual(quest.giver);
+        offers++;
+      }
+    expect(offers).toBe(count);
+  });
+
+  it("lists the marshal on a Map framed around the track", () => {
+    const world = regionalWorld(2026);
+    const track = required(new RacetrackSource(world).owner(0, 0));
+    const quest = oneLapQuest(track, world.seed);
+    const overview = overviewSteps(world, {
+      bounds: track.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    expect(result.value.outings).toContainEqual({
+      id: quest.id,
+      kind: "quest",
+      name: `${track.name.replace(/ Speedway$/, "")} · One lap`,
+      arrival: { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 },
+    });
   });
 });
 

@@ -14,6 +14,7 @@ import {
   questThingResult,
   questWants,
 } from "../quests/Quest.js";
+import { nextQuestGate } from "../quests/QuestGates.js";
 import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpolation.js";
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
@@ -258,6 +259,20 @@ function stepMarks(
     case "gather":
     case "deliver":
       return waiting;
+    case "gates": {
+      const run = step.gateRun;
+      const next = run?.gates[nextQuestGate(run, quest.got)];
+      return next
+        ? [
+            [
+              { ...next.at, z: PLACE_HEAD },
+              { ...QUESTION, picture: step.item ?? quest.picture },
+              true,
+              true,
+            ],
+          ]
+        : [];
+    }
     case "take":
     case "call":
       // On screen the pet or keeper is marked itself; off screen the picture shows the way.

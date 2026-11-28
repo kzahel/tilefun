@@ -12,8 +12,8 @@ import {
 } from "./regional/NaturalLandscape.js";
 import { NaturalStrategy } from "./regional/NaturalStrategy.js";
 import { outingQuests } from "./regional/OutingRealization.js";
+import { speedwayQuestPlans } from "./regional/SpeedwayQuests.js";
 import { stationQuests } from "./regional/SuitcaseQuest.js";
-import { depotQuestPlans } from "./regional/TowHomeQuest.js";
 import { townQuests } from "./regional/TownQuests.js";
 import { regionalWorld } from "./regional/WorldDescriptor.js";
 import { generateStructuresForChunk, type StructurePlacement } from "./StructureGenerator.js";
@@ -83,7 +83,7 @@ export function createGenerator(
       const outings = outingQuests(terrain.nature);
       const farms = farmQuests(terrain.nature.farms);
       const venueQuests = (cx: number, cy: number) => [
-        ...depotQuestPlans(terrain.racetracks, cx, cy),
+        ...speedwayQuestPlans(terrain.racetracks, cx, cy),
         ...yardQuestPlans(terrain.motocross, cx, cy),
       ];
       const questPeople = (cx: number, cy: number) => [

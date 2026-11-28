@@ -10,6 +10,7 @@ import { lakeOutings } from "./regional/LakeShore.js";
 import { leisureCells } from "./regional/LeisureCells.js";
 import { type MotocrossPark, MotocrossSource } from "./regional/MotocrossPlanner.js";
 import type { NaturalLandscape } from "./regional/NaturalLandscape.js";
+import { oneLapQuest } from "./regional/OneLapQuest.js";
 import { planOutingQuest } from "./regional/OutingRealization.js";
 import { RacetrackSource } from "./regional/RacetrackPlanner.js";
 import {
@@ -42,9 +43,11 @@ export function* overviewVenues(
       for (const track of tracks) {
         const { id, name, center, bounds, access } = track;
         racetracks.push({ id, name, center, bounds, access });
+        const town = name.replace(/ Speedway$/, "");
+        venueQuests.push([town, oneLapQuest(track, world.seed)]);
         const depot = vehicleDepot(track);
         const quest = towHomeQuest(depot, world.seed);
-        if (quest) venueQuests.push([name.replace(/ Speedway$/, ""), quest]);
+        if (quest) venueQuests.push([town, quest]);
         vehicleDepots.push({
           id: depot.id,
           name: depot.name,

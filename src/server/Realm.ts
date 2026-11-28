@@ -606,7 +606,7 @@ export class Realm {
 
     this.updateSpawners(activeSessions, storagePaused, dormantClientIds);
     if (!this.interior && this.tickCounter % 6 === 0) updateFarm(this, activeSessions);
-    if (this.tickCounter % 15 === 0) this.quests.update(activeSessions.map((s) => s.player));
+    this.quests.tick(activeSessions, this.tickCounter % 15 === 0);
     for (const session of activeSessions) this.savePlayerData(session);
     this.worldAPI.advanceTime(dt);
     this.records?.tick(dt);

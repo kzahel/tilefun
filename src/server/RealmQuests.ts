@@ -32,9 +32,10 @@ import type { PlayerSession } from "./PlayerSession.js";
 import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
 import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
 import { callFriend, friendWalk, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
+import { crossQuestGates } from "./QuestGateDriving.js";
 import { type QuestRewardHost, rewardQuest } from "./QuestReward.js";
 import { blocksQuestTow } from "./QuestTowing.js";
-import { questPerson, questView, type TrackedQuest } from "./RealmQuestView.js";
+import { questPerson, questView, saveQuestProgress, type TrackedQuest } from "./RealmQuestView.js";
 
 /** Actors are looked for while a player is this close to any part of a quest. */
 const WATCH_RANGE = 2400;
@@ -107,18 +108,7 @@ export class RealmQuests {
 
   /** The world meta's share: quests that are no longer just on offer. */
   saved(): { quests?: Record<string, SavedQuest> } {
-    const saved: Record<string, SavedQuest> = {};
-    for (const { plan, progress, got, thingOrder, called } of this.quests.values())
-      if (progress > 0)
-        saved[plan.id] = {
-          progress,
-          ...(got ? { got } : {}),
-          ...(thingOrder ? { thingOrder } : {}),
-          ...(called.length && progress <= plan.steps.length ? { called } : {}),
-          cx: Math.floor(plan.giver.wx / CHUNK_SIZE_PX),
-          cy: Math.floor(plan.giver.wy / CHUNK_SIZE_PX),
-        };
-    return Object.keys(saved).length ? { quests: saved } : {};
+    return saveQuestProgress(this.quests.values());
   }
 
   views(): QuestView[] {
@@ -171,9 +161,16 @@ export class RealmQuests {
       this.revision++;
   }
 
-  /** Offer quests near players, resolve resident actors and finish quests whose pet is home. */
-  update(players: readonly Entity[]): void {
+  tick(sessions: readonly PlayerSession[], refresh: boolean): void {
     if (this.host.interior) return;
+    if (refresh) this.update(sessions.map(({ player }) => player));
+    crossQuestGates(this.host, sessions, this.quests.values(), (quest, step, index) =>
+      this.got(quest, step, index),
+    );
+  }
+
+  /** Offer quests near players, resolve resident actors and finish quests whose pet is home. */
+  private update(players: readonly Entity[]): void {
     if (this.updates++ % DISCOVER_EVERY === 0)
       for (const { position } of players) this.discover(position);
     for (const quest of this.quests.values()) {
@@ -442,8 +439,8 @@ export class RealmQuests {
   private doStep(quest: TrackedQuest, player: Entity, held: ItemId | undefined): boolean {
     const { plan } = quest;
     const step = questStepNow(this.state(quest));
-    if (!step || step.do === "home" || step.do === "collect") throw new Error(CHANGED);
-    if (step.do === "deliver") throw new Error(CHANGED);
+    if (!step || ["home", "collect", "deliver", "gates"].includes(step.do))
+      throw new Error(CHANGED);
     if (step.do === "call" && quest.followers.length) {
       if (!this.followers.call(quest, player)) throw new Error(TOO_FAR);
       this.revision++;

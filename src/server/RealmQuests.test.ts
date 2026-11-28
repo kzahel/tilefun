@@ -17,6 +17,7 @@ import { lakeBallQuest } from "../generation/regional/LakeBallQuest.js";
 import { lakeBeach } from "../generation/regional/LakeShore.js";
 import { MotocrossSource } from "../generation/regional/MotocrossPlanner.js";
 import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
+import { lapCar, oneLapQuest } from "../generation/regional/OneLapQuest.js";
 import { RacetrackSource } from "../generation/regional/RacetrackPlanner.js";
 import { rightFlowerQuest } from "../generation/regional/RightFlowerQuest.js";
 import { sortPalletQuest } from "../generation/regional/SortPalletQuest.js";
@@ -26,6 +27,7 @@ import { vehicleDepot } from "../generation/regional/VehicleDepotPlanner.js";
 import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
 import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL, STICK } from "../inventory/Inventory.js";
 import { actorScope, encodeActor } from "../persistence/ActorRecords.js";
+import { yawRotation } from "../physics/BodyRotation.js";
 import { setBodyPose, teleportBody } from "../physics/PhysicalEdits.js";
 import {
   QUEST_REWARD_GEMS,
@@ -38,6 +40,7 @@ import {
   questSpotAt,
 } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
+import type { QuestGate } from "../quests/QuestGates.js";
 import { questTrails } from "../quests/QuestTrail.js";
 import { railAlignment } from "../railway/RailPath.js";
 import { RailwayPlanner } from "../railway/RailwayPlanner.js";
@@ -379,6 +382,162 @@ describe("Sort the pallet", () => {
       expect(salvageView(setup, id).progress).toBe(2);
     } finally {
       await server.destroy();
+    }
+  }, 120_000);
+});
+
+describe("One lap", () => {
+  it("waits for driven crossings in order, shares the lap, and saves both progress and the finish", async () => {
+    const seed = 2026;
+    const track = required(new RacetrackSource(regionalWorld(seed)).owner(0, 0));
+    const { id, giver, steps } = oneLapQuest(track, seed);
+    const { gates } = required(steps[0]?.gateRun);
+    const gate = (i: number) => required(gates[i]);
+    const finish = gate(3).at;
+    const view = (setup: Awaited<ReturnType<typeof openWorld>>) =>
+      required(setup.quest(id, "one-lap"));
+    let seq = 0;
+    const idle = { dx: 0, dy: 0, sprinting: false, jump: false, relativeDriving: false };
+    async function board(
+      { server, transport }: Pick<Setup, "server" | "transport">,
+      car: Entity,
+      player: Entity,
+      seat?: number,
+    ) {
+      teleportBody(player, { wx: car.position.wx, wy: car.position.wy + 36, wz: 0 });
+      await wait(server, 20);
+      const message = {
+        type: "enter-vehicle" as const,
+        entityId: car.id,
+        requestId: nextRequest++,
+      };
+      transport.clientSend("local", seat === undefined ? message : { type: "seat", seat, message });
+      await wait(server, 24);
+      expect(player.parentId).toBe(car.id);
+    }
+    async function cross(
+      { server, transport }: Pick<Setup, "server" | "transport">,
+      car: Entity,
+      player: Entity,
+      { at, forward: [fx, fy] }: QuestGate,
+      seat?: number,
+      direction = 1,
+    ) {
+      const dx = direction * fx,
+        dy = direction * fy;
+      const lane = {
+        wx: at.wx - 96 * fy,
+        wy: at.wy + 96 * fx,
+      };
+      const start = { wx: lane.wx - 36 * dx, wy: lane.wy - 36 * dy, wz: 0 };
+      teleportBody(car, start);
+      teleportBody(player, start);
+      car.bodyRotation = yawRotation(Math.atan2(dy, dx));
+      car.bodyAngularVelocity = [0, 0, 0];
+      await wait(server, 35);
+      const send = (dx: number, dy: number) => {
+        const move = { ...idle, dx, dy };
+        transport.clientSend("local", {
+          type: "player-input",
+          seq: ++seq,
+          ...(seat === undefined ? move : idle),
+          ...(seat === undefined ? {} : { seats: [{ seat, ...move }] }),
+        });
+      };
+      const crossed = () => (car.position.wx - lane.wx) * dx + (car.position.wy - lane.wy) * dy;
+      for (let i = 0; i < 180 && crossed() < 8; i++) {
+        send(dx, dy);
+        server.tick(1 / 60);
+        if (i % 30 === 0) await server.settle();
+      }
+      expect(crossed(), JSON.stringify(car.position)).toBeGreaterThanOrEqual(8);
+      send(0, 0);
+      await wait(server, 16);
+    }
+
+    const setup = await openWorld(seed);
+    const { server, meta, generation, transport } = setup;
+    try {
+      await server.loadWorld(meta.id, { x: giver.wx / 16 - 1, y: giver.wy / 16 + 2, generation });
+      await wait(server, 75);
+      const { player } = server.getLocalSession();
+      expect(questChoice(player, server.entityManager.entities, [view(setup)])).toMatchObject({
+        label: "Help",
+        status: "Drive one lap!",
+        picture: { item: "race-flag", mark: "?" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      const next = (x: number, y: number) =>
+        collectQuestMarkers(
+          { x, y, zoom: 1, viewportWidth: 800, viewportHeight: 600 },
+          [view(setup)],
+          server.entityManager.entities,
+          { wx: x, wy: y },
+          1,
+        );
+      expect(next(giver.wx, giver.wy)).toEqual([
+        expect.objectContaining({ tone: "gold", offscreen: true, picture: "race-gate" }),
+      ]);
+      teleportBody(player, { ...gate(0).at, wy: gate(0).at.wy - 30, wz: 0 });
+      await wait(server, 40);
+      await walk(server, player, { ...gate(0).at, wy: gate(0).at.wy + 30 });
+      expect(view(setup).got).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const car = required(featured(server, lapCar(track).identity));
+      await board(setup, car, player);
+      await cross(setup, car, player, gate(1));
+      await cross(setup, car, player, gate(0), undefined, -1);
+      expect(view(setup).got).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      await cross(setup, car, player, gate(0));
+      expect(view(setup).got).toBe(1);
+      transport.clientSend("local", { type: "exit-vehicle", requestId: nextRequest++ });
+      await wait(server, 20);
+      expect(player.parentId).toBeUndefined();
+    } finally {
+      await server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server, transport } = resumed;
+      await wait(server, 60);
+      expect(view(resumed)).toMatchObject({ progress: 1, got: 1 });
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      const spawn = required(vehicleDepot(track).vehicles.find(({ model }) => model === "beetle"));
+      const car = required(featured(server, spawn.identity));
+      await board(resumed, car, guest.player, 1);
+      await cross(resumed, car, guest.player, gate(1), 1);
+      // Local seats share the device's quest replica.
+      expect(view(resumed).got).toBe(3);
+      await cross(resumed, car, guest.player, gate(2), 1);
+      expect(view(resumed).got).toBe(7);
+      const gems = () => gemsNear(server, finish)() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      await cross(resumed, car, guest.player, gate(3), 1);
+      expect(view(resumed).progress).toBe(2);
+      expect(view(resumed).witnessIds?.length).toBeGreaterThan(1);
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      await cross(resumed, car, guest.player, gate(3), 1);
+      expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 60);
+      expect(view(reopened)).toMatchObject({
+        progress: 2,
+        steps: [{ result: steps[0]?.result }],
+      });
+      expect(gemsNear(reopened.server, finish)()).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await reopened.server.destroy();
     }
   }, 120_000);
 });

@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -45,6 +45,7 @@ const salvage = wanted === "sort-pallet";
 const smoke = wanted === "smoke";
 const towing = wanted === "tow-home";
 const filling = wanted === "fill-hole";
+const lap = wanted === "one-lap";
 const hens = wanted === "hens-out";
 const kind =
   easy ||
@@ -62,7 +63,8 @@ const kind =
   salvage ||
   smoke ||
   towing ||
-  filling
+  filling ||
+  lap
     ? wanted
     : present
       ? "delivery"
@@ -93,8 +95,11 @@ try {
     headless: !process.argv.includes("--headed"),
     channel: "chromium",
   });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, hasTouch: filling });
-  if (flower || hens || salvage || smoke || towing || filling)
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 800 },
+    hasTouch: filling || lap,
+  });
+  if (flower || hens || salvage || smoke || towing || filling || lap)
     await page.addInitScript(() => {
       const say = speechSynthesis.speak.bind(speechSynthesis);
       window.questSpeech = [];
@@ -116,7 +121,16 @@ try {
   const seed = Number(
     option(
       "seed",
-      suitcase || treasure || lakeBall || flower || hens || salvage || smoke || towing || filling
+      suitcase ||
+        treasure ||
+        lakeBall ||
+        flower ||
+        hens ||
+        salvage ||
+        smoke ||
+        towing ||
+        filling ||
+        lap
         ? "2026"
         : mail
           ? "23"
@@ -215,6 +229,15 @@ try {
                   })),
               }
             : {}),
+          ...(kind === "one-lap"
+            ? {
+                gates: quest?.steps[0]?.gateRun?.gates,
+                mount: g.stateView.playerEntity.parentId,
+                coupes: g.stateView.entities
+                  .filter((e) => e.type === "vehicle-v1:rosso-coupe")
+                  .map((e) => ({ id: e.id, ...e.position, heading: e.vehicleHeading ?? 0 })),
+              }
+            : {}),
           ...(kind === "sort-pallet"
             ? {
                 delivery: quest?.steps[0]?.delivery,
@@ -284,9 +307,10 @@ try {
     smoke: "Smoke!",
     "tow-home": "Tow it home",
     "fill-hole": "Fill the hole",
+    "one-lap": "One lap",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
-  if (treasure || lakeBall || flower || hens || salvage || smoke || towing || filling) {
+  if (treasure || lakeBall || flower || hens || salvage || smoke || towing || filling || lap) {
     const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
     await settledMap.waitFor();
     for (let i = 0; i < 2 && !(await places.count()); i++) {
@@ -302,7 +326,18 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
-  if (campfire || treasure || lakeBall || flower || hens || salvage || smoke || towing || filling)
+  if (
+    campfire ||
+    treasure ||
+    lakeBall ||
+    flower ||
+    hens ||
+    salvage ||
+    smoke ||
+    towing ||
+    filling ||
+    lap
+  )
     questId = await pick.getAttribute("data-outing-id");
   await pick.click();
   await shoot("0-map-with-quests");
@@ -383,7 +418,97 @@ try {
   await shoot("1-arrived-from-the-map");
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
-  await page.keyboard.press("KeyE");
+  if (lap) await page.locator(".farm-control button").filter({ hasText: "Help" }).tap();
+  else await page.keyboard.press("KeyE");
+  if (lap) {
+    await stage(1);
+    await shoot("3-pit-and-first-gate-arrow");
+    const { coupes, gates } = await state();
+    const distance = (a, b) => Math.hypot(a.wx - b.wx, a.wy - b.wy);
+    const pitCar = coupes.sort((a, b) => distance(a, quest.giver) - distance(b, quest.giver))[0];
+    await walkTo({ wx: pitCar.wx, wy: pitCar.wy + 32 });
+    await page.getByRole("button", { name: /^Drive car/ }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      (id) => document.querySelector("#game").__game.stateView.playerEntity.parentId === id,
+      pitCar.id,
+    );
+    const cx = gates[1].at.wx;
+    const cy = gates[0].at.wy;
+    const radius = 22 * 16; // Stay inside the two ambient racing lanes.
+    const bend = (side, firstQuarter) =>
+      Array.from({ length: 5 }, (_, i) => {
+        const angle = ((firstQuarter * 5 + i + 1) * Math.PI) / 10;
+        return {
+          wx: cx + side * 24 * 16 + Math.cos(angle) * radius,
+          wy: cy + Math.sin(angle) * radius,
+        };
+      });
+    const point = (x, y) => ({ wx: cx + x * 16, wy: cy + y * 16 });
+    const drive = async (targets, after) => {
+      let steer;
+      await page.keyboard.down("KeyW");
+      try {
+        for (const [i, target] of targets.entries()) {
+          const passed = i === targets.length - 1 ? after : undefined;
+          let arrived = false;
+          for (let tick = 0; tick < 400; tick++) {
+            const snapshot = await state();
+            const car = snapshot.coupes.find(({ id }) => id === pitCar.id);
+            if (passed ? passed(snapshot) : distance(car, target) < 28) {
+              arrived = true;
+              break;
+            }
+            const heading = Math.atan2(target.wy - car.wy, target.wx - car.wx);
+            const angle = heading - car.heading;
+            const error = Math.atan2(Math.sin(angle), Math.cos(angle));
+            const turn = error > 0.085 ? "KeyD" : error < -0.085 ? "KeyA" : undefined;
+            if (steer !== turn) {
+              if (steer) await page.keyboard.up(steer);
+              steer = turn;
+              if (steer) await page.keyboard.down(steer);
+            }
+            await page.waitForTimeout(20);
+          }
+          if (!arrived)
+            throw new Error(`Missed ${JSON.stringify(target)}: ${JSON.stringify(await state())}`);
+        }
+      } finally {
+        if (steer) await page.keyboard.up(steer);
+        await page.keyboard.up("KeyW");
+      }
+    };
+    await drive(
+      [
+        point(16, -22),
+        point(24, -22),
+        ...bend(1, -1),
+        { ...gates[0].at, wx: cx + 45 * 16, wy: cy + 46 },
+      ],
+      (s) => s.got === 1,
+    );
+    await shoot("4-east-gate-passed");
+    await drive([...bend(1, 0), point(-7, 22)], (s) => s.got === 3);
+    await shoot("5-south-gate-passed");
+    await drive(
+      [point(-24, 22), ...bend(-1, 1), { ...gates[2].at, wx: cx - 45 * 16, wy: cy - 46 }],
+      (s) => s.got === 7,
+    );
+    await shoot("6-west-gate-passed");
+    await drive([...bend(-1, 2), point(-5, -22)]);
+    await shoot("7-gold-finish-gate");
+    await drive([point(6, -22)], (s) => s.progress === 2);
+    await stage(2);
+    await shoot("8-finish-flag-and-spectators", 200);
+    await shoot("9-flag-after-the-cheer", 5200);
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of ["Drive one lap!", "Go through the gates!", "Great lap!"])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    throw "finished";
+  }
   if (filling) {
     await stage(1);
     const truckId = await page

@@ -2,6 +2,8 @@ import { AXE, type ItemId, STICK } from "../inventory/Inventory.js";
 
 /** Things to carry: the prompt's picture and the words of its one spoken line. */
 export const QUEST_ITEMS = {
+  "race-flag": { name: "Chequered flag" },
+  "race-gate": { name: "Chequered gate" },
   present: { glyph: "🎁", name: "A present" },
   flowers: { glyph: "💐", name: "Flowers" },
   letter: { glyph: "✉️", name: "A letter" },

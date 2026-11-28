@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 14 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: in progress, 15 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -66,6 +66,8 @@ marble run** at the construction playground in place of the dump truck;
   and gives the mechanic Recall for a missing truck or marked coupe. Fill the
   hole uses the resident dump truck or any other dump truck. Recall replaces
   a missing truck, and the load is shared quest progress.
+  One lap parks a sports car on the infield verge beside the start line.
+  Any road vehicle qualifies, including the depot's cars if the coupe moves.
 - **Steps from a seat.** Ordinary place prompts use on-foot reach. The vehicle, gate
   and lake quests need steps that work while driving or boating. Forgotten
   suitcase uses station platforms for both actions and accepts any way of
@@ -83,6 +85,9 @@ marble run** at the construction playground in place of the dump truck;
   Fill the hole uses one Load press in the stopped cab by the pile, the existing
   delivery square for parking, and a Tip press that raises the real bed. The
   saved result appears when its tailgate opens.
+  One lap uses `gates`. Authority sweeps the active driver's solved chassis
+  centre through the next directional line, with no press from the seat.
+  A later gate can require an airborne chassis, and a run can specify a model.
 - **Animals.** The hens quest uses the pen's own Buff hens. The generator
   preserves their identities, positions and RNG, and authority sets their
   temporary search yard. A saved deletion gets a separately owned replacement
@@ -103,6 +108,8 @@ marble run** at the construction playground in place of the dump truck;
   Tow it home gives its five at the marked bay and saves the repaired coupe there.
   Fill the hole gives its five beside the filled patch. The patch is drawn
   from the saved quest state on the existing flat apron.
+  One lap gives its five at the painted finish and keeps the flag
+  beside the line from the saved completion.
   Ordinary inventory parcel deliveries still pay one gem apiece.
 
 ## Progress
@@ -123,7 +130,7 @@ marble run** at the construction playground in place of the dump truck;
 | 12 | Smoke! | **delivered**. All 25 fire stations in the 54-town sample. Stop the ladder engine by the smoking bin and Spray from the seat. The cooled bin stays and the ladder keeper keeps their door. |
 | 13 | Tow it home | **delivered**. All 19 speedway depots in the 54-town sample. One Hook press uses the real lift, and the coupe is released and saved at the bay. |
 | 14 | Fill the hole | **delivered**. All 13 construction yards in the 54-town sample. One press loads the truck, and the real bed tips into a hole whose flat patch stays with the quest save. |
-| 15 | One lap | planned |
+| 15 | One lap | **delivered**. All 19 sampled racetracks. Four clockwise crossings with any road vehicle, ending at the painted line with a crowd cheer and a saved flag. |
 | 16 | Big jump | planned |
 | 17 | School bus run | planned |
 

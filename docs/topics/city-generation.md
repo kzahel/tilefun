@@ -350,6 +350,8 @@ furnished seating/picnic areas. East/west placement avoids trunk roads and railw
 reserve dry ground before rural/natural scenery. Existing outer-boulevard driving
 width remains intact. Villages retain their compact footprint. The current
 regional-v13 descriptor remains unchanged; inspect fresh terrain.
+[One lap](quests.md#one-lap) adds a marshal, a parked sports car and
+two spectators on the infield verge by the finish at each track.
 
 The World Geometry **City outskirts · oval speedway** scene uses production
 generation, traffic and shared Worker presentation/save semantics. Its four

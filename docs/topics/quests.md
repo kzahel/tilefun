@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, and Fill the hole at construction yards. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, Fill the hole at construction yards, and One lap at racetracks. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -41,6 +41,8 @@ Tow it home is planned at all 19 speedway depots in that sample, nine in
 seed 2026 and ten in seed 42.
 Fill the hole is planned at all 13 construction yards in the same sample,
 seven in seed 2026 and six in seed 42.
+One lap is planned at all 19 racetracks in the same owner sample, nine in
+seed 2026 and ten in seed 42.
 
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
@@ -563,6 +565,27 @@ co-op partner can take over in a different one. **Recall** from the
 builder supplies a saved truck when there is none near the yard. A saved
 filled patch replaces the hole picture on the existing level apron.
 
+## One lap
+
+Find **Town · One lap** on the Map. The marshal waits on the infield verge
+beside the painted start line, with a parked sports car a short walk east.
+
+1. **Help.** “Drive one lap!” Use Interact or tap the pictured flag prompt.
+   “Go through the gates!” The chip shows four gates, and the usual **Drive
+   car** prompt boards the car.
+2. **Drive.** Follow the clockwise traffic through the east bend, south
+   straight, west bend and painted finish. Only the next gate glows gold.
+   Its picture points from the screen edge until it is in view. Each
+   crossing fills one icon and plays a higher note. A wrong-way crossing
+   or a missed gate leaves the next gate waiting, with no time limit.
+3. **Finish.** The flag waves, the spectators beside the line show hearts
+   and the crowd cheers. “Great lap!” Five gems fan out at the line, the
+   offer leaves the Map and the flag stays beside the track after reopening.
+
+Any road vehicle works, including depot cars if the parked coupe has moved.
+Co-op drivers share the gate count and can take turns in different cars. A
+partner can also ride on the roof using the ordinary vehicle controls.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -598,6 +621,7 @@ have two people with different quests.
   | `gather` | a list of parts in any order, each done its own way | one mark per part still to do, each with its picture |
   | `match` | press beside the pictured thing that matches the request | all options on gold rings and the wanted picture in the giver's near bubble and chip |
   | `deliver` | stop the vehicle or its load in a square while driving | gold square and vehicle or load marks |
+  | `gates` | cross the marked lines in order in the driver's seat | faint chequered gates and one gold crossing |
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
@@ -612,12 +636,13 @@ have two people with different quests.
   and a stick, Ball on the water is `collect, give`, The right flower is
   `match, give`, Hens are out is `call, home` with three followers, and Sort
   the pallet and Tow it home each use one `deliver` step. Smoke! is
-  `deliver, use`, and Fill the hole is `use, deliver, use`.
+  `deliver, use`, Fill the hole is `use, deliver, use`, and One lap uses a
+  single `gates` step.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
   `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`,
-  `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`) only labels the formula a plan came from, for tests
+  `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`) only labels the formula a plan came from, for tests
   and the capture runner. Each added verb has a shared shape in `Quest.ts`,
   an authority handler and a way to mark the target.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -700,6 +725,17 @@ have two people with different quests.
   pair and replicates the joint. A stopped coupled load counts with its rear
   wheels grounded and its centre in the square. Completion releases and
   saves both bodies, and the saved quest progress lets the coupe be driven.
+- **Gates advance in driving order.** A `gates` step has a `gateRun` with
+  ordered crossing lines. Each has a centre, a forward unit vector and a
+  half-width. An optional `vehicleModel` restricts the run, and a gate can
+  require the vehicle to be airborne. Authority reads the driven chassis's
+  swept centre after each simulation tick and checks the next gate's width
+  and direction at the intersection. The physics scene resets the sweep on
+  relocation. A foot crossing, roof rider or autonomous racer cannot advance
+  it. There is no action request from the seat. Each completed gate sets its
+  existing `got` bit, and the last advances the step. `sync-quests` carries
+  the run and bits. If a gate step leaves a result, the view draws its
+  planned picture from the completed step after reopening.
 - **A single-place `use` can require a driver's seat.** Putting a
   vehicle delivery plan on the use step identifies the model and preferred
   vehicle and keeps Recall available. The replica checks for a matching
@@ -876,6 +912,14 @@ have two people with different quests.
   calls `EquipmentControl.ts` and reads the solved angle. The canvas
   pictures and bed load are in `QuestConstructionArt.ts` and
   `QuestDirtLoadArt.ts`. `questPlay.ts` uses the sand sound and chimes.
+- `generation/regional/OneLapQuest.ts` plans the marshal, parked coupe and
+  four crossings from the track layout. `SpeedwayQuests.ts` and
+  `OverviewVenues.ts` use the same plan, and `NaturalStrategy.ts` streams and
+  backfills the two finish spectators with the crowd. `QuestGates.ts` defines the run
+  and crossing test. `QuestGateDriving.ts` checks active drivers against
+  solved physics. `QuestGateArt.ts` and `QuestRacePictures.ts` draw the
+  lines, chip and flag. `QuestCheerAudio.ts` synthesizes the crowd through
+  the game effects bus.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.
   `server/RealmQuestView.ts` builds the replicated views.
@@ -892,11 +936,11 @@ have two people with different quests.
   the trail marks. `FirstPersonQuestTrails.ts`
   batches them in the world scene, caching tile geometry until the trail or its
   rendered terrain changes.
-- `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
+- `scripts/quests/capture.mjs`: plays a quest through the ordinary controls in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
-  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet`, `smoke`, `tow-home`, or `fill-hole`). When it stops early it
+  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, or `one-lap`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -1129,6 +1173,21 @@ have two people with different quests.
   both inventory generators and `git diff --check`. The code-health ratchet
   reported its three pre-existing findings.
 
+- One lap was played from the Map at Oakgrove (seed 2026) in bundled
+  Chromium. A touchscreen tap accepted Help, and keyboard boarding and
+  steering took the pit car through all four gates. Captures show the gold
+  finish gate, the waving flag and the trackside spectators' hearts, then
+  the remaining flag. All three lines reached speech synthesis, and the
+  completed offer left the Map without page errors or missing responses.
+  Node tests cover all 19 sampled speedways, a track-only Map and swept
+  crossing geometry, including the airborne option. A real server test
+  checks on-foot, wrong-order, wrong-way and manual-action refusals,
+  shares the mid-lap save with a second driver in a different car, pays
+  five gems once and reopens with the flag. All 819 focused tests passed,
+  with typecheck, changed-file Biome, both inventory generators and
+  `git diff --check`. The code-health ratchet reported its three
+  pre-existing findings.
+
 ## Gaps and next work
 
 - **Nobody sits at the picnic.** People have no sitting pose: the giver and
@@ -1186,6 +1245,9 @@ have two people with different quests.
 - **Fill the hole** draws its pile, load and patch in top-down play. First
   person and headsets have the chip and prompts. Physical controller, audible
   feedback and child play review remain open.
+- **One lap** draws its crossings, edge arrow and finish flag in top-down
+  play. First person and headsets have the chip and prompts. Physical
+  controller and touch play, audible feedback and child play review remain open.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

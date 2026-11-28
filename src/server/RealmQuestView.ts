@@ -1,3 +1,4 @@
+import { CHUNK_SIZE_PX } from "../config/constants.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import {
   type QuestFollower,
@@ -6,6 +7,7 @@ import {
   type QuestStepView,
   type QuestView,
   questSpotAt,
+  type SavedQuest,
 } from "../quests/Quest.js";
 
 export interface TrackedQuest {
@@ -30,6 +32,23 @@ export interface TrackedQuest {
   matchMiss?: QuestView["matchMiss"];
   delivery?: QuestStepView["delivery"];
   effectFrom?: PositionComponent;
+}
+
+export function saveQuestProgress(quests: Iterable<TrackedQuest>): {
+  quests?: Record<string, SavedQuest>;
+} {
+  const saved: Record<string, SavedQuest> = {};
+  for (const { plan, progress, got, thingOrder, called } of quests)
+    if (progress > 0)
+      saved[plan.id] = {
+        progress,
+        ...(got ? { got } : {}),
+        ...(thingOrder ? { thingOrder } : {}),
+        ...(called.length && progress <= plan.steps.length ? { called } : {}),
+        cx: Math.floor(plan.giver.wx / CHUNK_SIZE_PX),
+        cy: Math.floor(plan.giver.wy / CHUNK_SIZE_PX),
+      };
+  return Object.keys(saved).length ? { quests: saved } : {};
 }
 
 export function questView(quest: TrackedQuest, treed: boolean): QuestView {

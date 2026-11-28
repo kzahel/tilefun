@@ -1,3 +1,4 @@
+import { playQuestCheer } from "../audio/QuestCheerAudio.js";
 import { playQuestSpray } from "../audio/QuestSprayAudio.js";
 import { PIXEL_SCALE } from "../config/constants.js";
 import type { GameContext } from "../core/GameScene.js";
@@ -18,6 +19,7 @@ import type { View } from "../session/View.js";
 import { gap } from "../shared/gap.js";
 import { drawQuestDeliverySquares } from "../ui/QuestDeliveryArt.js";
 import { drawQuestDirtLoads } from "../ui/QuestDirtLoadArt.js";
+import { drawQuestGates } from "../ui/QuestGateArt.js";
 import {
   type DrawPet,
   drawQuestBursts,
@@ -303,7 +305,9 @@ class QuestPlay {
     const step = questStepNow(quest);
     const looking =
       step?.do === "take" || step?.do === "call" || step?.do === "collect" || step?.do === "match";
-    if (!quest.feedback?.quiet) chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
+    const finishedGateRun = !step && quest.steps.at(-1)?.gateRun;
+    if (!quest.feedback?.quiet && !finishedGateRun)
+      chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
     // A found pet has just been called; every other step says its line.
     if (step?.do !== "home" || quest.followers)
       speak(step?.line ?? quest.feedback?.thanks ?? QUEST_THANKS);
@@ -354,6 +358,10 @@ class QuestPlay {
         ...(quest.effectFrom ? { origin: quest.effectFrom } : {}),
       });
     if (step.effect === "spray" && gc.audioManager.output) playQuestSpray(gc.audioManager.output);
+    if (step.gateRun) {
+      chime(gc, [CHIMES.one[step.gateRun.gates.length - 1] ?? 2]);
+      if (questDone(quest) && gc.audioManager.output) playQuestCheer(gc.audioManager.output);
+    }
   }
 
   /** One view's quest overlays, drawn inside its region: world markers in a
@@ -370,6 +378,7 @@ class QuestPlay {
     // Markers are placed through the fixed camera, as player markers are.
     if (!view.drawn3d) {
       const thanked = this.thanks?.quest.id;
+      drawQuestGates(ctx, view.camera, quests, gc.time.elapsed, thanked);
       drawQuestDeliverySquares(ctx, view.camera, quests);
       drawQuestTowSteam(ctx, view.camera, quests, stateView.entities, alpha, gc.time.elapsed);
       drawQuestSpreads(ctx, collectQuestSpreads(view.camera, quests));

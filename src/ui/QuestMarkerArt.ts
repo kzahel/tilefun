@@ -9,6 +9,7 @@ import {
   questThingResult,
   questWants,
 } from "../quests/Quest.js";
+import { nextQuestGate } from "../quests/QuestGates.js";
 import { drawQuestItem, GOLD, GREY, INK } from "./QuestItemArt.js";
 import type { QuestHeld, QuestMarker, QuestSpread, QuestThing } from "./QuestMarkers.js";
 import { drawQuestSpray } from "./QuestSprayArt.js";
@@ -360,16 +361,17 @@ function listChip(
 ): boolean {
   const { item } = now;
   const stepNumber = filled ? quest.steps.length : quest.progress;
+  const next = now.gateRun ? nextQuestGate(now.gateRun, quest.got) : -1;
   const pictures = now.parts
     ? partShades(quest, now).map((shade, i) => ({ item: now.parts?.[i]?.item, shade, todo: false }))
-    : (now.things ?? []).map((_, i) => {
+    : (now.gateRun?.gates ?? now.things ?? []).map((_, i) => {
         const done = filled || questGot(quest, i);
         return {
           item:
-            done && now.fixtureHeight === undefined
+            done && now.fixtureHeight === undefined && !now.gateRun
               ? (questThingResult(quest, now, stepNumber, i)?.item ?? item)
               : item,
-          shade: done ? 1 : 0.3,
+          shade: done ? 1 : i === next ? 0.65 : 0.3,
           todo: item === "flower" && !done,
         };
       });
@@ -379,7 +381,14 @@ function listChip(
     if (!picture.item) continue;
     ctx.globalAlpha = picture.shade;
     const x = centre + (i - (pictures.length - 1) / 2) * pitch;
-    drawQuestItem(ctx, picture.item, x, y, 34, picture.todo);
+    drawQuestItem(
+      ctx,
+      picture.item,
+      x,
+      y,
+      now.gateRun ? Math.min(34, pitch - 6) : 34,
+      picture.todo,
+    );
   }
   return true;
 }
@@ -430,7 +439,8 @@ export function drawQuestTracker(
     ctx.restore();
     return;
   }
-  const list = last?.fixtureHeight !== undefined || last?.resultsInOrder ? last : now;
+  const list =
+    last?.fixtureHeight !== undefined || last?.resultsInOrder || last?.gateRun ? last : now;
   const oneFind = list?.do === "collect" && list.things?.length === 1;
   if (list && !oneFind && listChip(ctx, quest, list, centre, y, width, thanks)) {
     ctx.restore();

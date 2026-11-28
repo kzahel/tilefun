@@ -47,6 +47,7 @@ const WORDS: Record<QuestVerb, string> = {
   collect: "",
   gather: "",
   deliver: "",
+  gates: "",
   match: "Pick",
 };
 
@@ -218,7 +219,11 @@ function choices(
     found.push([
       {
         request: null,
-        ...(step.do === "match" || step.do === "deliver" || step.driverModel || quest.followers
+        ...(step.do === "match" ||
+        step.do === "deliver" ||
+        step.gateRun ||
+        step.driverModel ||
+        quest.followers
           ? promptPicture(questWants(quest), "?", step.line)
           : {
               label: [step.do === "call" ? "🐾" : questGlyph(questWants(quest)), step.line]

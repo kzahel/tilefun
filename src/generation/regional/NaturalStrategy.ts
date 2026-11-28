@@ -28,7 +28,7 @@ import {
 import { racetrackReserved, racetrackSurface } from "./RacetrackPlanner.js";
 import { intersects } from "./RegionalPlanner.js";
 import { settlementPets } from "./SettlementPets.js";
-import { speedwayVehicles } from "./TowHomeQuest.js";
+import { speedwaySpectators, speedwayVehicles } from "./SpeedwayQuests.js";
 import { depotPlacements, depotSurface, vehicleDepot } from "./VehicleDepotPlanner.js";
 import type { RegionalWorld } from "./WorldDescriptor.js";
 /** Regional natural cover composed with production rail/traffic route sources. */
@@ -191,7 +191,7 @@ export class NaturalStrategy extends RailwayStrategy {
   spectators(cx: number, cy: number) {
     const bounds = { minX: cx * 16, minY: cy * 16, maxX: (cx + 1) * 16, maxY: (cy + 1) * 16 };
     return [
-      ...this.racetracks.query(bounds).flatMap((t) => t.actors),
+      ...speedwaySpectators(this.racetracks, bounds),
       ...this.motocross.query(bounds).flatMap((p) => p.actors),
     ].filter(inActorChunk(cx, cy));
   }
