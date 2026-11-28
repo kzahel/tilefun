@@ -19,7 +19,7 @@ evidence instead of duplicating tactical histories. When a commit series uses
 | Topic | Scope and next direction |
 | --- | --- |
 | [Farming](farming.md) | Town farm discovery, garden and chicken feeding, woodlot and private baskets |
-| [Day, night and weather](day-night-and-weather.md) | World clock, deterministic rain and storms, night tint and lanterns, the phone's forecast; lights, gameplay effects and seasons next |
+| [Day, night and weather](day-night-and-weather.md) | World clock, deterministic rain and storms, rain that lands in the top-down world, night tint and lanterns, the phone's forecast; lights, gameplay effects and seasons next |
 | [Quests](quests.md) | Neighbours with a `!` overhead, picture-first prompts and five to eleven step-list quests in every town (a lost dog or cat, a delivery, fetches, a cat in a tree rescued with a ladder, easy park quests: a high five, things to pick up, flowers to water, a mess to clear with a tool, and a picnic gathered in any order), listed on the Map; several followers at once, a town finale and a sticker book next |
 | [Gem progression](gem-progression.md) | Exploration gems, saved balances and future shop/unlock decisions |
 | [Startup loading](startup-loading.md) | First-paint loading shell, actual asset counts and startup readiness/error stages |

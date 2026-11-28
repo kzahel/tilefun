@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { type Atmosphere, atmosphereShows } from "../../sky/Atmosphere.js";
+import type { World } from "../../world/World.js";
+import { RAIN_HASH, RAIN_SHEET, type RainFall, RainField } from "./FirstPersonRain.js";
+import { obliqueGround } from "./ObliqueCamera.js";
 
 /** Lanterns one view lights; more are left dark. */
 export const MAX_VIEW_LIGHTS = 4;
-/** Rain's clock wraps here; every streak and splash rate times it is whole. */
-const RAIN_LOOP_SECONDS = 600;
+/** Rain's clock wraps here; every first-person streak rate times it is whole. */
+const RAIN_LOOP_SECONDS = 3600;
 
 // One triangle over the view, whatever camera draws it (a headset's eyes too).
 const VERTEX = `
@@ -32,16 +35,72 @@ void main() {
   gl_FragColor = vec4(mix(tint, lantern, lit * glow), 1.0);
 }`;
 
-// Rain and lightning over it. Top-down, streaks and splashes keep their place
-// on the ground as the camera moves; first person has streaks only.
-const WEATHER = `
+// The air of a top-down rain, under the tint so night and lanterns light it:
+// rain too fine to see as drops, falling in drifting sheets; the flecks it makes
+// on everything it lands on; and a few drops close to the eye. The flecks keep
+// their place on the ground as the camera moves. The camera has no perspective,
+// so they keep it on a roof or a car as well.
+const AIR = `
 uniform vec2 size;
 uniform vec2 origin;
 uniform float scale;
+uniform float level;
+uniform float time;
+uniform float rain;
+uniform float density;
+uniform float lean;
+varying vec2 vUv;
+${RAIN_HASH}
+${RAIN_SHEET}
+// Thin lines falling along the rain's lean; 'p' is ground, in world pixels.
+float fine(vec2 p, float wide, float tall, float speed) {
+  return smoothstep(0.6, 0.95, rainNoise(vec2((p.x + lean * p.y) / wide, (p.y - time * speed) / tall)));
+}
+// One world pixel lit for a moment where a small drop lands.
+float flecks(vec2 p, float cell) {
+  ivec2 id = ivec2(floor(p / cell));
+  float beat = time * 2.4 + rnd(id, 1) * 9.0;
+  int turn = int(floor(beat));
+  ivec2 drop = id + ivec2(turn * 7919, turn * 104729);
+  vec2 spot = floor((vec2(id) + vec2(rnd(drop, 2), rnd(drop, 3))) * cell);
+  vec2 from = abs(floor(p) - spot);
+  float lit = 1.0 - smoothstep(0.0, 0.4, fract(beat));
+  return step(max(from.x, from.y), 0.5) * lit * step(rnd(drop, 4), 0.55 * density);
+}
+// A drop near the eye: long, soft and quick, and it passes the ground faster.
+float close(vec2 pixel) {
+  vec2 p = pixel + origin * scale * 1.7;
+  float column = floor((p.x + lean * p.y) / 100.0);
+  ivec2 id = ivec2(int(column), 0);
+  float fall = p.y / 560.0 - time * 3.6 - rnd(id, 5) * 23.0;
+  ivec2 drop = ivec2(int(column), int(floor(fall)));
+  float along = fract(fall);
+  float across = fract((p.x + lean * p.y) / 100.0) - (0.15 + 0.7 * rnd(drop, 6));
+  float line = 1.0 - smoothstep(0.0, 2.6 / 100.0, abs(across));
+  float body = smoothstep(0.0, 0.3, along) * (1.0 - smoothstep(0.3, 0.42, along));
+  return line * body * step(rnd(drop, 7), 0.7 * density);
+}
+void main() {
+  vec2 pixel = vec2(vUv.x, 1.0 - vUv.y) * size;
+  // Rain keeps its size on screen when the view shows more ground.
+  vec2 p = (pixel / scale + origin) / level;
+  float sheet = rainSheet(p, time);
+  float mist = (fine(p, 2.3, 85.0, 430.0) * 0.6 + fine(p + 57.0, 3.4, 60.0, 310.0) * 0.4)
+    * (0.3 + 0.7 * sheet);
+  float water = mist * 0.13 * density
+    + flecks(p, 7.0) * 0.22
+    + close(pixel) * 0.13
+    + rain * (0.03 + 0.045 * sheet);
+  gl_FragColor = vec4(vec3(0.84, 0.91, 1.0), clamp(water, 0.0, 1.0) * clamp(rain * 4.0, 0.0, 1.0));
+}`;
+
+// Lightning over the tinted view, and first person's rain: streaks over the
+// screen (top-down rain is drawn in the world, by `RainField` and the air).
+const WEATHER = `
+uniform vec2 size;
 uniform float time;
 uniform float rain;
 uniform float flash;
-uniform float ground;
 varying vec2 vUv;
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -59,28 +118,11 @@ float streaks(vec2 p, float cell, float len, float speed, float density) {
   float line = 1.0 - smoothstep(0.3 / cell, 0.8 / cell, abs(across));
   return on * line * smoothstep(0.0, 0.4, along) * (1.0 - step(0.45, along));
 }
-float splashes(vec2 p, float cell, float density) {
-  vec2 grid = p / cell;
-  vec2 id = floor(grid);
-  float beat = time * 1.5 + hash(id) * 10.0;
-  float slot = floor(beat);
-  float age = beat - slot;
-  vec2 centre = 0.2 + 0.6 * vec2(hash(id + slot), hash(id - slot * 1.7));
-  vec2 away = (fract(grid) - centre) * cell;
-  // Rings lie on the ground, seen from above the south.
-  float reach = length(vec2(away.x, away.y * 1.6));
-  float ring = 1.0 - smoothstep(0.0, 0.7, abs(reach - (0.5 + 3.0 * age)));
-  return ring * (1.0 - age) * step(1.0 - density, hash(id + slot + 3.1));
-}
 void main() {
-  vec2 pixel = vec2(vUv.x, 1.0 - vUv.y) * size;
-  // Rain keeps its size on screen when the view zooms out past one to one.
-  float zoom = max(scale, 1.0);
-  vec2 p = pixel / zoom + origin * (scale / zoom);
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * size;
   float drops =
     streaks(p, 9.0, 46.0, 3.5, 0.2 + 0.5 * rain) * 0.5 +
     streaks(p * 1.7 + 31.0, 9.0, 40.0, 2.5, 0.15 + 0.45 * rain) * 0.28;
-  drops += ground * splashes(p, 18.0, 0.25 + 0.6 * rain) * 0.4;
   float wet = clamp(rain * 4.0, 0.0, 1.0);
   float water = clamp(drops * wet + 0.07 * rain, 0.0, 1.0);
   float light = flash * 0.42;
@@ -91,8 +133,9 @@ void main() {
 }`;
 
 /**
- * The sky over a drawn view: sunlight's tint by multiplication, then rain and
- * lightning. Two triangles after everything else, and nothing on a clear day.
+ * The sky over a drawn view, after everything else and in one render: top-down
+ * rain in the world and its air, sunlight's tint by multiplication, then
+ * lightning and first person's rain. Nothing on a clear day.
  */
 export class FirstPersonAtmosphere {
   private readonly scene = new THREE.Scene();
@@ -116,17 +159,34 @@ export class FirstPersonAtmosphere {
     blendSrcAlpha: THREE.ZeroFactor,
     blendDstAlpha: THREE.OneFactor,
   });
+  private readonly air = new THREE.ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: AIR,
+    uniforms: {
+      size: { value: new THREE.Vector2(1, 1) },
+      origin: { value: new THREE.Vector2(0, 0) },
+      scale: { value: 1 },
+      level: { value: 1 },
+      time: { value: 0 },
+      rain: { value: 0 },
+      density: { value: 0 },
+      lean: { value: 0 },
+    },
+    ...OVER_THE_VIEW,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
+  });
   private readonly weather = new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: WEATHER,
     uniforms: {
       size: { value: new THREE.Vector2(1, 1) },
-      origin: { value: new THREE.Vector2(0, 0) },
-      scale: { value: 1 },
       time: { value: 0 },
       rain: { value: 0 },
       flash: { value: 0 },
-      ground: { value: 0 },
     },
     ...OVER_THE_VIEW,
     blending: THREE.CustomBlending,
@@ -135,6 +195,8 @@ export class FirstPersonAtmosphere {
     blendSrcAlpha: THREE.ZeroFactor,
     blendDstAlpha: THREE.OneFactor,
   });
+  private readonly drops = new RainField();
+  private readonly airMesh = new THREE.Mesh(this.geometry, this.air);
   private readonly tintMesh = new THREE.Mesh(this.geometry, this.tint);
   private readonly weatherMesh = new THREE.Mesh(this.geometry, this.weather);
   /** Whether the last frame drew any of it. */
@@ -145,7 +207,8 @@ export class FirstPersonAtmosphere {
       "position",
       new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
     );
-    for (const [order, mesh] of [this.tintMesh, this.weatherMesh].entries()) {
+    const passes = [this.drops.mesh, this.airMesh, this.tintMesh, this.weatherMesh];
+    for (const [order, mesh] of passes.entries()) {
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       this.scene.add(mesh);
@@ -153,16 +216,16 @@ export class FirstPersonAtmosphere {
   }
 
   /**
-   * Over a view already drawn. `scale` is the top-down camera's, centred on the
-   * eye; first person has none.
+   * Over a view already drawn through `camera`. A top-down frame looks at its
+   * eye; rain falls in its world.
    */
   draw(
     renderer: THREE.WebGLRenderer,
-    atmosphere: Atmosphere | undefined,
+    frame: SkyFrame,
     { width, height }: { readonly width: number; readonly height: number },
-    eye: { readonly x: number; readonly y: number },
-    scale: number | undefined,
+    camera: THREE.Camera,
   ): void {
+    const { atmosphere, topDown } = frame;
     this.drawn = !!atmosphere && atmosphereShows(atmosphere);
     if (!atmosphere || !this.drawn) return;
     const tint = this.tint.uniforms as TintUniforms;
@@ -174,24 +237,58 @@ export class FirstPersonAtmosphere {
       if (from) light.set(from.x, from.y, from.radius, 1);
       else light.set(0, 0, 1, 0);
     }
+    const raining = atmosphere.rain > 0.001;
+    const time = (atmosphere.seconds ?? 0) % RAIN_LOOP_SECONDS;
+    this.drops.mesh.visible = this.airMesh.visible = raining && !!topDown;
+    if (raining && topDown) {
+      const { scale } = topDown;
+      const fall = rainFall(atmosphere, time);
+      const ground = obliqueGround({ ...frame.eye, scale }, width, height);
+      this.drops.place(camera, ground, scale, frame.world, fall);
+      const air = this.air.uniforms as AirUniforms;
+      air.size.value.set(width, height);
+      air.origin.value.set(ground.left, ground.top);
+      air.scale.value = scale;
+      air.level.value = this.drops.level;
+      air.time.value = time;
+      air.rain.value = atmosphere.rain;
+      air.density.value = fall.density;
+      air.lean.value = fall.lean;
+    }
     const weather = this.weather.uniforms as WeatherUniforms;
-    this.weatherMesh.visible = atmosphere.rain > 0.001 || atmosphere.flash > 0.001;
+    this.weatherMesh.visible = atmosphere.flash > 0.001 || (raining && !topDown);
     weather.size.value.set(width, height);
-    weather.scale.value = scale ?? 1;
-    if (scale) weather.origin.value.set(eye.x - width / 2 / scale, eye.y - height / 2 / scale);
-    else weather.origin.value.set(0, 0);
-    weather.time.value = (atmosphere.seconds ?? 0) % RAIN_LOOP_SECONDS;
-    weather.rain.value = atmosphere.rain;
+    weather.time.value = time;
+    weather.rain.value = topDown ? 0 : atmosphere.rain;
     weather.flash.value = atmosphere.flash;
-    weather.ground.value = scale ? 1 : 0;
     renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {
     this.geometry.dispose();
     this.tint.dispose();
+    this.air.dispose();
     this.weather.dispose();
+    this.drops.dispose();
   }
+}
+
+/** What of a view's frame its sky needs. */
+interface SkyFrame {
+  readonly atmosphere?: Atmosphere | undefined;
+  readonly eye: { readonly x: number; readonly y: number };
+  readonly world: Pick<World, "getChunkIfLoaded">;
+  readonly topDown?: { readonly scale: number } | undefined;
+}
+
+/** Rain leans further and falls thicker in a gust, and further still in a storm. */
+export function rainFall(atmosphere: Atmosphere, time: number): RainFall {
+  const gust = atmosphere.gust ?? 0.5;
+  return {
+    time,
+    density: Math.min(1, atmosphere.rain * (0.5 + 0.6 * gust)),
+    lean: 0.08 + gust * (0.14 + 0.16 * atmosphere.rain),
+  };
 }
 
 const OVER_THE_VIEW = {
@@ -209,13 +306,21 @@ interface TintUniforms {
   lights: { value: THREE.Vector4[] };
   [name: string]: THREE.IUniform;
 }
-interface WeatherUniforms {
+interface AirUniforms {
   size: { value: THREE.Vector2 };
   origin: { value: THREE.Vector2 };
   scale: { value: number };
+  level: { value: number };
+  time: { value: number };
+  rain: { value: number };
+  density: { value: number };
+  lean: { value: number };
+  [name: string]: THREE.IUniform;
+}
+interface WeatherUniforms {
+  size: { value: THREE.Vector2 };
   time: { value: number };
   rain: { value: number };
   flash: { value: number };
-  ground: { value: number };
   [name: string]: THREE.IUniform;
 }

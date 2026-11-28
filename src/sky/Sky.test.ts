@@ -113,6 +113,24 @@ describe("the sky from a world's seed and clock", () => {
     expect(sky.tint[0]).toBeLessThan(0.7);
   });
 
+  it("blows in gusts that come and go smoothly, the same for every replica", () => {
+    let low = 1,
+      high = 0;
+    for (let time = START_SECONDS; time < START_SECONDS + 120; time += 0.05) {
+      const { gust } = skyAt(42, time, "storm");
+      expect(gust).toBeGreaterThanOrEqual(0);
+      expect(gust).toBeLessThanOrEqual(1);
+      expect(Math.abs(skyAt(42, time + 0.05, "storm").gust - gust)).toBeLessThan(0.05);
+      low = Math.min(low, gust);
+      high = Math.max(high, gust);
+    }
+    // Two minutes hold both a lull and a gust.
+    expect(low).toBeLessThan(0.3);
+    expect(high).toBeGreaterThan(0.7);
+    expect(skyAt(42, START_SECONDS + 3, "storm").gust).toBe(skyAt(42, START_SECONDS + 3).gust);
+    expect(skyAt(43, START_SECONDS + 3).gust).not.toBe(skyAt(42, START_SECONDS + 3).gust);
+  });
+
   it("moves the clock forward to an hour, never back", () => {
     expect(nextHour(START_SECONDS, 21)).toBe(21 * HOUR);
     expect(nextHour(START_SECONDS, 8)).toBe(DAY_SECONDS + 8 * HOUR);

@@ -13,6 +13,8 @@ export interface Atmosphere {
   readonly tint: Rgb;
   /** Rainfall, 0–1. */
   readonly rain: number;
+  /** The wind, from a lull at 0 to a gust at 1; a steady breeze when absent. */
+  readonly gust?: number | undefined;
   /** Lightning, 0–1. */
   readonly flash: number;
   /** How far lights undo the tint at their centres, 0–1. */
@@ -41,6 +43,7 @@ export function atmosphereOf(sky: SkyState, indoors: boolean, rain = true): Atmo
   return {
     tint: sky.tint,
     rain: rain ? sky.rain : 0,
+    gust: sky.gust,
     flash: sky.flash,
     glow: (1 - sky.daylight) * NIGHT_GLOW,
   };

@@ -56,6 +56,8 @@ export interface SkyState {
   readonly kind: WeatherKind;
   readonly cloud: number;
   readonly rain: number;
+  /** The wind right now, from a lull at 0 to a gust at 1: rain leans and thickens with it. */
+  readonly gust: number;
   /** Brightness of a lightning flash right now, 0–1. */
   readonly flash: number;
   /** What the lit world is multiplied by: sunlight through the clouds. */
@@ -184,6 +186,17 @@ function flashAt(seed: number, time: number, held: WeatherKind | undefined): num
   return Math.min(1, flash);
 }
 
+/** Wind comes and goes over several seconds, with a quicker flutter on top. */
+function gustAt(seed: number, time: number): number {
+  const wave = (seconds: number, salt: number) => {
+    const at = time / seconds;
+    const from = Math.floor(at);
+    const a = hash(seed, from, salt);
+    return a + (hash(seed, from + 1, salt) - a) * smooth(at - from);
+  };
+  return 0.7 * wave(9, 5) + 0.3 * wave(2.7, 6);
+}
+
 /** The sky at `time` seconds on a world's clock. `held` is weather kept by a command. */
 export function skyAt(seed: number, time: number, held?: WeatherKind): SkyState {
   const clock = Math.max(0, time);
@@ -205,6 +218,7 @@ export function skyAt(seed: number, time: number, held?: WeatherKind): SkyState 
     kind: held ?? periodWeather(seed, weatherPeriod(clock)),
     cloud,
     rain,
+    gust: gustAt(seed, clock),
     flash: flashAt(seed, clock, held),
     tint,
   };

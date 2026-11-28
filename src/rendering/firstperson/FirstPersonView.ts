@@ -519,7 +519,7 @@ export class FirstPersonView {
       this.bodyImages.draw(renderer, camera, topDown?.scale ?? 1);
       this.stats.bodyImages = this.bodyImages.count;
       this.stats.cars += this.bodyImages.count;
-      this.atmosphere.draw(renderer, frame.atmosphere, target, frame.eye, topDown?.scale);
+      this.atmosphere.draw(renderer, frame, target, camera);
       this.stats.calls = info.render.calls;
     } finally {
       info.autoReset = true;
