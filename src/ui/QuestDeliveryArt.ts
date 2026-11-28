@@ -1,5 +1,5 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
-import { type QuestStepView, type QuestView, questOffered } from "../quests/Quest.js";
+import { type QuestStepView, type QuestView, questDone, questOffered } from "../quests/Quest.js";
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
 import type { Shapes } from "./QuestItemArt.js";
@@ -14,6 +14,7 @@ export function drawQuestDeliverySquares(
   ctx.save();
   for (const quest of quests) {
     if (questOffered(quest)) continue;
+    if (questDone(quest) && quest.steps.at(-1)?.bedUse?.action === "tip") continue;
     for (const [index, step] of quest.steps.entries()) {
       const half = step.square;
       if (!half || quest.progress <= index) continue;
@@ -21,7 +22,9 @@ export function drawQuestDeliverySquares(
       const to = projectWorld(view, step.at.wx + half, step.at.wy + half);
       const { sx: x, sy: y } = from;
       if (to.sx < 0 || to.sy < 0 || x > view.viewportWidth || y > view.viewportHeight) continue;
-      ctx.globalAlpha = quest.progress === index + 1 ? 0.95 : 0.6;
+      const tipping =
+        quest.progress === index + 2 && quest.steps[index + 1]?.bedUse?.action === "tip";
+      ctx.globalAlpha = tipping || quest.progress === index + 1 ? 0.95 : 0.6;
       ctx.strokeStyle = "#4f371d";
       ctx.lineWidth = 5;
       ctx.strokeRect(x, y, to.sx - x, to.sy - y);

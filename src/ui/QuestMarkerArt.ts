@@ -177,35 +177,55 @@ export interface QuestBurst {
 
 /** Stars, sand or spray at the completed spot. */
 export function drawQuestBursts(ctx: Ctx, bursts: readonly QuestBurst[]): void {
-  for (const { x, y, age, scale, effect, origin } of bursts) {
+  for (const burst of bursts) {
+    const { x, y, age, scale, effect, origin } = burst;
     if (effect === "spray" && origin) {
       drawQuestSpray(ctx, x, y, origin, age, scale);
       continue;
     }
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - age * age);
-    for (let i = 0; i < 8; i++) {
-      const turn = (i / 8) * Math.PI * 2 + 0.3;
-      const reach = (4 + 16 * Math.sqrt(age)) * scale;
-      if (effect === "sand") {
-        const grain = (i % 2 ? 2 : 3) * scale;
-        ctx.fillStyle = i % 2 ? "#fae2ad" : "#cb9a61";
-        ctx.fillRect(
+    if (effect === "sand") drawSandBurst(ctx, burst);
+    else
+      for (let i = 0; i < 8; i++) {
+        const turn = (i / 8) * Math.PI * 2 + 0.3;
+        const reach = (4 + 16 * Math.sqrt(age)) * scale;
+        star(
+          ctx,
           x + Math.cos(turn) * reach,
-          y + Math.sin(turn) * reach * 0.5 - Math.sin(age * Math.PI) * 8 * scale,
-          grain,
-          grain,
+          y + Math.sin(turn) * reach * 0.8,
+          (i % 2 ? 2 : 3) * scale,
         );
-        continue;
       }
-      star(
-        ctx,
-        x + Math.cos(turn) * reach,
-        y + Math.sin(turn) * reach * 0.8,
-        (i % 2 ? 2 : 3) * scale,
+    ctx.restore();
+  }
+}
+
+function drawSandBurst(ctx: Ctx, { x, y, age, scale, origin }: QuestBurst) {
+  if (origin) {
+    for (let i = 0; i < 12; i++) {
+      const fall = age * 2 - i * 0.08;
+      if (fall < 0 || fall > 1) continue;
+      ctx.fillStyle = i % 2 ? "#ac7044" : "#cf9e66";
+      ctx.fillRect(
+        origin.x + (x - origin.x) * fall + ((i % 3) - 1) * 3 * scale,
+        origin.y + (y - origin.y) * fall * fall,
+        3 * scale,
+        3 * scale,
       );
     }
-    ctx.restore();
+  }
+  for (let i = 0; i < 8; i++) {
+    const turn = (i / 8) * Math.PI * 2 + 0.3;
+    const reach = (4 + 16 * Math.sqrt(age)) * scale;
+    const grain = (i % 2 ? 2 : 3) * scale;
+    ctx.fillStyle = i % 2 ? "#fae2ad" : "#cb9a61";
+    ctx.fillRect(
+      x + Math.cos(turn) * reach,
+      y + Math.sin(turn) * reach * 0.5 - Math.sin(age * Math.PI) * 8 * scale,
+      grain,
+      grain,
+    );
   }
 }
 
@@ -416,7 +436,8 @@ export function drawQuestTracker(
     ctx.restore();
     return;
   }
-  const picture = last?.do === "give" ? last.result?.item : undefined;
+  const picture =
+    last?.do === "give" || last?.bedUse?.action === "tip" ? last.result?.item : undefined;
   const tow = towChip(quest, now);
   icon(ctx, drawPet, tow?.item ?? picture ?? questWants(quest), centre - 28, y, 80);
   const step = now?.do;

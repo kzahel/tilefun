@@ -521,13 +521,14 @@ function usedThingPictures(
       return draw(at, size, { ...(item ? { item } : {}), done, fixed: true });
     });
   if (!result) return [];
-  if (past) return draw(step.at, result.size, { item: result.item, done: true });
+  const at = result.at ?? step.at;
+  if (past) return draw(at, result.size, { item: result.item, done: true });
   if (step.item)
-    return draw(step.at, result.size, {
+    return draw(at, result.size, {
       item: step.item,
       done: false,
       fixed: true,
-      hideRing: !now,
+      hideRing: !now || step.bedUse?.action === "tip",
     });
   return now ? draw(step.at, 16, { done: false }) : [];
 }

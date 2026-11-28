@@ -17,6 +17,7 @@ import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import { gap } from "../shared/gap.js";
 import { drawQuestDeliverySquares } from "../ui/QuestDeliveryArt.js";
+import { drawQuestDirtLoads } from "../ui/QuestDirtLoadArt.js";
 import {
   type DrawPet,
   drawQuestBursts,
@@ -323,7 +324,7 @@ class QuestPlay {
         popped = true;
       }
     }
-    if (popped && step?.effect === "sand") {
+    if ((popped || (moved && step?.result)) && step?.effect === "sand") {
       const buffer = gc.audioManager.getBuffer("sand_002");
       if (buffer) gc.audioManager.playOneShot({ buffer, volume: 0.5, pitch: 0.85 });
     }
@@ -379,6 +380,7 @@ class QuestPlay {
         return age < 1 ? age : undefined;
       });
       drawQuestThings(ctx, things, gc.time.elapsed);
+      drawQuestDirtLoads(ctx, view.camera, quests, stateView.entities, alpha);
       drawQuestHeld(
         ctx,
         collectQuestHeld(view.camera, quests, stateView.entities, alpha, thanked),

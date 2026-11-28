@@ -21,15 +21,24 @@ import {
   questTowSubject,
   vehicleReachesQuestUse,
 } from "../quests/QuestDelivery.js";
+import {
+  type QuestBedUse,
+  questBedAt,
+  questBedDischarged,
+  questBedDown,
+  questBedTail,
+} from "../quests/QuestDumpBed.js";
 import { gap } from "../shared/gap.js";
 import { TOW } from "../traffic/Towing.js";
 import { isVehicle } from "../traffic/Vehicle.js";
 import type { VehicleRegistry } from "../traffic/VehicleRegistry.js";
 import { CollisionFlag } from "../world/TileRegistry.js";
 import type { World } from "../world/World.js";
+import { runEquipment } from "./EquipmentControl.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import { QuestTowing, towNearVenue } from "./QuestTowing.js";
 import type { TrackedQuest } from "./RealmQuestView.js";
+import type { VehicleControl } from "./VehicleControl.js";
 
 export interface DeliveryHost {
   readonly entityManager: EntityManager;
@@ -39,6 +48,7 @@ export interface DeliveryHost {
   readonly records: Pick<RealmRecords, "changed" | "features"> | null;
   readonly vehicleRegistry: VehicleRegistry | null;
   readonly sessions: ReadonlyMap<string, PlayerSession>;
+  readonly vehicles: VehicleControl;
 }
 
 const YARD_REACH = 150;
@@ -97,25 +107,23 @@ export class QuestDeliveries {
     if (!plan || !players.length) return {};
     const at = questSpotAt(quest.plan, step);
     const gear = this.gear(plan);
-    const reach = plan.subject.kind === "tow" ? DRIVER_REACH + plan.halfSize + 40 : DRIVER_REACH;
-    const delivered =
-      quest.progress > 0 &&
-      step.do === "deliver" &&
-      players.some((p) => gap(p.position, at) <= reach)
-        ? this.arrived(plan, at, gear, new Set(players.map(({ id }) => id)), reach)
-        : undefined;
-    if (delivered) {
-      if (plan.subject.kind === "tow") this.towing.finish(delivered);
-      this.saveDelivery(delivered);
-      return { arrived: at };
-    }
+    const arrived = this.finishAt(quest, step, at, plan, gear, players);
+    if (arrived) return { arrived };
 
     const { vehicle, subject } = plan;
     const ready =
       step.do === "use"
         ? gear.vehicles.filter((e) => vehicleReachesQuestUse(e, at, vehicle.model))
         : [];
+    const working = quest.plan.steps.some((part) => part.bedUse)
+      ? gear.vehicles.find(
+          (truck) =>
+            gap(truck.position, vehicle) <= YARD_REACH &&
+            players.some((p) => p.parentId === truck.id),
+        )
+      : undefined;
     const choice =
+      working ??
       preferred(ready, at, vehicle.identity) ??
       preferred(gear.localVehicles, vehicle, vehicle.identity) ??
       preferred(gear.vehicles, vehicle, vehicle.identity);
@@ -155,6 +163,30 @@ export class QuestDeliveries {
     return { changed: true };
   }
 
+  private finishAt(
+    quest: TrackedQuest,
+    step: QuestStepPlan,
+    at: PositionComponent,
+    plan: QuestDeliveryPlan,
+    gear: ReturnType<QuestDeliveries["gear"]>,
+    players: readonly Entity[],
+  ): PositionComponent | undefined {
+    if (step.bedUse?.action === "tip") {
+      const truck = this.discharged(step.bedUse, at, players);
+      if (!truck) return undefined;
+      quest.effectFrom = questBedTail(truck);
+      return step.result?.at ?? at;
+    }
+    if (!quest.progress || step.do !== "deliver") return undefined;
+    const reach = plan.subject.kind === "tow" ? DRIVER_REACH + plan.halfSize + 40 : DRIVER_REACH;
+    if (!players.some((p) => gap(p.position, at) <= reach)) return undefined;
+    const delivered = this.arrived(plan, at, gear, new Set(players.map(({ id }) => id)), reach);
+    if (!delivered) return undefined;
+    if (plan.subject.kind === "tow") this.towing.finish(delivered);
+    this.saveDelivery(delivered);
+    return at;
+  }
+
   /** A driven use step can be pressed by any driver at the fixture. Other
    * presses belong to the keeper's recall prompt and cannot advance a step. */
   perform(
@@ -174,6 +206,8 @@ export class QuestDeliveries {
       );
       const car = truck && this.host.vehicleRegistry?.states.get(truck.id);
       if (truck && car?.driverId === session.player.id) {
+        if (step.bedUse)
+          return this.workBed(step.bedUse, questSpotAt(quest.plan, step), truck, session);
         if (step.effect) quest.effectFrom = { ...truck.position };
         return true;
       }
@@ -185,6 +219,35 @@ export class QuestDeliveries {
     if (!atKeeper) throw new Error("Move closer to use this.");
     this.recall(plan);
     return false;
+  }
+
+  private workBed(use: QuestBedUse, at: PositionComponent, truck: Entity, session: PlayerSession) {
+    if (!questBedAt(truck, at, use) || !this.grounded(truck))
+      throw Error("Stop at the marked spot.");
+    if (!questBedDown(truck)) throw Error("Lower the bed first.");
+    if (use.action === "load") return true;
+    runEquipment(this.host.vehicles, session, { entityId: truck.id, action: "tip" });
+    // Progress waits for the physics scene to open the gate.
+    return false;
+  }
+
+  private grounded(truck: Entity): boolean {
+    const body = this.host.physicsScene?.bodyState(truck.id);
+    return !!body?.grounded && body.supportId === undefined;
+  }
+
+  private discharged(
+    use: QuestBedUse,
+    at: PositionComponent,
+    players: readonly Entity[],
+  ): Entity | undefined {
+    for (const session of this.host.sessions.values()) {
+      if (session.editorEnabled || !players.includes(session.player)) continue;
+      const truck = this.host.vehicles.get(session);
+      if (truck && questBedDischarged(truck) && this.parked(truck, at, use.reach, GROUND_MARGIN))
+        return truck;
+    }
+    return undefined;
   }
 
   /** Recheck current yard stock after the keeper's reach check. One loaner per

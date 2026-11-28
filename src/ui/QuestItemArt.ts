@@ -1,4 +1,5 @@
 import type { QuestItem } from "../quests/Quest.js";
+import { CONSTRUCTION_ART } from "./QuestConstructionArt.js";
 import { DELIVERY_ART } from "./QuestDeliveryArt.js";
 import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
 import { drawHen, drawHenPen } from "./QuestHenArt.js";
@@ -141,6 +142,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
   ...DELIVERY_ART,
   ...SPRAY_ART,
   ...TOW_ART,
+  ...CONSTRUCTION_ART,
   // A red box, a gold ribbon and a bow.
   present(ctx, to) {
     to.rect(-0.43, -0.2, 0.86, 0.66, "#e8404f");

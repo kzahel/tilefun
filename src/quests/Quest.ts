@@ -1,6 +1,7 @@
 import type { PositionComponent } from "../entities/Entity.js";
 import type { ActorPlacement } from "../generation/Generator.js";
 import type { QuestDeliveryPlan, QuestDeliveryView } from "./QuestDelivery.js";
+import type { QuestBedUse } from "./QuestDumpBed.js";
 import type { QuestItem, QuestTool } from "./QuestItems.js";
 
 export {
@@ -70,7 +71,8 @@ export type QuestKind =
   | "hens-out"
   | "sort-pallet"
   | "smoke"
-  | "tow-home";
+  | "tow-home"
+  | "fill-hole";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -96,7 +98,7 @@ export interface QuestResult {
   readonly item: QuestItem;
   /** Height of the picture in world pixels. */
   readonly size: number;
-  /** For `give`, a ground position where the recipient keeps the item. */
+  /** Optional ground position for a handoff or a single-place use result. */
   readonly at?: PositionComponent;
 }
 
@@ -145,6 +147,8 @@ export interface QuestStepPlan {
   readonly match?: QuestMatch;
   /** Equipment to deliver, or the required driver’s seat for a single-place use. */
   readonly delivery?: QuestDeliveryPlan;
+  /** A driver use that loads or tips a dump bed at this fixture. */
+  readonly bedUse?: QuestBedUse;
   /** `use`: the picture left at each completed place. When provided, `item`
    * shows there at the same size until done. `give`: the picture left
    * with the recipient. */
@@ -275,6 +279,7 @@ export interface QuestStepView {
   match?: QuestMatch;
   delivery?: QuestDeliveryView;
   driverModel?: string;
+  bedUse?: QuestBedUse;
   /** Half the width of a delivery step’s painted ground square. */
   square?: number;
   result?: QuestResult;

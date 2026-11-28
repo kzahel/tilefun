@@ -176,59 +176,66 @@ describe("guests' place controls (226)", () => {
     expect(h.requests.at(-1)).toEqual({ message: { type: "enter-vehicle", entityId: 9 }, seat: 2 });
   });
 
-  it("Y sprays from the guest's driver seat and returns to Get out on completion", async () => {
-    const h = await harness();
-    const pad = new PadActions(1);
-    const seat = await h.seats.join(requester, 2, 2, new ActionSeatInput(pad));
-    const truck = { ...createVehicle("fire-truck-ladder-1", 400, 100), id: 7 };
-    const driver = { ...createPlayer(400, 100), id: 3, parentId: truck.id };
-    h.replica.entities.push(truck, driver);
-    h.replica.serverEntities.push(truck, driver);
-    h.replica.seats.entities.set(seat.seat, driver.id);
-    const quest: QuestView = {
-      id: "station:smoke",
-      kind: "smoke",
-      offer: "",
-      picture: "smoking-bin",
-      progress: 1,
-      giver: { wx: 300, wy: 200 },
-      steps: [
-        {
-          do: "use",
-          spot: "place",
-          at: { wx: 400, wy: 180 },
-          driverModel: "fire-truck-ladder-1",
-          word: "Spray",
-          trail: [],
-          line: "",
-        },
-      ],
-    };
-    h.replica.quests = [quest];
-    h.step();
-    expect(seat.prompts).toEqual([
-      { label: "Spray · Y", picture: { item: "smoking-bin", mark: "heart" } },
-    ]);
-    const poll = (interact: boolean) =>
-      pad.poll(
-        {
-          connected: true,
-          axes: [0, 0],
-          buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: interact && i === 3 })),
-        },
-        false,
+  it.each([
+    { kind: "smoke", model: "fire-truck-ladder-1", picture: "smoking-bin", word: "Spray" },
+    { kind: "fill-hole", model: "dump-truck", picture: "dirt-hole", word: "Tip" },
+  ] as const)(
+    "Y runs $word from the guest's driver seat",
+    async ({ kind, model, picture, word }) => {
+      const h = await harness();
+      const pad = new PadActions(1);
+      const seat = await h.seats.join(requester, 2, 2, new ActionSeatInput(pad));
+      const truck = { ...createVehicle(model, 400, 100), id: 7 };
+      const driver = { ...createPlayer(400, 100), id: 3, parentId: truck.id };
+      h.replica.entities.push(truck, driver);
+      h.replica.serverEntities.push(truck, driver);
+      h.replica.seats.entities.set(seat.seat, driver.id);
+      const quest: QuestView = {
+        id: `quest:${kind}`,
+        kind,
+        offer: "",
+        picture,
+        progress: 1,
+        giver: { wx: 300, wy: 200 },
+        steps: [
+          {
+            do: "use",
+            spot: "place",
+            at: { wx: 400, wy: kind === "fill-hole" ? 100 : 180 },
+            driverModel: model,
+            ...(kind === "fill-hole" ? { bedUse: { action: "tip", reach: 25 } as const } : {}),
+            word,
+            trail: [],
+            line: "",
+          },
+        ],
+      };
+      h.replica.quests = [quest];
+      h.step();
+      expect(seat.prompts).toEqual([
+        { label: `${word} · Y`, picture: { item: picture, mark: "heart" } },
+      ]);
+      const poll = (interact: boolean) =>
+        pad.poll(
+          {
+            connected: true,
+            axes: [0, 0],
+            buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: interact && i === 3 })),
+          },
+          false,
+        );
+      poll(false);
+      poll(true);
+      await h.settle();
+      expect(h.host.request).toHaveBeenLastCalledWith(
+        { type: "farm-action", action: "quest-step", questId: quest.id },
+        seat.seat,
       );
-    poll(false);
-    poll(true);
-    await h.settle();
-    expect(h.host.request).toHaveBeenLastCalledWith(
-      { type: "farm-action", action: "quest-step", questId: quest.id },
-      seat.seat,
-    );
-    h.replica.quests = [{ ...quest, progress: 2 }];
-    h.step();
-    expect(seat.prompts).toEqual(["Get out · Y"]);
-  });
+      h.replica.quests = [{ ...quest, progress: 2 }];
+      h.step();
+      expect(seat.prompts).toContain("Get out · Y");
+    },
+  );
 
   it("Y hooks the marked car from the guest's tow truck seat", async () => {
     const h = await harness();

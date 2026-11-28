@@ -30,13 +30,16 @@ import { ProceduralProps } from "../ProceduralProps.js";
 import { buriedTreasureQuest } from "./BuriedTreasureQuest.js";
 import { campfireQuest } from "./CampfireQuest.js";
 import { civicPaving } from "./CivicSites.js";
+import { constructionYard } from "./ConstructionYard.js";
 import { type DenseDistrictPlan, denseSurfaceAt } from "./DenseDistrictPlanner.js";
 import type { Farmstead } from "./FarmsteadPlanner.js";
+import { fillHoleQuest } from "./FillHoleQuest.js";
 import { hensOutQuest } from "./HensOutQuest.js";
 import { lakeBallQuest } from "./LakeBallQuest.js";
 import { lakeBeach } from "./LakeShore.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { MAX_MAIL_ROUND_WALK, mailRoundQuest } from "./MailRoundQuest.js";
+import { MotocrossSource } from "./MotocrossPlanner.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { frontPaths } from "./QuestDoors.js";
@@ -159,6 +162,83 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("Fill the hole at construction yards", () => {
+  it.each([
+    [2026, 7],
+    [42, 6],
+  ])("seed %i offers it at all %i sampled yards", (seed, count) => {
+    const generator = createGenerator(createDescriptor("regional", seed));
+    const terrain = generator.terrain as NaturalStrategy;
+    let offers = 0;
+    for (let y = -3; y <= 3; y++)
+      for (let x = -3; x <= 3; x++) {
+        const park = terrain.motocross.owner(x, y);
+        if (!park) continue;
+        const yard = constructionYard(park);
+        const quest = required(fillHoleQuest(yard, seed));
+        const steps = quest.steps;
+        expect(steps.map((s) => s.do)).toEqual(["use", "deliver", "use"]);
+        const vehicle = required(step(quest, 0).delivery).vehicle;
+        expect(yard.vehicles).toContain(vehicle);
+        expect(vehicle.model).toBe("dump-truck");
+        expect(
+          terrain.depotVehicles(Math.floor(vehicle.wx / 256), Math.floor(vehicle.wy / 256)),
+        ).toContainEqual(vehicle);
+        const { giver } = quest;
+        const arrival = { ...giver, wx: giver.wx - 16, wy: giver.wy + 32 };
+        const targets = [
+          giver,
+          arrival,
+          ...steps.map((s) => questSpotAt(quest, s)),
+          required(step(quest, 2).result?.at),
+        ];
+        for (const at of targets) {
+          expectClearGround(generator, { ...giver, ...at });
+          const cx = Math.floor(at.wx / 256),
+            cy = Math.floor(at.wy / 256);
+          const chunk = new Chunk();
+          terrain.generate(chunk, cx, cy);
+          const lx = Math.floor(at.wx / 16) - cx * 16,
+            ly = Math.floor(at.wy / 16) - cy * 16;
+          expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(0);
+        }
+        const cx = Math.floor(giver.wx / 256),
+          cy = Math.floor(giver.wy / 256);
+        expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+        expect(generator.actorAdditions?.(cx, cy)).toContainEqual(giver);
+        offers++;
+      }
+    expect(offers).toBe(count);
+  });
+
+  it("lists the builder on a yard-only Map and skips a yard without a dump truck", () => {
+    const world = regionalWorld(2026);
+    const park = required(new MotocrossSource(world).owner(0, 0));
+    const yard = constructionYard(park);
+    const quest = required(fillHoleQuest(yard, world.seed));
+    const overview = overviewSteps(world, {
+      bounds: yard.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    expect(result.value.outings).toContainEqual({
+      id: quest.id,
+      kind: "quest",
+      name: `${park.name.replace(/ Motocross park$/, "")} · Fill the hole`,
+      arrival: { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 },
+    });
+    expect(
+      fillHoleQuest(
+        { ...yard, vehicles: yard.vehicles.filter((v) => v.model !== "dump-truck") },
+        world.seed,
+      ),
+    ).toBeUndefined();
+  });
+});
 
 describe("Tow it home at vehicle depots", () => {
   it.each([

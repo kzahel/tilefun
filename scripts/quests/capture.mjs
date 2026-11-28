@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -44,6 +44,7 @@ const flower = wanted === "right-flower";
 const salvage = wanted === "sort-pallet";
 const smoke = wanted === "smoke";
 const towing = wanted === "tow-home";
+const filling = wanted === "fill-hole";
 const hens = wanted === "hens-out";
 const kind =
   easy ||
@@ -60,7 +61,8 @@ const kind =
   hens ||
   salvage ||
   smoke ||
-  towing
+  towing ||
+  filling
     ? wanted
     : present
       ? "delivery"
@@ -91,8 +93,8 @@ try {
     headless: !process.argv.includes("--headed"),
     channel: "chromium",
   });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  if (flower || hens || salvage || smoke || towing)
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, hasTouch: filling });
+  if (flower || hens || salvage || smoke || towing || filling)
     await page.addInitScript(() => {
       const say = speechSynthesis.speak.bind(speechSynthesis);
       window.questSpeech = [];
@@ -114,7 +116,7 @@ try {
   const seed = Number(
     option(
       "seed",
-      suitcase || treasure || lakeBall || flower || hens || salvage || smoke || towing
+      suitcase || treasure || lakeBall || flower || hens || salvage || smoke || towing || filling
         ? "2026"
         : mail
           ? "23"
@@ -198,6 +200,21 @@ try {
                   .map((e) => ({ id: e.id, ...e.position, heading: e.vehicleHeading })),
               }
             : {}),
+          ...(kind === "fill-hole"
+            ? {
+                delivery: quest?.steps[quest.progress - 1]?.delivery,
+                square: quest?.steps[1]?.at,
+                mount: g.stateView.playerEntity.parentId,
+                truck: g.stateView.entities
+                  .filter((e) => e.type === "vehicle-v1:dump-truck")
+                  .map((e) => ({
+                    id: e.id,
+                    ...e.position,
+                    heading: e.vehicleHeading ?? 0,
+                    tilt: e.vehicleBedTilt ?? 0,
+                  })),
+              }
+            : {}),
           ...(kind === "sort-pallet"
             ? {
                 delivery: quest?.steps[0]?.delivery,
@@ -266,9 +283,10 @@ try {
     "sort-pallet": "Sort the pallet",
     smoke: "Smoke!",
     "tow-home": "Tow it home",
+    "fill-hole": "Fill the hole",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
-  if (treasure || lakeBall || flower || hens || salvage || smoke || towing) {
+  if (treasure || lakeBall || flower || hens || salvage || smoke || towing || filling) {
     const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
     await settledMap.waitFor();
     for (let i = 0; i < 2 && !(await places.count()); i++) {
@@ -284,7 +302,7 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
-  if (campfire || treasure || lakeBall || flower || hens || salvage || smoke || towing)
+  if (campfire || treasure || lakeBall || flower || hens || salvage || smoke || towing || filling)
     questId = await pick.getAttribute("data-outing-id");
   await pick.click();
   await shoot("0-map-with-quests");
@@ -366,6 +384,67 @@ try {
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  if (filling) {
+    await stage(1);
+    const truckId = await page
+      .waitForFunction((id) => {
+        const quest = document
+          .querySelector("#game")
+          .__game.stateView.quests.find((q) => q.id === id);
+        return quest?.steps[0]?.delivery?.vehicle.id;
+      }, questId)
+      .then((handle) => handle.jsonValue());
+    const truck = async () => (await state()).truck.find(({ id }) => id === truckId);
+    const start = await truck();
+    const square = (await state()).square;
+    await walkTo({ wx: start.wx, wy: start.wy + 48 });
+    await page.getByRole("button", { name: /^Drive car/ }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      (id) => document.querySelector("#game").__game.stateView.playerEntity.parentId === id,
+      truckId,
+    );
+    await holdUntil(["KeyW"], async () => (await truck()).wx >= start.wx + 32);
+    const button = (name) => page.locator(".farm-control button").filter({ hasText: name });
+    await button("Load").waitFor({ timeout: 5000 });
+    await shoot("3-load-at-the-pile");
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    await shoot("4-loaded-truck-and-square");
+    await holdUntil(["KeyW", "KeyD"], async () => {
+      const { wx, wy } = await truck();
+      return wx >= square.wx - 17 && wy >= square.wy - 22;
+    });
+    await stage(3);
+    await button("Tip").waitFor({ timeout: 5000 });
+    await shoot("5-tip-at-the-square");
+    await button("Tip").tap();
+    await stage(4);
+    if ((await truck()).tilt <= 0) throw new Error("The truck's real bed did not tip.");
+    await shoot("6-tipping-dirt", 150);
+    await shoot("7-raised-bed-and-filled-hole", 600);
+    await page.getByRole("button", { name: /^Lower bed/ }).click();
+    await page.waitForFunction((id) => {
+      const truck = document
+        .querySelector("#game")
+        .__game.stateView.entities.find((e) => e.id === id);
+      return truck && !truck.vehicleBedTilt;
+    }, truckId);
+    await shoot("8-flat-ground");
+    report.speech = await page.evaluate(() => window.questSpeech);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    for (const line of [
+      "Fill the hole for me!",
+      "Load up at the dirt pile!",
+      "Drive to the gold square!",
+      "Tip it in!",
+      "All filled in. Thanks!",
+    ])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    throw "finished";
+  }
   if (towing) {
     await stage(1);
     await page.waitForFunction((id) => {

@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, and Tow it home at speedway vehicle depots. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, and Fill the hole at construction yards. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -39,6 +39,9 @@ Sort the pallet is planned at all 28 salvage yards in the 54-town sample.
 Smoke! is planned at all 25 fire stations in that sample.
 Tow it home is planned at all 19 speedway depots in that sample, nine in
 seed 2026 and ten in seed 42.
+Fill the hole is planned at all 13 construction yards in the same sample,
+seven in seed 2026 and six in seed 42.
+
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -535,6 +538,31 @@ missing from the venue. It respects the original's placement and deletion
 records, and waits for a clear pad if space is blocked. A co-op player can
 take over driving an attached pair or fetch equipment while another helps.
 
+## Fill the hole
+
+Find **Town · Fill the hole** on the Map. The builder waits on the
+construction yard's south apron near the dump truck.
+
+1. **Help.** “Fill the hole for me!” The builder points out the truck and
+   the dirt pile beside the excavator. Board the dump truck with Interact.
+2. **Load.** “Load up at the dirt pile!” Drive up and stop with the bed
+   down. Press **Load** with Interact (E or the chosen keyboard layout,
+   controller Y, or tap the pictured prompt). One load is enough. Dirt
+   appears in the bed, and the chip points to the hole.
+3. **Park and tip.** “Drive to the gold square!” Stop the truck in the
+   square beside the hole. “Tip it in!” Press **Tip** with Interact to
+   raise the real bed. The open tailgate lets the dirt fall with a
+   scrape and a dust puff, leaving a flat patch. The builder says “All
+   filled in. Thanks!” and five gems fan out by the patch. The offer and
+   square go away. Use **Lower bed** to drive again.
+
+The dirt pile, bed load and hole are canvas pictures. Loading uses one
+press from the seat so the excavator is free for ordinary yard play. The
+shared load comes from quest progress and works with any dump truck, so a
+co-op partner can take over in a different one. **Recall** from the
+builder supplies a saved truck when there is none near the yard. A saved
+filled patch replaces the hole picture on the existing level apron.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -584,12 +612,12 @@ have two people with different quests.
   and a stick, Ball on the water is `collect, give`, The right flower is
   `match, give`, Hens are out is `call, home` with three followers, and Sort
   the pallet and Tow it home each use one `deliver` step. Smoke! is
-  `deliver, use`.
+  `deliver, use`, and Fill the hole is `use, deliver, use`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
   `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`,
-  `hens-out`, `sort-pallet`, `smoke`, `tow-home`) only labels the formula a plan came from, for tests
+  `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`) only labels the formula a plan came from, for tests
   and the capture runner. Each added verb has a shared shape in `Quest.ts`,
   an authority handler and a way to mark the target.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -681,6 +709,17 @@ have two people with different quests.
   transient water arc. The bin's picture follows the ordinary `use` result
   and saved progress. A plan's `witnesses` stream as ordinary quest actors
   whose resident ids let the completion marks show hearts above them.
+- **Bed work uses the existing seat and equipment controls.** A driver
+  `use` step with `bedUse` gives the prompt and authority a shared stop
+  and reach check. Loading advances the step with the bed level. Tipping
+  asks ordinary vehicle equipment to raise the bed and advances when
+  authority sees the real tailgate open at the square with a driver still
+  aboard. The square allows any truck heading. Load and hole state follow
+  saved progress, so deleting or replacing the truck keeps the load
+  available. A single-place `use` can draw its before and after pictures
+  at `result.at` beside the vehicle's stopping point. The small patch is
+  a quest overlay on the apron. Its fill does not require a terrain or
+  collision edit or a rebuild of cached terrain cells.
 - **A called friend follows as befriended characters do**
   (`wanderAI.following`, set in `server/QuestFriends.ts`). Who is walking along
   is `led`, one bit per part, replicated and not saved. `RealmQuests` decides
@@ -830,6 +869,13 @@ have two people with different quests.
   aligns, couples, replaces and releases the quest car. `ui/QuestTowArt.ts`
   draws the vehicle pictures and bonnet steam, and `questPlay.ts` plays
   the hookup and completion chimes.
+- `generation/regional/FillHoleQuest.ts` places the builder, pile, stop
+  and hole in the motocross infield yard. `Generator.ts` and
+  `OverviewVenues.ts` share the yard plan. `QuestDumpBed.ts` shares the
+  seat checks with `QuestChoices.ts` and `QuestDeliveries.ts`. Tipping
+  calls `EquipmentControl.ts` and reads the solved angle. The canvas
+  pictures and bed load are in `QuestConstructionArt.ts` and
+  `QuestDirtLoadArt.ts`. `questPlay.ts` uses the sand sound and chimes.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.
   `server/RealmQuestView.ts` builds the replicated views.
@@ -850,7 +896,7 @@ have two people with different quests.
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
-  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet`, `smoke`, or `tow-home`). When it stops early it
+  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet`, `smoke`, `tow-home`, or `fill-hole`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -1069,6 +1115,20 @@ have two people with different quests.
   changed-file Biome and both inventories passed. The ratchet reported
   the same three pre-existing findings.
 
+- Fill the hole was played from the Map at Oakgrove (seed 2026) in
+  bundled Chromium. Keyboard boarding, driving and Load led to the
+  pictured Tip prompt, where a touch tap raised the bed. The captures
+  show dirt in the bed, discharge, flat ground and the five gems. All
+  five lines reached speech synthesis and the finished offer left the
+  Map. The generator checks all 13 sampled yards, actor backfill, clear
+  ground and a yard-only Map. The real server test refuses actions out
+  of turn, from on foot and away from the fixture, restores the load
+  after Recall and reopening, lets a second seat finish, pays once and
+  reopens with the filled patch. A simulated controller routes Y to Tip.
+  All 881 focused tests passed, along with typecheck, changed-file Biome,
+  both inventory generators and `git diff --check`. The code-health ratchet
+  reported its three pre-existing findings.
+
 ## Gaps and next work
 
 - **Nobody sits at the picnic.** People have no sitting pose: the giver and
@@ -1123,6 +1183,9 @@ have two people with different quests.
 - **Tow it home** uses top-down world marks and steam. The chip and driving
   prompt also use the existing first-person UI. Physical controller, touch,
   audible feedback and child play review remain open.
+- **Fill the hole** draws its pile, load and patch in top-down play. First
+  person and headsets have the chip and prompts. Physical controller, audible
+  feedback and child play review remain open.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

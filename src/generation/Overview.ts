@@ -88,7 +88,7 @@ export function* overviewSteps(
         result.stats.features += count;
       }
     }
-    const { racetracks, vehicleDepots, motocross, constructionYards, depotQuests } =
+    const { racetracks, vehicleDepots, motocross, constructionYards, venueQuests } =
       yield* overviewVenues(regionalWorld(descriptor.seed), result, request);
     const source = new DenseDistrictSource(regionalWorld(descriptor.seed), true);
     const districts: DistrictPlan[] = [];
@@ -127,7 +127,7 @@ export function* overviewSteps(
       const nature = new NaturalLandscape(world, landscape);
       if (result.detail === "region") {
         outings.push(
-          ...(yield* overviewOutings(request, result, nature, source, railways, depotQuests)),
+          ...(yield* overviewOutings(request, result, nature, source, railways, venueQuests)),
         );
         result.stats.features += outings.length;
         const visible = nature.farms.query(request.bounds).map(farmDestination);

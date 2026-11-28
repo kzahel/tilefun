@@ -10,9 +10,12 @@ import { createDescriptor } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
 import { buriedTreasureQuest } from "../generation/regional/BuriedTreasureQuest.js";
 import { campfireQuest } from "../generation/regional/CampfireQuest.js";
+import { constructionYard } from "../generation/regional/ConstructionYard.js";
+import { fillHoleQuest } from "../generation/regional/FillHoleQuest.js";
 import { hensOutQuest } from "../generation/regional/HensOutQuest.js";
 import { lakeBallQuest } from "../generation/regional/LakeBallQuest.js";
 import { lakeBeach } from "../generation/regional/LakeShore.js";
+import { MotocrossSource } from "../generation/regional/MotocrossPlanner.js";
 import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
 import { RacetrackSource } from "../generation/regional/RacetrackPlanner.js";
 import { rightFlowerQuest } from "../generation/regional/RightFlowerQuest.js";
@@ -41,6 +44,7 @@ import { RailwayPlanner } from "../railway/RailwayPlanner.js";
 import { gap } from "../shared/gap.js";
 import type { Movement } from "../shared/Movement.js";
 import { required } from "../shared/required.js";
+import { DUMP_BED } from "../traffic/DumpBed.js";
 import { isForklift } from "../traffic/Forklift.js";
 import { collectQuestHeld, collectQuestMarkers, collectQuestThings } from "../ui/QuestMarkers.js";
 import { GameServer } from "./GameServer.js";
@@ -375,6 +379,161 @@ describe("Sort the pallet", () => {
       expect(salvageView(setup, id).progress).toBe(2);
     } finally {
       await server.destroy();
+    }
+  }, 120_000);
+});
+
+describe("Fill the hole", () => {
+  it("keeps one shared load through Recall and reload, then opens the real gate and pays once", async () => {
+    const seed = 2026;
+    const world = regionalWorld(seed);
+    const park = required(new MotocrossSource(world).owner(0, 0));
+    const plan = required(fillHoleQuest(constructionYard(park), seed));
+    const { id, giver } = plan;
+    const load = stepOf(plan, 0);
+    const tip = stepOf(plan, 2);
+    const pile = questSpotAt(plan, load);
+    const square = questSpotAt(plan, tip);
+    const hole = required(tip.result?.at);
+    const vehicle = required(load.delivery).vehicle;
+    const beside = { wx: giver.wx - 16, wy: giver.wy + 32, wz: 0 };
+    const atPile = { wx: pile.wx - 32, wy: vehicle.wy, wz: 0 };
+    const atSquare = { ...square, wx: square.wx - 16, wz: 0 };
+    const parking = { wx: vehicle.wx, wy: vehicle.wy, wz: 0 };
+    const setup = await openWorld(seed);
+    const { server, transport, generation, meta } = setup;
+    const viewport = { x: hole.wx, y: hole.wy, zoom: 1, viewportWidth: 800, viewportHeight: 600 };
+    const pictures = (quest: QuestView) =>
+      collectQuestThings(viewport, [quest]).map(({ item }) => item);
+    const view = () => required(setup.quest(id, "fill-hole"));
+    const enter = async (client: typeof setup, truck: Entity, seat?: number) => {
+      const session =
+        seat === undefined
+          ? client.server.getLocalSession()
+          : required([...client.server.getSessions()].find((s) => s.seat === seat));
+      teleportBody(session.player, { wx: truck.position.wx, wy: truck.position.wy + 45, wz: 0 });
+      await wait(client.server, 16);
+      const message = {
+        type: "enter-vehicle" as const,
+        entityId: truck.id,
+        requestId: nextRequest++,
+      };
+      client.transport.clientSend(
+        "local",
+        seat === undefined ? message : { type: "seat", seat, message },
+      );
+      await wait(client.server, 24);
+      expect(session.player.parentId).toBe(truck.id);
+      return session;
+    };
+    try {
+      await server.loadWorld(meta.id, { x: beside.wx / 16, y: beside.wy / 16, generation });
+      await wait(server, 90);
+      const truck = required(featured(server, vehicle.identity));
+      const { player } = server.getLocalSession();
+      expect(pictures(view())).toEqual(["dirt-pile", "dirt-hole"]);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      teleportBody(player, { ...pile, wz: 0 });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      await enter(setup, truck);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      teleportBody(truck, atSquare);
+      await wait(server, 30);
+      expect(view().progress).toBe(1);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      teleportBody(truck, atPile);
+      await wait(server, 30);
+      expect(questChoice(player, server.entityManager.entities, [view()])).toMatchObject({
+        label: "Load",
+        driver: true,
+        picture: { item: "dirt-pile", mark: "heart" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(view().progress).toBe(2);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      transport.clientSend("local", { type: "exit-vehicle", requestId: nextRequest++ });
+      await wait(server, 30);
+      expect(player.parentId).toBeUndefined();
+      server.entityManager.remove(truck.id, true);
+      teleportBody(player, beside);
+      await wait(server, 30);
+      expect(questChoice(player, server.entityManager.entities, [view()])).toMatchObject({
+        label: "Recall",
+      });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(view().progress).toBe(2);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const replacementId = required(view().steps[1]?.delivery?.vehicle.id);
+      expect(server.entityManager.byId.get(replacementId)?.persistentId).toBeDefined();
+      expect(replacementId).not.toBe(truck.id);
+    } finally {
+      await server.destroy();
+    }
+
+    const loaded = await openWorld(seed, setup);
+    try {
+      await wait(loaded.server, 75);
+      const view = () => required(loaded.quest(id, "fill-hole"));
+      expect(view().progress).toBe(2);
+      expect(pictures(view())).toEqual(["dirt-pile", "dirt-hole"]);
+      const truckId = required(view().steps[1]?.delivery?.vehicle.id);
+      const truck = required(loaded.server.entityManager.byId.get(truckId));
+      teleportBody(truck, atSquare);
+      await wait(loaded.server, 30);
+      expect(view().progress).toBe(2);
+      teleportBody(truck, parking);
+      loaded.transport.clientSend("local", {
+        type: "join-seat",
+        seat: 1,
+        requestId: nextRequest++,
+      });
+      await loaded.server.settle();
+      const guest = await enter(loaded, truck, 1);
+      teleportBody(truck, atSquare);
+      await wait(loaded.server, 45);
+      expect(view().progress).toBe(3);
+      expect(
+        questChoice(guest.player, loaded.server.entityManager.entities, [view()]),
+      ).toMatchObject({
+        label: "Tip",
+        driver: true,
+        picture: { item: "dirt-hole", mark: "heart" },
+      });
+      teleportBody(truck, parking);
+      await wait(loaded.server, 30);
+      expect(await request(loaded, "quest-step", id, 1)).toBeDefined();
+      expect(truck.vehicleBedTarget).toBeUndefined();
+      teleportBody(truck, atSquare);
+      teleportBody(loaded.server.getLocalSession().player, { ...hole, wy: hole.wy + 34, wz: 0 });
+      await wait(loaded.server, 30);
+      expect(await request(loaded, "quest-step", id)).toBeDefined();
+      const gems = () => gemsNear(loaded.server, hole)() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      expect(await request(loaded, "quest-step", id, 1)).toBeUndefined();
+      expect(truck.vehicleBedTarget).toBeCloseTo(DUMP_BED.maxTilt);
+      expect(view().progress).toBe(3);
+      expect(await request(loaded, "quest-step", id, 1)).toBeDefined();
+      await wait(loaded.server, 75);
+      expect(truck.vehicleBedTilt).toBeGreaterThanOrEqual(Math.PI / 12);
+      expect(view().progress).toBe(4);
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      expect(pictures(view())).toEqual(["dirt-pile", "filled-hole"]);
+      expect(await request(loaded, "quest-step", id, 1)).toBeDefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await loaded.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 75);
+      const saved = required(reopened.quest(id, "fill-hole"));
+      expect(saved.progress).toBe(4);
+      expect(pictures(saved)).toEqual(["dirt-pile", "filled-hole"]);
+      expect(await request(reopened, "quest-step", id)).toBeDefined();
+    } finally {
+      await reopened.server.destroy();
     }
   }, 120_000);
 });

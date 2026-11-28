@@ -15,6 +15,7 @@ import {
   questWants,
 } from "./Quest.js";
 import { questDriverAt, questHookPose } from "./QuestDelivery.js";
+import { questBedAt, questBedDown } from "./QuestDumpBed.js";
 import { isQuestItem, QUEST_ITEMS, QUEST_TOOLS } from "./QuestItems.js";
 import { QUEST_REACH, questMatchNear, questPlaceReach, questThingNear } from "./QuestTargets.js";
 
@@ -191,7 +192,11 @@ function choices(
     return hookChoice(player, entities, quest, step);
   if (step?.driverModel && player.parentId !== undefined) {
     const vehicle = questDriverAt(player, entities, step.at, step.driverModel);
-    if (!vehicle) return [];
+    if (
+      !vehicle ||
+      (step.bedUse && (!questBedDown(vehicle) || !questBedAt(vehicle, step.at, step.bedUse)))
+    )
+      return [];
     const [choice, at] = stepChoice(quest, questWants(quest), step.word ?? WORDS.use, step.at);
     return [[{ ...choice, driver: true, status: step.line }, at]];
   }

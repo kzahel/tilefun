@@ -58,6 +58,11 @@ export const QUEST_ITEMS = {
   "tow-truck": { name: "Tow truck" },
   forklift: { name: "A forklift" },
   "drop-square": { name: "A sorting square" },
+  "dump-truck": { name: "Dump truck" },
+  "dirt-pile": { name: "A dirt pile" },
+  "dirt-load": { name: "A loaded dump truck" },
+  "dirt-hole": { name: "A hole" },
+  "filled-hole": { name: "Filled ground" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
