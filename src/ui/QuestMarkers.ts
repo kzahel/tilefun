@@ -20,7 +20,7 @@ import { gap } from "../shared/gap.js";
 
 /** Edge marks keep clear of the buttons and tracker chips along the top and the
  * hotbar and touch buttons along the bottom. */
-const INSET = { side: 34, top: 100, bottom: 132 } as const;
+const INSET = { side: 34, picturedSide: 50, top: 100, bottom: 132 } as const;
 /** Room one edge mark with a picture takes. */
 const EDGE_ROOM = { x: 84, y: 54 } as const;
 /** A quest on offer points itself out from this far away. */
@@ -35,7 +35,7 @@ const PLACE_HEAD = 8;
  * frame height, since a classic player is half as tall as a person. */
 const heldHeight = (holder: Entity) =>
   Math.min(40, Math.max(16, holder.sprite?.spriteHeight ?? 32)) + 4;
-const HELD_SIZES: Partial<Record<QuestItem, number>> = { ladder: 22, sapling: 18 };
+const HELD_SIZES: Partial<Record<QuestItem, number>> = { ladder: 22, sapling: 18, suitcase: 18 };
 /** A used thing stands beside its place: a ladder east of the trunk, where the pet climbs down. */
 const STOOD = { dx: 15, dy: 2, z: 17 };
 
@@ -81,9 +81,11 @@ function place(view: RenderView, [target, mark, edge, away]: Placed): QuestMarke
   if (!edge) return undefined;
   const dx = screen.sx - width / 2,
     dy = screen.sy - height / 2;
+  // The wider picture badge has an arrow that reaches 46 pixels from its center.
+  const side = mark.picture ? INSET.picturedSide : INSET.side;
   // Intersect the centre-to-target ray with an inset viewport rectangle.
   const t = Math.min(
-    dx === 0 ? Number.POSITIVE_INFINITY : (width / 2 - INSET.side) / Math.abs(dx),
+    dx === 0 ? Number.POSITIVE_INFINITY : (width / 2 - side) / Math.abs(dx),
     dy === 0
       ? Number.POSITIVE_INFINITY
       : (height / 2 - (dy < 0 ? INSET.top : INSET.bottom)) / Math.abs(dy),

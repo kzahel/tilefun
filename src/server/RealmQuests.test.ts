@@ -4,6 +4,7 @@ import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { type PostalAction, postalChoice } from "../farming/PostalInteraction.js";
 import { createDescriptor } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
+import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
 import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL } from "../inventory/Inventory.js";
 import { setBodyPose } from "../physics/PhysicalEdits.js";
 import {
@@ -16,9 +17,12 @@ import {
   questCarried,
   questChoice,
 } from "../quests/Quest.js";
+import { questTrails } from "../quests/QuestTrail.js";
+import { railAlignment } from "../railway/RailPath.js";
+import { RailwayPlanner } from "../railway/RailwayPlanner.js";
 import { gap } from "../shared/gap.js";
 import { required } from "../shared/required.js";
-import { collectQuestHeld, collectQuestThings } from "../ui/QuestMarkers.js";
+import { collectQuestHeld, collectQuestMarkers, collectQuestThings } from "../ui/QuestMarkers.js";
 import { GameServer } from "./GameServer.js";
 
 type Setup = Awaited<ReturnType<typeof createTestSetup>>;
@@ -138,6 +142,157 @@ async function request(
 const gemsNear = (server: GameServer, at: PositionComponent) => () =>
   server.getLocalSession().gameplaySession.gemsCollected +
   server.entityManager.entities.filter((e) => e.type === "gem" && gap(e.position, at) < 48).length;
+
+describe("Forgotten suitcase", () => {
+  it.each([2026, 42])("seed %i: a new world starts within sight of the offer", async (seed) => {
+    const setup = await openWorld(seed);
+    try {
+      await wait(setup.server, 30);
+      const offered = required(setup.quest(undefined, "suitcase"));
+      const player = setup.server.getLocalSession().player;
+      expect(offered.progress).toBe(0);
+      expect(offered.giverId).toBeDefined();
+      expect(gap(player.position, offered.giver)).toBeLessThan(110);
+    } finally {
+      await setup.server.destroy();
+    }
+  });
+
+  it("stays shared and carried between stations, restores away from the giver and pays once", async () => {
+    const seed = 2026;
+    const setup = await openWorld(seed);
+    let plan: QuestPlan;
+    let mid: PositionComponent;
+    const beside = ({ wx, wy }: PositionComponent) => ({ wx, wy: wy + 23 });
+    const camera = ({ wx, wy }: PositionComponent) => ({
+      x: wx,
+      y: wy,
+      zoom: 1,
+      viewportWidth: 800,
+      viewportHeight: 600,
+    });
+    try {
+      const { server } = setup;
+      await wait(server, 30);
+      const offered = required(setup.quest(undefined, "suitcase"));
+      plan = planOf(seed, offered);
+      const { id, giver } = plan;
+      const traveller = personOf(plan, 0);
+      const player = server.getLocalSession().player;
+      setBodyPose(player, beside(giver));
+      await wait(server, 16);
+      expect(questChoice(player, server.entityManager.entities, [offered])).toMatchObject({
+        label: "Help",
+        picture: { item: "suitcase", mark: "?" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const carrying = required(setup.quest(id, "suitcase"));
+      expect(carrying).toMatchObject({ progress: 1, holderId: player.id });
+      expect(questCarried(carrying)).toBe("suitcase");
+      expect(questTrails([carrying])).toEqual([{ dot: true, points: stepOf(plan, 0).trail }]);
+      expect(collectQuestMarkers(camera(giver), [carrying], [], giver, 1)).toEqual([
+        expect.objectContaining({ offscreen: true, glyph: "?", picture: "train", x: 750 }),
+      ]);
+      expect(carrying.steps[0]?.actorId).toBeUndefined();
+
+      const railways = new RailwayPlanner(regionalWorld(seed));
+      const at = { x: giver.wx / 16, y: giver.wy / 16 };
+      const line = required(
+        railways
+          .query({ minX: at.x, maxX: at.x, minY: at.y, maxY: at.y })
+          .find((line) => `quest:suitcase:${line.id}` === id),
+      );
+      const [first, last] = line.path.stops;
+      const { x, y } = railAlignment(line.path).sample(
+        (required(first).distance + required(last).distance) / 2,
+      );
+      await server.loadWorld(setup.meta.id, {
+        x: x / 16,
+        y: y / 16 - 4,
+        generation: setup.generation,
+      });
+      await wait(server, 30);
+      mid = { ...server.getLocalSession().player.position };
+      expect(gap(mid, giver)).toBeGreaterThan(2400);
+      expect(gap(mid, traveller)).toBeGreaterThan(2400);
+      const between = required(setup.quest(id, "suitcase"));
+      expect(between.giverId).toBeUndefined();
+      expect(questCarried(between)).toBe("suitcase");
+    } finally {
+      await setup.server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    const { id, giver } = plan;
+    const traveller = personOf(plan, 0);
+    const arrival = beside(traveller);
+    try {
+      const { server, transport } = resumed;
+      const quest = () => required(resumed.quest(id, "suitcase"));
+      await wait(server, 30);
+      const player = server.getLocalSession().player;
+      expect(gap(player.position, mid)).toBeLessThan(32);
+      expect(featured(server, giver.featureId)).toBeUndefined();
+      expect(quest()).toMatchObject({ progress: 1, holderId: player.id });
+      expect(questCarried(quest())).toBe("suitcase");
+      expect(quest().giverId).toBeUndefined();
+      await server.loadWorld(resumed.meta.id, {
+        x: arrival.wx / 16,
+        y: arrival.wy / 16,
+        generation: resumed.generation,
+      });
+      await wait(server, 30);
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      const host = server.getLocalSession().player;
+      setBodyPose(host, { wx: arrival.wx + 64, wy: arrival.wy });
+      setBodyPose(guest.player, arrival);
+      await wait(server, 30);
+      expect(featured(server, giver.featureId)).toBeUndefined();
+      expect(quest()).toMatchObject({
+        progress: 1,
+        holderId: host.id,
+        steps: [
+          expect.objectContaining({ actorId: required(featured(server, traveller.featureId)).id }),
+        ],
+      });
+      expect(questChoice(guest.player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Give",
+        picture: { item: "suitcase", mark: "heart" },
+      });
+      expect(await request(resumed, "quest-step", id)).toBeDefined();
+      const near = gemsNear(server, traveller);
+      const gems = () => near() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
+      expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+      expect(quest().progress).toBe(2);
+      expect(questCarried(quest())).toBeUndefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      const { server } = reopened;
+      await wait(server, 30);
+      const saved = required(reopened.quest(id, "suitcase"));
+      expect(saved.progress).toBe(2);
+      expect(saved.giverId).toBeUndefined();
+      const body = required(featured(server, traveller.featureId));
+      expect(collectQuestHeld(camera(traveller), [saved], [body], 1)).toEqual([
+        expect.objectContaining({ item: "suitcase" }),
+      ]);
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
 
 describe("Mail round", () => {
   it("posts out of order with a guest and delivers an ordinary parcel to a new box", async () => {

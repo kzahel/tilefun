@@ -3,12 +3,12 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
 // `--quest` chooses a lost pet (the default), a delivery, a fetch, a cat in a tree,
-// one of the easy ones in a park, the picnic, planting a tree, lighting lanterns, mending Teddy, or posting mail;
+// one of the easy ones in a park, the picnic, or a quest at a town venue.
 // `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -36,8 +36,9 @@ const planting = wanted === "plant-tree";
 const lanterns = wanted === "light-lanterns";
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
+const suitcase = wanted === "suitcase";
 const kind =
-  easy || picnic || planting || lanterns || teddy || mail
+  easy || picnic || planting || lanterns || teddy || mail || suitcase
     ? wanted
     : present
       ? "delivery"
@@ -79,7 +80,9 @@ try {
     if (response.status() >= 400) report.missing.push(`${response.status()} ${response.url()}`);
   });
   await page.goto(`${origin}/tools.html`);
-  const seed = Number(option("seed", mail ? "23" : planting || teddy ? "4" : "1"));
+  const seed = Number(
+    option("seed", suitcase ? "2026" : mail ? "23" : planting || teddy ? "4" : "1"),
+  );
   const generation = await page.evaluate(async (seed) => {
     const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
     return createDescriptor("regional", seed);
@@ -150,8 +153,9 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText:
-      mail || teddy
+    hasText: suitcase
+      ? "Suitcase for"
+      : mail || teddy
         ? mail
           ? "Mail round"
           : "Teddy clinic"
@@ -173,7 +177,13 @@ try {
   });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
-  await places.nth(Number(option("town", "0"))).click();
+  const town = option("town", suitcase ? undefined : "0");
+  const pick =
+    town === undefined
+      ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
+      : places.nth(Number(town));
+  const questName = await pick.textContent();
+  await pick.click();
   await shoot("0-map-with-quests");
   await page.getByRole("button", { name: "Travel to selected point" }).click();
   await page.waitForFunction(
@@ -246,6 +256,41 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (suitcase) {
+    await stage(1);
+    await shoot("3-suitcase-boarding-trail-and-distant-arrow");
+    // Use the Map's station stop and select the platform just north of the rails.
+    const destination = questName.split(" · Suitcase for ")[1];
+    await page.getByTestId("open-world-map").click();
+    const stop = page.getByRole("button", { name: `${destination} station`, exact: true });
+    await stop.click();
+    const canvas = page.getByTestId("world-map-canvas");
+    const { width, height } = await canvas.boundingBox();
+    await canvas.click({ position: { x: width / 2, y: height / 2 - 3 } });
+    await page.getByRole("button", { name: "Travel to selected point" }).click();
+    await page.waitForFunction(
+      (id) => {
+        const { quests } = document.querySelector("#game").__game.stateView;
+        const quest = quests.find((q) => q.id === id);
+        return (
+          document.querySelector('[data-testid="world-map"]')?.hidden &&
+          quest?.progress === 1 &&
+          quest.giverId === undefined &&
+          quest.steps[0]?.actorId !== undefined
+        );
+      },
+      questId,
+      { timeout: 60_000 },
+    );
+    await walkTo({ wx: quest.friend.wx, wy: quest.friend.wy + 23 });
+    if (!(await state()).prompt.includes("Give")) throw new Error("Missing suitcase Give prompt");
+    await shoot("4-suitcase-and-traveller");
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    await shoot("5-suitcase-thanks-and-gems", 120);
+    await shoot("6-suitcase-stays-with-the-traveller", 6000);
+    throw "finished";
+  }
   if (mail) {
     await stage(1);
     await shoot("3-letters-and-trail");

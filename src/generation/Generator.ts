@@ -9,6 +9,7 @@ import {
   landscapeProfile,
 } from "./regional/NaturalLandscape.js";
 import { NaturalStrategy } from "./regional/NaturalStrategy.js";
+import { stationQuests } from "./regional/SuitcaseQuest.js";
 import { townQuests } from "./regional/TownQuests.js";
 import { regionalWorld } from "./regional/WorldDescriptor.js";
 import { generateStructuresForChunk, type StructurePlacement } from "./StructureGenerator.js";
@@ -74,18 +75,23 @@ export function createGenerator(
       const world = regionalWorld(descriptor.seed);
       const terrain = new NaturalStrategy(world, landscape ?? DEFAULT_LANDSCAPE_PROFILE);
       const quests = townQuests(terrain.districts, world.seed);
+      const stations = stationQuests(terrain.railways, world.seed);
+      const questPeople = (cx: number, cy: number) => [
+        ...quests.actors(cx, cy),
+        ...stations.actors(cx, cy),
+      ];
       return {
         descriptor,
         terrain,
-        quests: quests.at,
+        quests: (cx, cy) => [...quests.at(cx, cy), ...stations.at(cx, cy)],
         actors: (cx, cy) => [
           ...terrain.actors(cx, cy),
-          ...quests.actors(cx, cy),
+          ...questPeople(cx, cy),
           ...terrain.nature.farms.gardenActors(cx, cy),
           ...outdoorGems(terrain, cx, cy),
         ],
         actorAdditions: (cx, cy) => [
-          ...quests.actors(cx, cy),
+          ...questPeople(cx, cy),
           ...terrain.spectators(cx, cy),
           ...terrain.constructionCargo(cx, cy),
           ...terrain.nature.farms.gardenActors(cx, cy),

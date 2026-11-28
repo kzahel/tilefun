@@ -141,6 +141,88 @@ function towns(seed: number): Town[] {
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
 
+describe("Forgotten suitcase", () => {
+  it.each([
+    [2026, 28, 18],
+    [42, 10, 6],
+  ])(
+    "seed %i: one offer per eastbound link with both people in their own platform chunks",
+    (seed, connected, offers) => {
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { railways } = generator.terrain as NaturalStrategy;
+      const chunkOf = ({ wx, wy }: PositionComponent) =>
+        [Math.floor(wx / 256), Math.floor(wy / 256)] as const;
+      let stations = 0;
+      const found = new Set<string>();
+      for (let y = -3; y <= 3; y++)
+        for (let x = -3; x <= 3; x++) {
+          const link = railways.owner(x, y);
+          if (link || railways.owner(x - 1, y)) stations++;
+          if (!link) continue;
+          const [from, to] = link.stations;
+          const { x: sx, y: sy } = from;
+          const fromChunk = chunkOf({ wx: (sx - 5) * 16, wy: (sy - 4.5) * 16 });
+          const plans = generator.quests?.(...fromChunk).filter((q) => q.kind === "suitcase");
+          expect(plans).toHaveLength(1);
+          const plan = required(plans?.[0]);
+          found.add(plan.id);
+          expect(plan.name).toBe(`Suitcase for ${to.town.name}`);
+          expect(plan.handed).toBe("suitcase");
+          const traveller = person(plan, 0);
+          const trail = step(plan, 0).trail;
+          expect(plan.steps).toHaveLength(1);
+          expect(step(plan, 0)).toMatchObject({ do: "give", result: { item: "suitcase" } });
+          expect(chunkOf(plan.giver)).toEqual(fromChunk);
+          expect(chunkOf(traveller)).not.toEqual(fromChunk);
+          expect(
+            generator.quests?.(...chunkOf(traveller)).filter((q) => q.kind === "suitcase"),
+          ).toEqual([]);
+          for (const [actor, { platform }] of [
+            [plan.giver, from],
+            [traveller, to],
+          ] as const) {
+            expectClearGround(generator, actor);
+            expect(actor.wx / 16).toBeGreaterThan(platform.minX);
+            expect(actor.wx / 16).toBeLessThan(platform.maxX);
+            expect(actor.wy / 16).toBeGreaterThan(platform.minY);
+            expect(actor.wy / 16).toBeLessThan(platform.maxY);
+            expect(
+              generator.actors?.(...chunkOf(actor)).filter((a) => a.featureId === actor.featureId),
+            ).toEqual([actor]);
+            expect(
+              generator
+                .actorAdditions?.(...chunkOf(actor))
+                .filter((a) => a.featureId === actor.featureId),
+            ).toEqual([actor]);
+          }
+          expect(trail[0]).toEqual({ wx: plan.giver.wx, wy: plan.giver.wy });
+          expect(gap(required(trail.at(-1)), { wx: sx * 16, wy: (sy - 3) * 16 })).toBeLessThan(32);
+          expect(walk(trail)).toBeLessThan(160);
+        }
+      expect(stations).toBe(connected);
+      expect(found.size).toBe(offers);
+    },
+  );
+
+  it("lists the origin and names the destination on a Map showing just the starting platform", () => {
+    const world = regionalWorld(2026);
+    const generator = createGenerator(createDescriptor("regional", world.seed));
+    const { railways } = generator.terrain as NaturalStrategy;
+    const start = required(railways.start());
+    const map = overviewSteps(world, {
+      bounds: { minX: start.x - 16, minY: start.y - 8, maxX: start.x + 16, maxY: start.y + 8 },
+      detail: "region",
+      sampleStep: 4,
+      limits: QUERY_LIMITS,
+    });
+    let result = map.next();
+    while (!result.done) result = map.next();
+    expect(result.value.outings?.filter((p) => p.kind === "quest")).toEqual([
+      expect.objectContaining({ name: "Mapleford · Suitcase for Fernstead", kind: "quest" }),
+    ]);
+  });
+});
+
 describe("mail rounds", () => {
   it("fits three streamed blue boxes and a short walk at all 29 sampled postal sites", () => {
     const offered = { post: 0, "postal-depot": 0 };

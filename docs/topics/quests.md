@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, and Mail round at nearly every postal site. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, and Forgotten suitcase on eastbound rail links. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -26,6 +26,8 @@ Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
 sample, covering 19 parcel depots and 10 post offices.
+Forgotten suitcase is offered in 24 of those 54 towns, including 24 of the 38
+towns with a rail connection. Each admitted link has one eastbound offer.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -284,9 +286,35 @@ once the letter is posted, including at added boxes. Each addition has a stable
 identity based on the quest and its location, streamed like the original blue
 boxes.
 
+## Forgotten suitcase
+
+Find **Mapleford · Suitcase for Fernstead**, or the equivalent for another
+linked pair, on the Map. The offer stands near where a fresh world starts on
+the west town's platform.
+
+1. **Help.** The finder holds a brown suitcase with a blue tag and says
+   "Someone forgot a suitcase!" Accept to carry it overhead.
+2. **Travel.** "Take the train to Fernstead!" Gold dots lead to the middle of
+   the platform. The chip shows a suitcase and a blue train, and a train arrow
+   on the screen edge points toward the traveller's station. Ride the shuttle
+   or reach the other platform by any route, including the Map. The suitcase
+   and guidance stay with the quest if you save and reopen between towns.
+3. **Give.** The traveller on the destination platform has a gold question
+   mark. Press Give with Interact (E, controller Y, or tap). Any co-op player
+   can do the handoff. "My suitcase! Thank you!" plays with the usual quest
+   chime, five gems appear by the traveller, and the suitcase stays with them
+   after reopening. The completed offer leaves the Map.
+
+The planner uses the two platforms from each admitted railway link. It offers
+one delivery from west to east so the spawn platform can introduce the quest
+and each link has only one pair of quest actors. Both people wait clear of
+the rails and station furniture. The dots end on the boarding platform. The
+edge arrow covers the rest of the distance and the question mark takes over
+in view of the traveller.
+
 ## Shared rules
 
-There is no timer and no way to fail. Each quest happens once per town, and
+There is no timer and no way to fail. Each offer can be completed once, and
 several can be under way at once: each has its own chip, as many as the view
 has room for. Progress is shared: in co-op any player can take any step.
 
@@ -325,10 +353,12 @@ have two people with different quests.
   `gather, give`; planting is one `use` with a sapling handed over on accepting,
   lighting is one `use` at three lanterns with a taper handed over on accepting,
   Teddy clinic is `give, take, give` with the torn teddy handed over on accepting,
-  and Mail round is one `use` at three mailboxes with letters handed over on accepting.
+  Mail round is one `use` at three mailboxes with letters handed over on accepting,
+  and Forgotten suitcase is one `give` with the suitcase handed over on accepting.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
-  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`) only labels the formula a
+  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
+  `suitcase`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -359,7 +389,8 @@ have two people with different quests.
   authority keeps resolving the recipient after completion, including
   when the actor streams back in. The item is derived from `progress` and
   the plan. A `give` can also name a `destination` picture for the tracker
-  and edge arrow.
+  and edge arrow. The step's trail can cover the local approach while the
+  arrow points to its final spot in another town.
 - **A plan can set its feedback.** `feedback.quiet` uses a soft note in place
   of stars and the ordinary chimes, rising as a step's things are finished.
   `feedback.thanks` sets the closing spoken line.
@@ -414,6 +445,11 @@ have two people with different quests.
   stands under the tree, so it needs no home. Givers, friends and keepers are ordinary generated actors, each
   listed in its own chunk (also in `actorAdditions`, so visited worlds gain
   them). The lost pet is the park's existing dog or cat, never a second one.
+  For the suitcase, both platform chunks can reconstruct their actors from
+  the same rail link. Discovery and saved-plan lookup remain keyed to the
+  giver's chunk. An accepted quest keeps its full view, including the planned
+  destination, when both actor ids are absent. The recipient can stream in
+  and resolve independently on the far platform.
 - **Replication is one message.** `sync-quests` carries every known quest whole
   whenever one changes, applied in order with the stream's other sync messages
   by game and lab replicas alike. Actor ids are included only while those actors
@@ -449,6 +485,9 @@ have two people with different quests.
 - `generation/regional/MailRoundQuest.ts` selects the postal frontage, existing
   and added mailboxes, and short sidewalk routes. `TownQuests.ts` feeds the
   chosen additions to the ordinary prop streaming path.
+- `generation/regional/SuitcaseQuest.ts` plans the cross-town delivery from a
+  `RailwayPlanner` link. `Generator.ts` streams people at each platform and
+  `OverviewVenues.ts` lists the offer even when the town blocks are off the Map.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion and reward, save and views.
   `server/QuestFriends.ts`: a called friend following, lost, arrived and staying.
@@ -467,7 +506,7 @@ have two people with different quests.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
-  `teddy-clinic` or `mail-round`). When it stops early it
+  `teddy-clinic`, `mail-round` or `suitcase`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -573,6 +612,15 @@ have two people with different quests.
   the new residential boxes and the capture reported no page errors or
   missing responses. All 776 focused tests, typecheck, changed-file Biome
   and both inventory generators passed.
+- Forgotten suitcase was played by keyboard from Mapleford to Fernstead
+  (seed 2026) in bundled Chromium, using the Map for the trip. The captures
+  show the spawn offer, boarding dots, train arrow, Give prompt and returned
+  suitcase. No page errors or missing responses. Generator tests check the
+  24 sampled links and the Map around the spawn platform. The real server
+  tests check two fresh spawns, refused premature and distant actions,
+  reopening between towns, a guest handoff with the giver unloaded, and
+  one reward and a lasting suitcase after reopening again. All 764 focused
+  tests, typecheck, changed-file Biome and both inventory generators passed.
 
 ## Gaps and next work
 
@@ -638,7 +686,10 @@ have two people with different quests.
 - **A led cat uses the dog's following rules.** It walked home in the server
   test and one browser run; its walk animation at that pace was not reviewed.
 - **A new world must begin near a quest.** New worlds start at a railway
-  station; the fresh-start test covers two seeds.
+  station, beside the suitcase offer when there is a generated rail link.
+  The fresh-start test covers two seeds.
+- **Suitcase play review.** A full roof ride with the suitcase, physical
+  controller and touch, and audible speech and chimes await hands-on review.
 - **More quests.** With the step list, a new quest is a new list of steps.
   Candidates that reuse `take` and `use`: a wrench on a broken-down car.
   Candidates with a new verb: rounding up chicks (several followers to

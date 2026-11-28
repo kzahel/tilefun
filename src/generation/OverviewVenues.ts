@@ -1,3 +1,5 @@
+import type { QuestPlan } from "../quests/Quest.js";
+import type { RailLine } from "../railway/RailwayPlanner.js";
 import type { MapDestination, OverviewResult } from "./Overview.js";
 import { constructionYard } from "./regional/ConstructionYard.js";
 import type { DenseDistrictSource } from "./regional/DenseDistrictSource.js";
@@ -10,6 +12,7 @@ import {
   type RegionalRequest,
   type RegionalResult,
 } from "./regional/RegionalPlanner.js";
+import { suitcaseQuest } from "./regional/SuitcaseQuest.js";
 import { planQuests } from "./regional/TownQuests.js";
 import { vehicleDepot } from "./regional/VehicleDepotPlanner.js";
 import type { RegionalWorld } from "./regional/WorldDescriptor.js";
@@ -73,21 +76,29 @@ function questPlaces(
   nature: NaturalLandscape,
   bounds: RegionalRequest["bounds"],
   limit: number,
+  railways: readonly RailLine[],
 ): MapDestination[] {
   const places: MapDestination[] = [];
+  const add = (townName: string, quest: QuestPlan) => {
+    const x = quest.giver.wx / 16 - 1,
+      y = quest.giver.wy / 16 + 2;
+    if (places.length < limit && intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y }))
+      places.push({
+        id: quest.id,
+        name: `${townName} · ${quest.name}`,
+        kind: "quest",
+        arrival: { x, y },
+      });
+  };
+  // The platform can be visible even when the town blocks are off the map.
+  for (const line of railways) {
+    if (places.length >= limit) break;
+    add(line.stations[0].town.name, suitcaseQuest(line, nature.world.seed));
+  }
   for (const town of towns) {
-    const plan = places.length < limit ? districts.owner(town.owner.cx, town.owner.cy) : null;
-    for (const quest of plan ? planQuests(plan, nature.world.seed) : []) {
-      const x = quest.giver.wx / 16 - 1,
-        y = quest.giver.wy / 16 + 2;
-      if (places.length < limit && intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y }))
-        places.push({
-          id: quest.id,
-          name: `${town.name} · ${quest.name}`,
-          kind: "quest",
-          arrival: { x, y },
-        });
-    }
+    if (places.length >= limit) break;
+    const plan = districts.owner(town.owner.cx, town.owner.cy);
+    if (plan) for (const quest of planQuests(plan, nature.world.seed)) add(town.name, quest);
   }
   return places;
 }
@@ -97,11 +108,12 @@ export function* overviewOutings(
   result: RegionalResult,
   nature: NaturalLandscape,
   districts: DenseDistrictSource,
+  railways: readonly RailLine[],
 ) {
   const places = new Map<string, MapDestination>();
   const b = request.bounds;
   const available = request.limits.maxFeatures - result.stats.features;
-  const quests = questPlaces(result.settlements, districts, nature, b, available);
+  const quests = questPlaces(result.settlements, districts, nature, b, available, railways);
   const limit = available - quests.length;
   for (const town of result.settlements) {
     if (places.size >= limit) break;

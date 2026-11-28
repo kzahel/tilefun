@@ -129,7 +129,7 @@ export function* overviewSteps(
       const world = regionalWorld(descriptor.seed);
       const nature = new NaturalLandscape(world, landscape);
       if (result.detail === "region") {
-        outings.push(...(yield* overviewOutings(request, result, nature, source)));
+        outings.push(...(yield* overviewOutings(request, result, nature, source, railways)));
         result.stats.features += outings.length;
         const visible = nature.farms.query(request.bounds).map(farmDestination);
         if (result.stats.features + visible.length <= request.limits.maxFeatures) {

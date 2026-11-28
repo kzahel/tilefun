@@ -398,6 +398,18 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
     ctx.fillRect(-0.085, -0.27, 0.17, 0.56);
     ctx.fillRect(-0.28, -0.075, 0.56, 0.17);
   },
+  suitcase(_ctx, to) {
+    to.rect(-0.15, -0.4, 0.3, 0.23, "#d4a875", 0.05);
+    to.rect(-0.44, -0.24, 0.88, 0.62, "#ad663b", 0.08);
+    for (const x of [-0.29, 0.19]) to.rect(x, -0.24, 0.1, 0.62, "#e7b77d", 0.02);
+    to.rect(0.03, 0.04, 0.23, 0.16, "#94dbdf", 0.03);
+  },
+  train(_ctx, to) {
+    to.rect(-0.18, 0.23, 0.36, 0.2, "#666972", 0.04);
+    to.rect(-0.36, -0.43, 0.72, 0.79, "#347fc0", 0.14);
+    to.rect(-0.24, -0.28, 0.48, 0.29, "#c2edf5", 0.05);
+    for (const x of [-0.2, 0.2]) to.oval(x, 0.16, 0.064, 0.064, "#ffe5a1");
+  },
 };
 
 /** A thirsty flower: a bent stem and a brown head hanging down. */

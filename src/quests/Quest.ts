@@ -51,7 +51,8 @@ export type QuestKind =
   | "plant-tree"
   | "light-lanterns"
   | "teddy-clinic"
-  | "mail-round";
+  | "mail-round"
+  | "suitcase";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -96,6 +97,8 @@ export const QUEST_ITEMS = {
   clinic: { name: "A clinic" },
   letters: { name: "Letters" },
   "mailbox-flag": { name: "A raised mailbox flag" },
+  suitcase: { name: "A suitcase" },
+  train: { name: "A train" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
