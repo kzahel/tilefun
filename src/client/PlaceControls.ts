@@ -1,5 +1,4 @@
-import { type FarmRequest, farmChoice, farmGateChoice } from "../farming/FarmInteraction.js";
-import { postalChoice } from "../farming/PostalInteraction.js";
+import type { FarmRequest } from "../farming/FarmInteraction.js";
 import type { ActionManager } from "../input/ActionManager.js";
 import { actionHint, type KeyHint } from "../input/InputHints.js";
 import type { TouchMovementMode } from "../input/TapMovement.js";
@@ -12,7 +11,7 @@ import type { CarDrivingStyle } from "../traffic/CarControls.js";
 import { DoorControl } from "../ui/DoorControl.js";
 import { FarmControl } from "../ui/FarmControl.js";
 import { HotbarControl, heldStep } from "../ui/HotbarControl.js";
-import type { DoorRequest, VehicleRequest } from "../ui/PlacePrompts.js";
+import { type DoorRequest, type VehicleRequest, worldInteraction } from "../ui/PlacePrompts.js";
 import { VehicleControl } from "../ui/VehicleControl.js";
 import type { RemoteStateView } from "./ClientStateView.js";
 import type { DoorPresentation } from "./DoorPresentation.js";
@@ -49,8 +48,8 @@ export type PlaceRequest =
   | InventoryRequest;
 
 /**
- * E/F place controls: the vehicle prompt (enter, exit, call a train, equipment)
- * takes precedence over the door prompt; door walk-through follows movement.
+ * E/F place controls: vehicle and world actions claim Interact ahead of a door.
+ * Door walk-through follows movement independently of the Interact prompt.
  * Seat 0's are page controls (inside its view in split screen); guests' are
  * their own keys or pads with prompts in their views (`GuestPlaces`).
  */
@@ -101,11 +100,10 @@ export class PlaceControls {
         if (host.playing && !host.inputBlocked) this.vehicle.activateEquipment();
       }),
       actions.on("enter_place", () => {
-        if (!host.playing || host.inputBlocked) return;
+        if (!host.playing || host.inputBlocked || host.doorPresentation.busy) return;
         if (this.vehicle.activate()) return;
+        if (!host.storagePaused && !host.overlayOpen && this.farm.activate()) return;
         this.door.activate();
-        if (!host.storagePaused && !host.doorPresentation.busy && !host.overlayOpen)
-          this.farm.activate();
       }),
     ];
   }
@@ -147,24 +145,20 @@ export class PlaceControls {
       host.movementMode,
       host.carDriving,
     );
+    const interaction =
+      placeAllowed && !vehiclePrompt ? worldInteraction(view, quest, view.inventory) : undefined;
     const doorPrompt = this.door.update(
-      host.stateView,
-      !vehiclePrompt && ready && !host.overlayOpen,
+      view,
+      ready && host.playing && !host.overlayOpen,
       host.movement,
       dt,
       busy || host.inputBlocked,
+      !vehiclePrompt && !interaction?.request,
     );
     const walking = ready && this.hotbarAllowed;
     this.hotbar.update(view.inventory, walking, walking, dt);
     this.hotbar.hold(heldStep(this.actions), dt);
-    this.farm.update(
-      placeAllowed && !vehiclePrompt && !doorPrompt
-        ? (quest ??
-            postalChoice(view.playerEntity, view.props, view.inventory) ??
-            farmGateChoice(view.playerEntity, view.props) ??
-            farmChoice(view.playerEntity, view.entities, view.inventory))
-        : undefined,
-    );
+    this.farm.update(doorPrompt || host.doorPresentation.busy ? undefined : interaction);
     this.guests.update(dt, ready);
     this.placeInHostView();
   }

@@ -11999,7 +11999,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:173"
+          "source": "src/server/RealmWildlife.ts:175"
         },
         {
           "system": "Gameplay",
@@ -12971,7 +12971,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:175"
+          "source": "src/server/RealmWildlife.ts:177"
         },
         {
           "system": "Gameplay",
@@ -13153,7 +13153,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:175"
+          "source": "src/server/RealmWildlife.ts:177"
         },
         {
           "system": "Gameplay",
@@ -13363,7 +13363,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/ui/PlacePrompts.ts:134"
+          "source": "src/ui/PlacePrompts.ts:159"
         }
       ]
     },
@@ -13913,7 +13913,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/ui/PlacePrompts.ts:133"
+          "source": "src/ui/PlacePrompts.ts:158"
         }
       ]
     },
@@ -33701,7 +33701,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:173"
+          "source": "src/server/RealmWildlife.ts:175"
         },
         {
           "system": "Gameplay",
@@ -37431,7 +37431,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/PlayScene.ts:582"
+          "source": "src/scenes/PlayScene.ts:583"
         },
         {
           "system": "Gameplay",
@@ -37487,7 +37487,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/PlayScene.ts:582"
+          "source": "src/scenes/PlayScene.ts:583"
         },
         {
           "system": "Gameplay",
@@ -37539,7 +37539,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/PlayScene.ts:582"
+          "source": "src/scenes/PlayScene.ts:583"
         },
         {
           "system": "Gameplay",
@@ -39393,7 +39393,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/audio/AnimalAudio.ts:70"
+          "source": "src/audio/AnimalAudio.ts:79"
         },
         {
           "system": "Gameplay",
@@ -39675,6 +39675,10 @@
         },
         {
           "system": "Gameplay",
+          "source": "src/audio/AnimalAudio.ts:199"
+        },
+        {
+          "system": "Gameplay",
           "source": "src/audio/AnimalVoice.ts:32"
         },
         {
@@ -39739,6 +39743,10 @@
         },
         {
           "system": "Gameplay",
+          "source": "src/server/ordinaryAI.ts:21"
+        },
+        {
+          "system": "Gameplay",
           "source": "src/server/testing/ReplicationDeliveryHarness.ts:24"
         },
         {
@@ -39795,23 +39803,27 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/GardenWork.ts:16"
+          "source": "src/wildlife/GardenWork.ts:17"
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/GardenWork.ts:86"
+          "source": "src/wildlife/GardenWork.ts:30"
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/GardenWork.ts:90"
+          "source": "src/wildlife/GardenWork.ts:96"
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/GardenWork.ts:238"
+          "source": "src/wildlife/GardenWork.ts:100"
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/GardenWork.ts:247"
+          "source": "src/wildlife/GardenWork.ts:108"
+        },
+        {
+          "system": "Gameplay",
+          "source": "src/wildlife/GardenWork.ts:253"
         },
         {
           "system": "Gameplay",
@@ -39985,7 +39997,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/predatorAI.ts:98"
+          "source": "src/wildlife/predatorAI.ts:99"
         }
       ]
     },
@@ -40709,7 +40721,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/audio/AnimalAudio.ts:66"
+          "source": "src/audio/AnimalAudio.ts:75"
         },
         {
           "system": "Gameplay",
@@ -40769,7 +40781,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/PlayScene.ts:499"
+          "source": "src/scenes/PlayScene.ts:500"
         },
         {
           "system": "Gameplay",
@@ -41711,7 +41723,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:175"
+          "source": "src/server/RealmWildlife.ts:177"
         },
         {
           "system": "Gameplay",
@@ -41897,7 +41909,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:175"
+          "source": "src/server/RealmWildlife.ts:177"
         },
         {
           "system": "Gameplay",
@@ -42119,7 +42131,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/ui/PlacePrompts.ts:134"
+          "source": "src/ui/PlacePrompts.ts:159"
         }
       ]
     },

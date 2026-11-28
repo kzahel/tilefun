@@ -122,7 +122,12 @@ for (const kind of ["butcher", "condo-bay"]) {
       seed: 2026,
       preset: "temperate-v1",
     };
-    const arrival = { x: door.outside.wx / 16, y: (door.outside.wy + 48) / 16, generation };
+    const diagonalApproach = kind === "butcher";
+    const arrival = {
+      x: (door.outside.wx - (diagonalApproach ? 14 : 0)) / 16,
+      y: (door.outside.wy + (diagonalApproach ? 26 : 48)) / 16,
+      generation,
+    };
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(
@@ -188,21 +193,13 @@ for (const kind of ["butcher", "condo-bay"]) {
         return entities;
       };
     });
-    // Clear the arrival latch with real movement before making a fresh approach.
-    await page.keyboard.down("KeyS");
-    await page.waitForFunction(
-      (y) =>
-        (
-          document.querySelector("#game") as unknown as {
-            __game: import("../src/client/GameTestHooks.js").GameTestHooks;
-          }
-        ).__game.stateView.playerEntity.position.wy > y,
-      door.outside.wy + 64,
-    );
-    await page.keyboard.up("KeyS");
+    // The butcher starts inside prompt range so it can approach diagonally
+    // from the sidewalk as soon as the world is ready.
+    if (diagonalApproach) await page.keyboard.down("KeyD");
     await page.keyboard.down("KeyW");
     const fade = page.locator('[data-door-fade="true"]');
     await expect(fade).toHaveAttribute("data-stage", "depart");
+    if (diagonalApproach) await page.keyboard.up("KeyD");
     await page.keyboard.up("KeyW");
     await page.screenshot({ path: `/tmp/tilefun-auto-door-${kind}-opening.png` });
     await expect(page.locator("#game")).toHaveAttribute("data-interior", /interior-v1/);

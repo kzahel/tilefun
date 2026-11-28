@@ -104,12 +104,15 @@ describe("door choice", () => {
       expect(choice, type).toMatchObject({
         request: { type: "enter-building", featureId: id, doorId: "street" },
         label,
-        nearby: [`${id}:street`],
-        threshold: null,
+        occupiedThresholds: [],
+        approach: { key: `${id}:street`, reached: false },
       });
       // Standing in the doorway (and authority agreeing) makes it the threshold.
       const there = seatView(door.wx, door.wy, { props: [prop] });
-      expect(doorChoice(there, true).threshold, type).toBe(`${id}:street`);
+      expect(doorChoice(there, true).approach, type).toEqual({
+        key: `${id}:street`,
+        reached: true,
+      });
     }
     const house = building("prop-country-house", "farmstead:0:0:east:house");
     expect(doorChoice(seatView(100, 160, { props: [house] }), true).request).toBeNull();
@@ -119,8 +122,8 @@ describe("door choice", () => {
     expect(doorChoice(seatView(100, 110, { props: [house] }), false)).toEqual({
       request: null,
       label: "",
-      nearby: [],
-      threshold: null,
+      occupiedThresholds: [],
+      approach: null,
     });
   });
 
@@ -138,11 +141,12 @@ describe("door choice", () => {
     expect(doorChoice(view, true)).toMatchObject({
       request: { type: "exit-building", doorId: "street" },
       label: "Return to street",
-      nearby: ["street"],
+      occupiedThresholds: [],
+      approach: { key: "street", reached: false },
     });
     expect(doorChoice(seatView(INTERIOR_EXIT.wx, 40, { interior }), true).request).toBeNull();
     const there = seatView(INTERIOR_EXIT.wx, INTERIOR_EXIT.wy, { interior });
-    expect(doorChoice(there, true).threshold).toBe("street");
+    expect(doorChoice(there, true).approach).toEqual({ key: "street", reached: true });
   });
 });
 
@@ -163,7 +167,8 @@ describe("door walk", () => {
     expect(steps(20, true)).toBe(false); // locked: the approach starts over
     // The lock reset the approach, so a seat standing at the door must step away first.
     expect(steps(20)).toBe(false);
-    walk.update(far, doorChoice(far, true), true, false, up, 1 / 60);
+    const beside = seatView(100, 116, { props: [prop] });
+    walk.update(beside, doorChoice(beside, true), true, false, up, 1 / 60);
     expect(steps(7)).toBe(true);
   });
 

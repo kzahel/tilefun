@@ -1,5 +1,4 @@
-import { type FarmChoice, farmChoice, farmGateChoice } from "../farming/FarmInteraction.js";
-import { postalChoice } from "../farming/PostalInteraction.js";
+import type { FarmChoice } from "../farming/FarmInteraction.js";
 import { cssRegion, pageInset } from "../input/ViewRect.js";
 import type { QuestChoice } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
@@ -10,12 +9,14 @@ import { sharedGuestRegion } from "../session/SharedScreenCamera.js";
 import { HotbarControl, heldStep } from "../ui/HotbarControl.js";
 import {
   type DoorChoice,
+  type DoorRequest,
   DoorWalk,
   doorChoice,
   type PlaceView,
   type VehicleChoice,
   type VehicleRequest,
   vehicleChoice,
+  worldInteraction,
 } from "../ui/PlacePrompts.js";
 import type { DoorPresentation } from "./DoorPresentation.js";
 import type { PlaceRequest } from "./PlaceControls.js";
@@ -130,12 +131,18 @@ class GuestPlace {
     this.vehicle = vehicleChoice(view, ready && host.playing && !quest?.driver);
     if (this.vehicleLocked || host.overlayOpen || this.forks !== seat.forkliftControlsId)
       seat.forkliftControlsId = undefined;
-    const doorAllowed =
-      !this.vehicle.request && !this.vehicle.equipment && ready && !host.overlayOpen;
-    this.door = doorChoice(view, doorAllowed);
+    const vehiclePrompt = !!this.vehicle.request || !!this.vehicle.equipment;
+    const interaction =
+      placeAllowed && !vehiclePrompt ? worldInteraction(view, quest, inventory) : undefined;
+    const doorAllowed = ready && host.playing && !host.overlayOpen;
+    const door = doorChoice(view, doorAllowed);
+    this.door = !vehiclePrompt && !interaction?.request ? door : null;
     const walking = seat.composer.lastMovement;
-    if (this.walk.update(view, this.door, doorAllowed, busy || host.inputBlocked, walking, dt))
-      this.goThrough(true);
+    if (
+      this.walk.update(view, door, doorAllowed, busy || host.inputBlocked, walking, dt) &&
+      door.request
+    )
+      this.goThrough({ ...door.request, walkThrough: true });
     this.hotbarReady = ready && !view.editorEnabled && view.playerEntity.parentId === undefined;
     const allowed = this.hotbarAllowed;
     this.hotbar.update(inventory, !!region && !!sync && allowed, allowed, dt);
@@ -148,14 +155,9 @@ class GuestPlace {
         cssRegion(host.canvas, region).width,
       );
     }
-    this.farm =
-      placeAllowed && doorAllowed && !this.door.request
-        ? (quest ??
-          postalChoice(view.playerEntity, view.props, inventory) ??
-          farmGateChoice(view.playerEntity, view.props) ??
-          farmChoice(view.playerEntity, view.entities, inventory))
-        : undefined;
-    const key = this.vehicle.key || JSON.stringify(this.door.request ?? this.farm?.request ?? null);
+    this.farm = this.door?.request || host.doorPresentation.busy ? undefined : interaction;
+    const key =
+      this.vehicle.key || JSON.stringify(this.door?.request ?? this.farm?.request ?? null);
     if (key !== this.targetKey) {
       this.status = "";
       this.targetKey = key;
@@ -169,7 +171,7 @@ class GuestPlace {
     this.seat.prompts = [];
   }
 
-  /** The vehicle prompt claims the key ahead of the door, as seat 0's does. */
+  /** Vehicle and world actions claim Interact ahead of the door. */
   private enter(): void {
     const { host } = this;
     if (!host.playing || host.inputBlocked || this.seat.forkliftControlsId !== undefined) return;
@@ -181,7 +183,7 @@ class GuestPlace {
         void this.run(farm).catch((error: Error) => {
           if (this.targetKey === key) this.status = error.message;
         });
-      } else this.goThrough(false);
+      } else if (this.door?.request) this.goThrough(this.door.request);
       return;
     }
     if (!this.vehicleLocked) this.board(request);
@@ -236,13 +238,12 @@ class GuestPlace {
 
   /** The device goes through together; a walk keeps the last directional input
    * for the authority's approach check, so no still command goes first. */
-  private goThrough(walkThrough: boolean): void {
+  private goThrough(request: DoorRequest): void {
     const { host } = this;
-    const request = this.door?.request;
-    if (!request || this.busy || host.doorPresentation.busy) return;
-    host.clearPlayInput(!walkThrough);
-    if (walkThrough) host.doorPresentation.begin();
-    this.run({ ...request, ...(walkThrough ? { walkThrough: true } : {}) }).catch((error) => {
+    if (this.busy || host.doorPresentation.busy) return;
+    host.clearPlayInput(!request.walkThrough);
+    if (request.walkThrough) host.doorPresentation.begin();
+    this.run(request).catch((error) => {
       host.doorPresentation.cancel();
       this.status = String(error);
     });

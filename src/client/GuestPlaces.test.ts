@@ -7,6 +7,7 @@ import type { Entity } from "../entities/Entity.js";
 import { createPerson1 } from "../entities/Person.js";
 import { createPlayer } from "../entities/Player.js";
 import type { Prop } from "../entities/Prop.js";
+import { FARM_EGG } from "../farming/FarmActors.js";
 import { ActionManager } from "../input/ActionManager.js";
 import { seatKeyMap } from "../input/KeyboardSchemes.js";
 import { PadActions } from "../input/PadActions.js";
@@ -15,8 +16,8 @@ import type { QuestView } from "../quests/Quest.js";
 import { DeviceSeats } from "../session/DeviceSeats.js";
 import { composeDeviceTick } from "../session/DeviceTick.js";
 import { createVehicle } from "../traffic/Vehicle.js";
-import type { DoorRequest, VehicleRequest } from "../ui/PlacePrompts.js";
 import { GuestPlaces, type GuestPlacesHost } from "./GuestPlaces.js";
+import type { PlaceRequest } from "./PlaceControls.js";
 
 const DT = 1 / 60;
 const requester = async () => ({}) as never;
@@ -57,7 +58,7 @@ async function harness() {
   };
   const seats = new DeviceSeats();
   const order: string[] = [];
-  const requests: { message: DoorRequest | VehicleRequest; seat: number }[] = [];
+  const requests: { message: PlaceRequest; seat: number }[] = [];
   let reject: Error | undefined;
   const presentation = {
     busy: false,
@@ -86,7 +87,7 @@ async function harness() {
     clearPlayInput: vi.fn((sendNeutral?: boolean) => {
       order.push(`clear:${sendNeutral ?? true}`);
     }),
-    request: vi.fn(async (message: DoorRequest | VehicleRequest, seat: number) => {
+    request: vi.fn(async (message: PlaceRequest, seat: number) => {
       order.push(`request:${message.type}`);
       requests.push({ message, seat });
       if (reject) {
@@ -479,6 +480,20 @@ describe("guests' place controls (226)", () => {
     expect(walk.order).toEqual(["clear:false", "begin", "request:enter-building"]);
   });
 
+  it("a guest's Interact uses the nearby farm action at a door", async () => {
+    const h = await harness();
+    h.replica.props.push(house);
+    h.guest.position = { wx: 100, wy: 118 };
+    h.replica.entities.push({ ...createPlayer(87, 118), type: FARM_EGG, id: 5 });
+    h.step();
+    expect(h.seat.prompts[0]).toBe("Break egg · '");
+    h.press("Quote");
+    await h.settle();
+    expect(h.requests).toEqual([
+      { message: { type: "farm-action", action: "break-egg", entityId: 5 }, seat: 1 },
+    ]);
+  });
+
   it("a refused request shows in its view until its target changes; a failed walk lifts the veil", async () => {
     const h = await harness();
     const car = { ...createVehicle("compact-1", 416, 100), id: 7 };
@@ -549,12 +564,6 @@ describe("guests' place controls (226)", () => {
     h.step();
     expect(h.seat.prompts).toEqual(["Drive car · '"]);
     h.press("Quote");
-    await h.settle();
-    expect(h.requests.map((r) => r.message.type)).toEqual(["enter-vehicle"]);
-    // Walking into the doorway beside the car does not go through either.
-    h.guest.position = { wx: 100, wy: 104 };
-    h.seat.composer.lastMovement = { dx: 0, dy: -1 };
-    h.step(20);
     await h.settle();
     expect(h.requests.map((r) => r.message.type)).toEqual(["enter-vehicle"]);
     h.replica.entities.pop();

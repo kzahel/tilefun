@@ -29,7 +29,7 @@ export function atDoorThreshold(
   approachSlack = 0,
 ) {
   const forward = entering ? door.wy - position.wy : position.wy - door.wy;
-  return Math.abs(position.wx - door.wx) <= 8 && forward >= -12 - approachSlack && forward <= 12;
+  return Math.abs(position.wx - door.wx) <= 12 && forward >= -12 - approachSlack && forward <= 12;
 }
 /** Authority accepts a walking approach up to one tile behind the threshold, never sideways. */
 export const DOOR_APPROACH_LEAD = TILE_SIZE;
@@ -54,12 +54,13 @@ export function doorwayReached(
   );
 }
 export function towardDoor(dx: number, dy: number, entering: boolean) {
-  return (
-    Number.isFinite(dx) &&
-    Number.isFinite(dy) &&
-    Math.abs(dx) < 0.5 &&
-    (entering ? dy < -0.5 : dy > 0.5)
-  );
+  const forward = entering ? -dy : dy;
+  return Number.isFinite(forward) && forward >= 0.2 && Math.abs(dx) <= forward;
+}
+
+export interface DoorApproachTarget {
+  key: string;
+  reached: boolean;
 }
 
 /** A fresh approach is required after spawn, realm changes, or any attempted trip. */
@@ -75,26 +76,26 @@ export class DoorApproach {
     this.candidate = "";
   }
   update(
-    nearby: readonly string[],
-    threshold: string | null,
+    occupiedThresholds: readonly string[],
+    target: DoorApproachTarget | null,
     toward: boolean,
     dt: number,
   ): boolean {
     if (!this.initialized) {
-      for (const key of nearby) this.blocked.add(key);
+      for (const key of occupiedThresholds) this.blocked.add(key);
       this.initialized = true;
     }
-    for (const key of this.blocked) if (!nearby.includes(key)) this.blocked.delete(key);
-    if (!threshold || !toward || this.blocked.has(threshold)) {
+    for (const key of this.blocked) if (!occupiedThresholds.includes(key)) this.blocked.delete(key);
+    if (!target || !toward || this.blocked.has(target.key)) {
       this.intentTime = 0;
       this.candidate = "";
       return false;
     }
-    if (this.candidate !== threshold) this.intentTime = 0;
-    this.candidate = threshold;
+    if (this.candidate !== target.key) this.intentTime = 0;
+    this.candidate = target.key;
     this.intentTime += Math.min(dt, 0.05);
-    if (this.intentTime < 0.1) return false;
-    this.blocked.add(threshold);
+    if (!target.reached || this.intentTime < 0.1) return false;
+    this.blocked.add(target.key);
     this.intentTime = 0;
     return true;
   }

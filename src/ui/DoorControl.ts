@@ -31,10 +31,12 @@ export class DoorControl {
     movement: { dx: number; dy: number },
     dt: number,
     locked: boolean,
+    showPrompt: boolean,
   ): boolean {
     const choice = doorChoice(view, allowed);
-    this.request = choice.request;
-    if (this.walk.update(view, choice, allowed, locked, movement, dt)) this.activate(true);
+    this.request = showPrompt ? choice.request : null;
+    if (this.walk.update(view, choice, allowed, locked, movement, dt) && choice.request)
+      this.travel({ ...choice.request, walkThrough: true });
     this.button.hidden = !this.request;
     const hint = actionHint("enter_place", this.keyHint);
     const label = choice.label && hint ? `${choice.label} · ${hint}` : choice.label;
@@ -46,11 +48,14 @@ export class DoorControl {
   place(inset: PageInset): void {
     shift(this.root, inset.left, -inset.bottom);
   }
-  activate(walkThrough = false): void {
-    if (!this.request || this.busy) return;
+  activate(): void {
+    if (this.request && !this.button.disabled) this.travel(this.request);
+  }
+  private travel(request: DoorRequest): void {
+    if (this.busy) return;
     this.busy = true;
     this.status.textContent = "";
-    void this.send({ ...this.request, ...(walkThrough ? { walkThrough: true } : {}) })
+    void this.send(request)
       .catch((error) => {
         this.status.textContent = String(error);
       })

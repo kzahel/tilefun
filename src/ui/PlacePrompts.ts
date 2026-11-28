@@ -1,10 +1,20 @@
 import type { ClientStateView } from "../client/ClientStateView.js";
+import { farmChoice, farmGateChoice } from "../farming/FarmInteraction.js";
+import { postalChoice } from "../farming/PostalInteraction.js";
 import { buildingRecipe } from "../generation/regional/BuildingRecipes.js";
 import { civicBuilding } from "../generation/regional/CivicBuildings.js";
 import { buildingDoors, exteriorDoors } from "../interiors/BuildingDoors.js";
-import { DoorApproach, doorwayReached, towardDoor } from "../interiors/DoorTraversal.js";
-import { type QuestView, questDone } from "../quests/Quest.js";
+import {
+  atDoorThreshold,
+  DoorApproach,
+  type DoorApproachTarget,
+  doorwayReached,
+  towardDoor,
+} from "../interiors/DoorTraversal.js";
+import type { Inventory } from "../inventory/Inventory.js";
+import { type QuestChoice, type QuestView, questDone } from "../quests/Quest.js";
 import { nearestStationBench } from "../railway/StationBench.js";
+import { quantizeAxis } from "../shared/binaryCodec.js";
 import { isExcavator } from "../traffic/Excavator.js";
 import { isForklift } from "../traffic/Forklift.js";
 import { isMobileCrane } from "../traffic/MobileCrane.js";
@@ -23,6 +33,19 @@ export type PlaceView = Pick<
   ClientStateView,
   "playerEntity" | "entities" | "props" | "editorEnabled" | "interior" | "serverPlayerPosition"
 > & { quests?: readonly QuestView[] };
+
+export function worldInteraction(
+  { playerEntity, props, entities }: PlaceView,
+  quest: QuestChoice | undefined,
+  inventory: Inventory | undefined,
+) {
+  return (
+    quest ??
+    postalChoice(playerEntity, props, inventory) ??
+    farmGateChoice(playerEntity, props) ??
+    farmChoice(playerEntity, entities, inventory)
+  );
+}
 
 export type VehicleRequest =
   | { type: "call-train"; benchId: number }
@@ -121,11 +144,13 @@ export interface DoorChoice {
   readonly request: DoorRequest | null;
   /** "Enter shop", "Return to street", …; empty without a request. */
   readonly label: string;
-  /** Doors within reach (a fresh approach ignores the ones it started beside). */
-  readonly nearby: readonly string[];
-  /** The doorway the seat stands in, if any (walking into it goes through). */
-  readonly threshold: string | null;
+  /** Doorways underfoot, where spawning or finishing a trip requires a fresh approach. */
+  readonly occupiedThresholds: readonly string[];
+  /** The nearest door can build up walking intent as soon as it is within reach. */
+  readonly approach: DoorApproachTarget | null;
 }
+
+const NO_DOOR: DoorChoice = { request: null, label: "", occupiedThresholds: [], approach: null };
 
 function doorLabel(type: string): string {
   const civic = civicBuilding(type);
@@ -139,42 +164,42 @@ function doorLabel(type: string): string {
 function exitChoice(view: PlaceView, interior: NonNullable<PlaceView["interior"]>): DoorChoice {
   const p = view.playerEntity.position;
   const doors = buildingDoors(interior);
-  const nearby = doors
-    .filter((d) => Math.hypot(p.wx - d.inside.wx, p.wy - d.inside.wy) <= 32)
+  const occupiedThresholds = doors
+    .filter((d) => atDoorThreshold(p, d.inside, false))
     .map((d) => d.id);
   const door = doors
     .map((door) => ({ door, distance: Math.hypot(p.wx - door.inside.wx, p.wy - door.inside.wy) }))
     .filter(({ distance }) => distance <= 40)
     .sort((a, b) => a.distance - b.distance)[0]?.door;
-  if (!door) return { request: null, label: "", nearby, threshold: null };
+  if (!door) return NO_DOOR;
   return {
     request: { type: "exit-building", doorId: door.id },
     label: "Return to street",
-    nearby,
-    threshold: doorwayReached(view, door.inside, false) ? door.id : null,
+    occupiedThresholds,
+    approach: { key: door.id, reached: doorwayReached(view, door.inside, false) },
   };
 }
 
 /** Outside: the nearest building door within reach, on the ground. */
 function enterChoice(view: PlaceView): DoorChoice {
   const p = view.playerEntity.position;
-  const nearby: string[] = [];
-  let choice: DoorChoice = { request: null, label: "", nearby, threshold: null };
-  if ((view.playerEntity.wz ?? 0) > 8) return choice;
+  if ((view.playerEntity.wz ?? 0) > 8) return NO_DOOR;
+  const occupiedThresholds: string[] = [];
+  let choice = NO_DOOR;
   let best = 32;
   for (const prop of view.props) {
     if (!prop.proceduralId) continue;
     for (const door of exteriorDoors(prop)) {
       const distance = Math.hypot(p.wx - door.outside.wx, p.wy - door.outside.wy);
       const key = `${prop.proceduralId}:${door.id}`;
-      if (distance <= 32) nearby.push(key);
+      if (atDoorThreshold(p, door.outside, true)) occupiedThresholds.push(key);
       if (distance > best) continue;
       best = distance;
       choice = {
         request: { type: "enter-building", featureId: prop.proceduralId, doorId: door.id },
         label: doorLabel(prop.type),
-        nearby,
-        threshold: doorwayReached(view, door.outside, true) ? key : null,
+        occupiedThresholds,
+        approach: { key, reached: doorwayReached(view, door.outside, true) },
       };
     }
   }
@@ -182,7 +207,7 @@ function enterChoice(view: PlaceView): DoorChoice {
 }
 
 export function doorChoice(view: PlaceView, allowed: boolean): DoorChoice {
-  if (!allowed) return { request: null, label: "", nearby: [], threshold: null };
+  if (!allowed) return NO_DOOR;
   return view.interior ? exitChoice(view, view.interior) : enterChoice(view);
 }
 
@@ -206,18 +231,17 @@ export class DoorWalk {
     dt: number,
   ): boolean {
     const realmKey = JSON.stringify(view.interior);
-    if (realmKey !== this.realmKey || !allowed || view.editorEnabled || locked)
-      this.approach.reset();
+    const enabled =
+      allowed && !view.editorEnabled && !locked && view.playerEntity.parentId === undefined;
+    if (realmKey !== this.realmKey || !enabled) this.approach.reset();
     this.realmKey = realmKey;
     return (
-      allowed &&
-      !view.editorEnabled &&
-      !locked &&
-      (view.playerEntity.wz ?? 0) <= 1 &&
+      enabled &&
       this.approach.update(
-        choice.nearby,
-        choice.threshold,
-        towardDoor(movement.dx, movement.dy, !view.interior),
+        choice.occupiedThresholds,
+        choice.approach,
+        (view.playerEntity.wz ?? 0) <= 1 &&
+          towardDoor(quantizeAxis(movement.dx), quantizeAxis(movement.dy), !view.interior),
         dt,
       )
     );

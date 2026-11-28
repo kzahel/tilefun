@@ -60,6 +60,9 @@ In outdoor top-down play, paw prints and gold dots sit on the terrain. People,
 vehicles, trees and roofs can cover them. The trail follows the height of each
 ground tile, while the arrow at the edge of the screen stays visible.
 
+When a quest offers an action beside a building entrance, Interact takes the
+quest action. The doorway still works on foot.
+
 ## The lost pet
 
 A neighbour waits on the front path of a home; one of the town park's pets is

@@ -234,11 +234,17 @@ and new furniture families remain separate candidates, not implicit approvals.
 
 ## Automatic doorway traversal
 
-Walking straight toward a door now enters/exits without pressing E. The trigger
-is a narrow 16px-wide threshold with 100ms of directional intent; passing sideways,
-standing nearby and editor movement do not trigger it. Reload/spawn, arrival and
-an attempted crossing require leaving the nearby doorway before another automatic
-crossing. E/the button remain available for explicit interaction.
+Walking toward a door enters or exits without pressing Interact. The trigger
+uses a 24px-wide threshold and 100ms of forward intent, which can build on the
+approach and includes diagonal movement toward the building. Standing still,
+moving sideways or walking in Edit mode never starts a crossing. A player who
+spawns, arrives or attempts a crossing on the threshold must step clear of the
+threshold before walking through it again.
+
+Nearby vehicle, quest, postal and farm actions take precedence over the door
+prompt. Walking through the threshold still works while one of those prompts
+is shown. If the door has the Interact prompt, the key, controller button and
+on-screen prompt all work for explicit travel.
 
 The existing building/door connection selects the shared interior and exact exit.
 The server validates grounded, unmounted play-mode movement and proximity (allowing

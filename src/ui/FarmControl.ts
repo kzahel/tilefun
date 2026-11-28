@@ -73,10 +73,11 @@ export class FarmControl {
     this.text.hidden = !status;
   }
 
-  activate(): void {
+  activate(): boolean {
     const { choice } = this;
     const request = choice?.request;
-    if (!request || this.busy) return;
+    if (!request) return false;
+    if (this.busy) return true;
     this.busy = true;
     this.feedback = "";
     void this.send(request)
@@ -86,6 +87,7 @@ export class FarmControl {
       .finally(() => {
         this.busy = false;
       });
+    return true;
   }
 
   place(inset: PageInset): void {

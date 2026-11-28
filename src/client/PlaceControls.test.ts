@@ -5,22 +5,22 @@
  * and ActionManager run against a minimal DOM stand-in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLAYER_SPEED } from "../config/constants.js";
 import type { Entity } from "../entities/Entity.js";
 import { createPlayer } from "../entities/Player.js";
 import type { Prop } from "../entities/Prop.js";
 import { ActionManager } from "../input/ActionManager.js";
 import { seatKeyMap } from "../input/KeyboardSchemes.js";
 import { ActionSeatInput } from "../input/SeatInput.js";
-import type { TouchMovementMode } from "../input/TapMovement.js";
+import { TapMovement, type TouchMovementMode } from "../input/TapMovement.js";
 import type { QuestView } from "../quests/Quest.js";
 import { DeviceSeats } from "../session/DeviceSeats.js";
 import type { View } from "../session/View.js";
 import type { CarDrivingStyle } from "../traffic/CarControls.js";
 import { createVehicle } from "../traffic/Vehicle.js";
-import type { DoorRequest, VehicleRequest } from "../ui/PlacePrompts.js";
 import type { RemoteStateView } from "./ClientStateView.js";
 import type { DoorPresentation } from "./DoorPresentation.js";
-import { PlaceControls, type PlaceControlsHost } from "./PlaceControls.js";
+import { PlaceControls, type PlaceControlsHost, type PlaceRequest } from "./PlaceControls.js";
 
 const DT = 1 / 60;
 
@@ -66,7 +66,7 @@ function harness() {
     },
   };
   const order: string[] = [];
-  const requests: (DoorRequest | VehicleRequest)[] = [];
+  const requests: PlaceRequest[] = [];
   let reject: Error | undefined;
   const presentation = {
     busy: false,
@@ -100,7 +100,7 @@ function harness() {
     clearPlayInput: vi.fn((sendNeutral?: boolean) => {
       order.push(`clear:${sendNeutral ?? true}`);
     }),
-    request: vi.fn(async (message: DoorRequest | VehicleRequest) => {
+    request: vi.fn(async (message: PlaceRequest) => {
       order.push(`request:${message.type}`);
       requests.push(message);
       if (reject) throw reject;
@@ -140,10 +140,7 @@ describe("place controls characterization (pre-226 wiring)", () => {
     h.player.position = { wx: 100, wy: 104 };
     const car = { ...createVehicle("compact-1", 116, 104), id: 7 };
     h.view.entities = [h.player, car];
-    h.host.movement = { dx: 0, dy: -1 };
-    h.step(20);
-    // The vehicle prompt hides the door, so walking into it does nothing.
-    expect(h.requests).toEqual([]);
+    h.step();
     h.press("KeyE");
     await h.settle();
     expect(h.requests).toEqual([{ type: "enter-vehicle", entityId: 7 }]);
@@ -202,7 +199,7 @@ describe("place controls characterization (pre-226 wiring)", () => {
     side.view.props = [house()];
     side.step();
     side.player.position = { wx: 100, wy: 104 };
-    side.host.movement = { dx: 1, dy: -1 };
+    side.host.movement = { dx: 1, dy: -0.4 };
     side.step(20);
     side.host.movement = { dx: 0, dy: 1 };
     side.step(20);
@@ -236,9 +233,11 @@ describe("place controls characterization (pre-226 wiring)", () => {
     expect(h.order).toEqual(["clear:false", "begin", "request:enter-building", "cancel"]);
   });
 
-  it("E accepts a neighbour's quest and then calls the lost pet", async () => {
+  it("E accepts a neighbour's quest beside an entrance and then calls the lost pet", async () => {
     const h = harness();
-    const giver = { ...createPlayer(116, 200), id: 5, type: "person3" };
+    h.view.props = [house()];
+    h.player.position = { wx: 100, wy: 112 };
+    const giver = { ...createPlayer(116, 112), id: 5, type: "person3" };
     const pet = { ...createPlayer(300, 200), id: 6, type: "wildlife-dog-provisional-v1" };
     const quest: QuestView = {
       id: "quest:lost-pet:town",
@@ -267,6 +266,32 @@ describe("place controls characterization (pre-226 wiring)", () => {
     expect(h.requests).toEqual([
       { type: "farm-action", action: "quest-accept", questId: quest.id },
       { type: "farm-action", action: "quest-step", questId: quest.id },
+    ]);
+  });
+
+  it("a tap to the threshold walks through from within prompt range even beside a parked car", async () => {
+    const h = harness();
+    h.view.props = [house()];
+    h.player.position = { wx: 86, wy: 118 };
+    h.view.entities.push({ ...createVehicle("compact-1", 76, 118), id: 7 });
+    const tap = new TapMovement();
+    tap.setTarget({ wx: 100, wy: 100, wz: 0 });
+    for (let tick = 0; tick < 60 && !h.presentation.busy; tick++) {
+      const position = h.player.position;
+      const movement = tap.sample(position, { dx: 0, dy: 0, sprinting: false, jump: false }, DT);
+      h.host.movement = movement;
+      h.step();
+      position.wx += movement.dx * PLAYER_SPEED * DT;
+      position.wy += movement.dy * PLAYER_SPEED * DT;
+    }
+    await h.settle();
+    expect(h.requests).toEqual([
+      {
+        type: "enter-building",
+        featureId: "farmstead:0:0:east:house",
+        doorId: "street",
+        walkThrough: true,
+      },
     ]);
   });
 
