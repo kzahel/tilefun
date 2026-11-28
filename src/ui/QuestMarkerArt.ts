@@ -333,6 +333,16 @@ export function drawQuestMarkers(
     else if (marker.offscreen) edgeMark(ctx, marker, color, drawPet);
     else if (marker.bubble && marker.picture) bubble(ctx, marker, marker.picture, color, drawPet);
     else glyph(ctx, marker.glyph, marker.x, marker.y - 12 + bounce, 34, color);
+    if (marker.timeWindow === "night") {
+      ctx.font = "14px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        "🌙",
+        marker.x + (marker.picture ? 24 : 14),
+        marker.y - (marker.bubble ? 51 : 19),
+      );
+    }
   }
   ctx.restore();
 }

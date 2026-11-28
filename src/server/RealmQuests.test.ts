@@ -49,6 +49,7 @@ import {
 } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
 import type { QuestGate } from "../quests/QuestGates.js";
+import { questNightLights } from "../quests/QuestLights.js";
 import { questTrails } from "../quests/QuestTrail.js";
 import { railAlignment } from "../railway/RailPath.js";
 import { RailwayPlanner } from "../railway/RailwayPlanner.js";
@@ -1787,6 +1788,7 @@ describe("Campfire", () => {
       expect(things(quest(resumed))).toEqual([
         expect.objectContaining({ item: "fire-circle", hideRing: false }),
       ]);
+      expect(questNightLights([quest(resumed)])).toEqual([]);
       expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
 
       // The other player can light the fire despite the guest carrying the sticks.
@@ -1813,6 +1815,7 @@ describe("Campfire", () => {
     try {
       await wait(reopened.server, 30);
       expect(quest(reopened).progress).toBe(3);
+      expect(questNightLights([quest(reopened)])).toEqual([{ ...fire, radius: 100 }]);
       expect(things(quest(reopened))).toEqual([
         expect.objectContaining({ item: "lit-fire-circle", done: true }),
       ]);
@@ -2976,6 +2979,7 @@ describe("the memorial garden's lanterns", () => {
       expect(quest()).toMatchObject({ progress: 1, got: 4 });
       expect(await request(setup, "quest-step", id)).toBeDefined();
       expect(things(quest())).toEqual([dark, dark, lit]);
+      expect(questNightLights([quest()])).toEqual([{ ...last, radius: 54, strength: 0.9 }]);
     } finally {
       await setup.server.destroy();
     }
@@ -3023,6 +3027,9 @@ describe("the memorial garden's lanterns", () => {
       const saved = required(reopened.quest(id, "light-lanterns"));
       expect(saved.progress).toBe(2);
       expect(things(saved)).toEqual([lit, lit, lit]);
+      expect(questNightLights([saved])).toEqual(
+        [first, middle, last].map((at) => ({ ...at, radius: 54, strength: 0.9 })),
+      );
     } finally {
       await reopened.server.destroy();
     }

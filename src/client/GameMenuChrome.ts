@@ -10,6 +10,7 @@ import type { RenderHost } from "../rendering/RenderHost.js";
 import { IdeaScene } from "../scenes/IdeaScene.js";
 import { InteriorCatalogScene } from "../scenes/InteriorCatalogScene.js";
 import { PropEditorScene } from "../scenes/PropEditorScene.js";
+import type { RequestOf } from "../shared/requests.js";
 import type { MainMenu } from "../ui/MainMenu.js";
 import { activateMenu, deactivateMenu } from "../ui/MenuNavigation.js";
 import { OptionsDialog } from "../ui/OptionsDialog.js";
@@ -38,6 +39,7 @@ export interface MenuChromeHost {
   readonly profile: NonNullable<GameClientOptions["profile"]> | null;
   readonly profileStore: GameClientOptions["profileStore"];
   readonly doorBusy: boolean;
+  skipTime(to: RequestOf<"skip-time">["to"]): Promise<void>;
   toggleMenu(): Promise<void>;
   toggleWorldMap(): void;
   toggleEditor(): void;

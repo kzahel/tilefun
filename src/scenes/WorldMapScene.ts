@@ -17,6 +17,8 @@ export class WorldMapScene implements GameScene {
   onResume(_gc: GameContext): void {
     this.map.show();
   }
-  update(_dt: number, _gc: GameContext): void {}
+  update(_dt: number, _gc: GameContext): void {
+    this.map.updateVenues();
+  }
   render(_alpha: number, _gc: GameContext): void {}
 }

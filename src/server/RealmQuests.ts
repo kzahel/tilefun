@@ -27,6 +27,7 @@ import {
   type SavedQuest,
 } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
+import { isNightTime, type SkyClockView } from "../sky/Sky.js";
 import { type PetRole, releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
@@ -37,9 +38,11 @@ import { updatePassengerActors } from "./QuestPassengerActors.js";
 import { type QuestRewardHost, rewardQuest } from "./QuestReward.js";
 import { blocksQuestTow } from "./QuestTowing.js";
 import {
+  questAvailable,
   questPerson,
   questResident,
   questView,
+  savedQuestPlans,
   saveQuestProgress,
   type TrackedQuest,
 } from "./RealmQuestView.js";
@@ -65,13 +68,14 @@ type QuestHost = FollowerHost &
   DeliveryHost &
   QuestRewardHost & {
     readonly interior: unknown;
+    readonly sky?: { readonly clock: SkyClockView | null };
     readonly saveManager: { markMetaDirty(): void } | null;
   };
 
 /**
  * A realm's quests: plans come from the generator, progress is saved with the
- * world and shared by everyone in it. Replicas get every known quest whenever
- * `revision` changes.
+ * world and shared by everyone in it. A new revision sends visible offers and
+ * accepted quests, including completed ones.
  */
 export class RealmQuests {
   revision = 0;
@@ -81,6 +85,7 @@ export class RealmQuests {
   private readonly followers: QuestFollowers;
   private readonly deliveries: QuestDeliveries;
   private updates = 0;
+  private wasNight = false;
 
   /** `plansAt` reads the realm's current generator. */
   constructor(
@@ -96,12 +101,9 @@ export class RealmQuests {
     this.quests.clear();
     this.descending.clear();
     this.followers.clear();
+    this.wasNight = isNightTime(this.host.sky?.clock?.time);
     this.revision++;
-    for (const [id, quest] of Object.entries(saved ?? {})) {
-      if (!Number.isSafeInteger(quest.cx) || !Number.isSafeInteger(quest.cy)) continue;
-      if (!Number.isSafeInteger(quest.progress) || quest.progress < 1) continue;
-      const plan = this.plansAt(quest.cx, quest.cy).find((p) => p.id === id);
-      if (!plan) continue;
+    for (const { plan, quest } of savedQuestPlans(saved, this.plansAt)) {
       const got = Number.isSafeInteger(quest.got) && quest.progress <= plan.steps.length;
       this.track(
         plan,
@@ -119,10 +121,13 @@ export class RealmQuests {
   }
 
   views(): QuestView[] {
-    return [...this.quests.values()].map((quest) => {
-      const pet = quest.plan.pet;
-      return questView(quest, !!pet?.tree && this.role(pet.featureId, quest)?.part === "treed");
-    });
+    const night = isNightTime(this.host.sky?.clock?.time);
+    return [...this.quests.values()]
+      .filter((quest) => questAvailable(quest, night))
+      .map((quest) => {
+        const pet = quest.plan.pet;
+        return questView(quest, !!pet?.tree && this.role(pet.featureId, quest)?.part === "treed");
+      });
   }
 
   /** A quest pet's part now, by the step its quest has reached. */
@@ -170,6 +175,9 @@ export class RealmQuests {
 
   tick(sessions: readonly PlayerSession[], refresh: boolean): void {
     if (this.host.interior) return;
+    const night = isNightTime(this.host.sky?.clock?.time);
+    if (night !== this.wasNight) this.revision++;
+    this.wasNight = night;
     if (refresh) this.update(sessions.map(({ player }) => player));
     crossQuestGates(this.host, sessions, this.quests.values(), {
       pass: (quest, step, index) => this.got(quest, step, index),
@@ -428,9 +436,11 @@ export class RealmQuests {
   }
 
   private accept(quest: TrackedQuest, player: Entity): void {
+    if (quest.progress !== 0) throw new Error(CHANGED);
+    if (!questAvailable(quest, isNightTime(this.host.sky?.clock?.time)))
+      throw new Error("Come back at night.");
     const giver = this.reached(player, quest.giver, quest.plan.giver.featureId);
     if (!giver) throw new Error(TOO_FAR);
-    if (quest.progress !== 0) throw new Error(CHANGED);
     quest.giver = giver;
     if (quest.plan.handed) quest.holderId = player.id;
   }

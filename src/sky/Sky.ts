@@ -8,9 +8,21 @@ export const DAY_SECONDS = 24 * 60;
 const HOUR_SECONDS = DAY_SECONDS / 24;
 /** A new world's clock starts here: 8 in the morning of day 1. */
 export const START_SECONDS = 8 * HOUR_SECONDS;
+export const NIGHT_HOUR = 20;
+const DAWN_HOUR = 4.5;
 
 export function hourOfDay(time: number): number {
   return (Math.max(0, time) % DAY_SECONDS) / HOUR_SECONDS;
+}
+
+/** Night quests and tawny owls share the window from 8 PM until 4:30 AM. */
+export function isNightHour(hour: number | undefined): boolean {
+  return hour !== undefined && (hour >= NIGHT_HOUR || hour < DAWN_HOUR);
+}
+
+/** The same window for clocks measured in elapsed world seconds. */
+export function isNightTime(time: number | undefined): boolean {
+  return time !== undefined && isNightHour(hourOfDay(time));
 }
 /** Weather is chosen once per period of this many game hours. */
 export const WEATHER_HOURS = 3;
@@ -114,12 +126,12 @@ function levelsAt(seed: number, time: number, held: WeatherKind | undefined): Le
 /** Sunlight by hour: night, a pink dawn, day, an orange sunset, night. */
 const LIGHT: readonly (readonly [number, Rgb, number])[] = [
   [0, [0.42, 0.48, 0.78], 0],
-  [4.5, [0.42, 0.48, 0.78], 0],
+  [DAWN_HOUR, [0.42, 0.48, 0.78], 0],
   [5.75, [0.8, 0.66, 0.74], 0.5],
   [7, [1, 1, 1], 1],
   [17.5, [1, 1, 1], 1],
   [18.75, [1, 0.76, 0.58], 0.5],
-  [20, [0.42, 0.48, 0.78], 0],
+  [NIGHT_HOUR, [0.42, 0.48, 0.78], 0],
   [24, [0.42, 0.48, 0.78], 0],
 ];
 /** What full cloud, and full rain under it, multiply daylight by. */

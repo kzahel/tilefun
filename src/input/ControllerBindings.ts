@@ -20,6 +20,7 @@ export type ControllerCommand =
   | "use_item"
   | "edit"
   | "map"
+  | "skip_time"
   | "phone";
 export const CONTROLLER_BUTTONS: Record<number, ControllerCommand> = {
   0: "confirm",
@@ -29,6 +30,7 @@ export const CONTROLLER_BUTTONS: Record<number, ControllerCommand> = {
   4: "edit",
   8: "map",
   9: "menu",
+  10: "skip_time",
   11: "phone",
   12: "up",
   13: "down",
@@ -47,6 +49,7 @@ export const CONTROLLER_ACTIONS: Partial<Record<ControllerCommand, ActionName>> 
   edit: "toggle_editor",
   map: "toggle_world_map",
   phone: "toggle_phone",
+  skip_time: "skip_time",
 };
 
 /** Buttons held down. D-pad Up and Right drive vehicle lights and siren style
@@ -77,6 +80,7 @@ const LABELS: Record<number, string> = {
   7: "RT",
   8: "View",
   9: "Menu",
+  10: "L3",
   11: "R3",
   12: "D↑",
   13: "D↓",

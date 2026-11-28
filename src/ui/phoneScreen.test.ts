@@ -36,4 +36,17 @@ describe("the phone's screen", () => {
     const screen = phoneScreen({ seed: 42, time: START_SECONDS, held: "storm" });
     expect(screen.now).toEqual({ icon: "storm", label: "Thunderstorm" });
   });
+
+  it.each([
+    [19.99, "night", "Night", "moon"],
+    [20, "morning", "Morning", "sun"],
+    [4.49, "morning", "Morning", "sun"],
+    [4.5, "night", "Night", "moon"],
+  ])("offers the right clock jump at %d", (hour, to, label, icon) => {
+    expect(phoneScreen({ seed: 42, time: hour * HOUR, held: "storm" }).skip).toEqual({
+      to,
+      label,
+      icon,
+    });
+  });
 });

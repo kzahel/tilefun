@@ -1,14 +1,7 @@
 import { ENTITY_FACTORIES } from "../entities/EntityFactories.js";
 import { setGravityScale } from "../physics/Gravity.js";
 import type { GameServer } from "../server/GameServer.js";
-import {
-  clockLabel,
-  forecast,
-  nextHour,
-  skyAt,
-  WEATHER_KINDS,
-  type WeatherKind,
-} from "../sky/Sky.js";
+import { clockLabel, forecast, skyAt, WEATHER_KINDS, type WeatherKind } from "../sky/Sky.js";
 import type { ConsoleEngine } from "./ConsoleEngine.js";
 import {
   SERVER_CVAR_DEFS,
@@ -249,7 +242,7 @@ export function registerServerCommands(engine: ConsoleEngine, server: GameServer
         const hour = TIMES_OF_DAY[to] ?? Number(to);
         if (!(hour >= 0 && hour < 24)) return out(`Usage: time [0-23|${TIME_WORDS.join("|")}]`);
         // Forward to the next such hour: a world's clock never runs back.
-        clock.time = nextHour(clock.time, hour);
+        server.advanceTime(clock, hour);
       }
       const sky = skyAt(clock.seed, clock.time, clock.held);
       out(`Day ${sky.day}, ${clockLabel(sky.hour)}, ${sky.kind}`);

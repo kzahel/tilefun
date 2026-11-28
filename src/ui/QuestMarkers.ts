@@ -54,6 +54,7 @@ export interface QuestMarker {
   /** The quest's picture beside the glyph: an off-screen pet, or a nearby offer's bubble. */
   picture?: string;
   bubble?: true;
+  timeWindow?: QuestView["timeWindow"];
 }
 
 function head(entity: Entity, height: number, alpha: number) {
@@ -62,9 +63,8 @@ function head(entity: Entity, height: number, alpha: number) {
 }
 
 export type Anchor = { wx: number; wy: number; z: number };
-type Mark = Pick<QuestMarker, "glyph" | "tone" | "picture" | "bubble">;
-/** A mark, where it belongs, whether it shows at the edge while that is off
- * screen, and whether it shows only there (things in sight mark themselves). */
+type Mark = Pick<QuestMarker, "glyph" | "tone" | "picture" | "bubble" | "timeWindow">;
+/** A mark, its anchor, whether it can show offscreen, and whether it only shows there. */
 export type Placed = readonly [Anchor, Mark, boolean, boolean?];
 
 /** The mark at its anchor, or on the view's inset edge toward an off-screen one. */
@@ -122,10 +122,11 @@ function questMarks(
     entity ? [[head(entity, height, alpha), GOLD_HEART, false]] : [];
   if (questOffered(quest)) {
     const distance = gap(viewer, quest.giver);
+    const { timeWindow } = quest;
     const near = distance <= BUBBLE_RANGE && !!giverEntity;
     const mark: Mark = near
-      ? { glyph: "?", tone: "gold", picture: quest.picture, bubble: true }
-      : { glyph: "!", tone: "gold" };
+      ? { glyph: "?", tone: "gold", picture: quest.picture, bubble: true, timeWindow }
+      : { glyph: "!", tone: "gold", timeWindow };
     const load = deliveryLoadMark(quest, quest.steps[0], find, over);
     return [[giver, mark, distance <= OFFER_RANGE], ...(load ? [load] : [])];
   }

@@ -71,6 +71,7 @@ interface StreamDeltaState {
   questRevision: number;
   /** The clock last sent. */
   sky?: SyncSkyMessage;
+  skyRevision?: number;
   playerNamesRevision: number;
   editorCursorsRevision: number;
 
@@ -289,10 +290,19 @@ export class RealmReplicator {
       messages.push({ type: "sync-quests", quests: source.quests.views() });
       delta.questRevision = source.quests.revision;
     }
-    const sky = source.sky && skySync(source.sky, source.tickCounter, source.tickRate, delta.sky);
+    const clock = source.sky;
+    const sky =
+      clock &&
+      skySync(
+        clock,
+        source.tickCounter,
+        source.tickRate,
+        delta.skyRevision === clock.revision ? delta.sky : undefined,
+      );
     if (sky) {
       messages.push(sky);
       delta.sky = sky;
+      delta.skyRevision = clock.revision;
     }
     return messages;
   }

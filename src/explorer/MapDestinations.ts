@@ -31,7 +31,7 @@ export function drawDestinations(
         garden: "🌳",
         play: "🛝",
         beach: "⛱️",
-        quest: "❗",
+        quest: place.timeWindow === "night" ? "❗🌙" : "❗",
       }[place.kind],
       x,
       y,

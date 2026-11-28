@@ -56,6 +56,22 @@ export function saveQuestProgress(quests: Iterable<TrackedQuest>): {
   return Object.keys(saved).length ? { quests: saved } : {};
 }
 
+export function* savedQuestPlans(
+  saved: Readonly<Record<string, SavedQuest>> | undefined,
+  plansAt: (cx: number, cy: number) => readonly QuestPlan[],
+) {
+  for (const [id, quest] of Object.entries(saved ?? {})) {
+    if (!Number.isSafeInteger(quest.cx) || !Number.isSafeInteger(quest.cy)) continue;
+    if (!Number.isSafeInteger(quest.progress) || quest.progress < 1) continue;
+    const plan = plansAt(quest.cx, quest.cy).find((candidate) => candidate.id === id);
+    if (plan) yield { plan, quest };
+  }
+}
+
+export function questAvailable({ plan, progress }: TrackedQuest, night: boolean): boolean {
+  return progress > 0 || plan.timeWindow !== "night" || night;
+}
+
 export function questView(quest: TrackedQuest, treed: boolean): QuestView {
   const { plan, progress, got, thingOrder, led, giver, pet, petAt, holderId, matchMiss } = quest;
   const done = progress > plan.steps.length;
@@ -68,6 +84,7 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
   return {
     id: plan.id,
     kind: plan.kind,
+    ...(plan.timeWindow ? { timeWindow: plan.timeWindow } : {}),
     offer: plan.offer,
     ...(plan.feedback ? { feedback: plan.feedback } : {}),
     ...(plan.word ? { word: plan.word } : {}),

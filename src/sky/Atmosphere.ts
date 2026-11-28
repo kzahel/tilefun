@@ -1,10 +1,23 @@
 import type { Rgb, SkyState } from "./Sky.js";
 
+/** The most lights the atmosphere pass draws in one view. */
+export const MAX_VIEW_LIGHTS = 24;
+
 /** A light in a view: its centre and reach in view pixels from the top left. */
 export interface ViewLight {
   readonly x: number;
   readonly y: number;
   readonly radius: number;
+  readonly strength?: number;
+}
+
+/** A light anchored to a world point, with its radius in world pixels. */
+export interface WorldLight {
+  readonly wx: number;
+  readonly wy: number;
+  readonly wz?: number;
+  readonly radius: number;
+  readonly strength?: number;
 }
 
 /** What the sky does to one drawn view of the world. */
@@ -19,7 +32,7 @@ export interface Atmosphere {
   readonly flash: number;
   /** How far lights undo the tint at their centres, 0–1. */
   readonly glow: number;
-  /** Lanterns the players carry. */
+  /** Player lanterns and nearby world lights. */
   readonly lights?: readonly ViewLight[] | undefined;
   /** Seconds on the clock the rain falls by. */
   readonly seconds?: number | undefined;

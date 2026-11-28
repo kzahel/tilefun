@@ -2,6 +2,7 @@ import {
   clockLabel,
   type ForecastEntry,
   forecast,
+  isNightHour,
   type SkyClockView,
   skyAt,
   type WeatherKind,
@@ -22,6 +23,11 @@ export interface PhoneScreen {
   /** The screen's backdrop follows the sky outside. */
   readonly sky: "day" | "dusk" | "night";
   readonly now: PhoneWeather;
+  readonly skip?: {
+    readonly to: "night" | "morning";
+    readonly label: "Night" | "Morning";
+    readonly icon: "sun" | "moon";
+  };
   /** The weather periods after the current one. */
   readonly later: readonly (PhoneWeather & {
     /** "3 PM", "Noon", "Midnight" */
@@ -79,6 +85,9 @@ export function phoneScreen(clock: SkyClockView): PhoneScreen {
     day: `Day ${sky.day}`,
     sky: sky.daylight > 0.75 ? "day" : sky.daylight > 0.2 ? "dusk" : "night",
     now: weather(sky.kind, sky.daylight < 0.5),
+    skip: isNightHour(sky.hour)
+      ? { to: "morning", label: "Morning", icon: "sun" }
+      : { to: "night", label: "Night", icon: "moon" },
     later: periods.slice(1).map((entry, index) => later(entry, sky.day, periods[index])),
   };
 }

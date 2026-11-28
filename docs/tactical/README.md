@@ -12,6 +12,7 @@ Several early plans contain original unchecked lists superseded by later work.
 
 | Plan | Recorded state / continuing owner |
 | --- | --- |
+| [278 Night Quests](278-night-quests.md) | Slice 1 delivers night-only offers with no deadline after acceptance, lasting quest lights and the Phone's time skip. Slices 2–10 are open for night quest content. |
 | [277 Day and night bird activity](277-day-night-bird-activity.md) | Robins and chickens settle at dusk, and tawny owls fly and hoot after dark. [Day, night and weather](../topics/day-night-and-weather.md) owns the schedules. |
 | [276 A quest for every special place](276-special-place-quests.md) | In progress: seventeen approved concepts, one per special place (nursery, memorial garden, hospital, post, railway station, camp, beach, lake, garden park, farmstead, salvage yard, fire station, vehicle depot, construction yard, racetrack, motocross, school), built one at a time with a progress table. [Quests](../topics/quests.md) owns the contracts. |
 | [275 The picnic: a list gathered in any order](275-picnic-list-quest.md) | A `gather` step holds parts done in any order, each its own way: apples walked over under an oak, a cake handed over at a door, a friend called who walks back along. Everything back at the blanket lays the picnic out, and the blanket and the friend stay. In over four sampled towns in five. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |

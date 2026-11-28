@@ -4,7 +4,7 @@ import {
   isPlayerModel,
   normalizePlayerModel,
 } from "../characters/PlayerModels.js";
-import { CHUNK_SIZE_PX, TICK_RATE, TILE_SIZE } from "../config/constants.js";
+import { CHUNK_SIZE_PX, TICK_RATE } from "../config/constants.js";
 import { ConsoleEngine } from "../console/ConsoleEngine.js";
 import { performanceMetrics } from "../diagnostics/PerformanceMetrics.js";
 import type { EntityManager } from "../entities/EntityManager.js";
@@ -26,7 +26,7 @@ import {
   validateInspection,
 } from "../persistence/WorldInspection.js";
 import { WorldStorePool } from "../persistence/WorldStorePool.js";
-import type { ClientMessage, WorldMapMessage } from "../shared/protocol.js";
+import type { ClientMessage } from "../shared/protocol.js";
 import {
   isRequest,
   type RequestMessage,
@@ -35,6 +35,8 @@ import {
   type ResponsePayload,
   responseTo,
 } from "../shared/requests.js";
+import { MORNING_HOUR } from "../sky/BedSleep.js";
+import { isNightTime, NIGHT_HOUR } from "../sky/Sky.js";
 import type { IServerTransport } from "../transport/Transport.js";
 import { BedSleepController } from "./BedSleep.js";
 import { DeviceConnections } from "./DeviceConnections.js";
@@ -52,7 +54,9 @@ import { ResidentTraffic } from "./ResidentTraffic.js";
 import type { Arrival } from "./SafeArrival.js";
 import { ServerLoop } from "./ServerLoop.js";
 import { SessionRegistry } from "./SessionRegistry.js";
+import { advanceWorldTime, type SkyClock } from "./SkyClocks.js";
 import type { WorldAPIImpl } from "./WorldAPI.js";
+import { worldMapSnapshot } from "./WorldMapSnapshot.js";
 
 /** A request's work and reply, answered through `GameServer.respond`. */
 interface RequestContext<R extends RequestMessage> {
@@ -120,6 +124,28 @@ export class GameServer {
   /** The clock and weather of the world a session is in. */
   skyOf(session: PlayerSession | undefined) {
     return this.realms.get(session?.realmId ?? "")?.sky.clock ?? null;
+  }
+
+  advanceTime(clock: SkyClock, hour: number): void {
+    advanceWorldTime(clock, hour, this.realms.values());
+  }
+
+  private skipTime(session: PlayerSession, to: unknown): void {
+    const realm = this.realms.get(session.realmId ?? "");
+    const clock = realm?.sky.clock;
+    if (
+      !clock ||
+      session.transitioning ||
+      session.debugPaused ||
+      Date.now() < session.doorArrivalUntil ||
+      realm.saveManager?.pressured ||
+      this.bedSleep.isSleeping(realm)
+    )
+      throw new Error("Time skip is unavailable right now.");
+    if (to !== "morning" && to !== "night") throw new Error("Choose Night or Morning.");
+    // Another player may already have skipped to the requested period.
+    if (isNightTime(clock.time) !== (to === "night"))
+      this.advanceTime(clock, to === "night" ? NIGHT_HOUR : MORNING_HOUR);
   }
   teleport(session: PlayerSession, wx: number, wy: number): void {
     const realm = this.realms.get(session.realmId ?? "");
@@ -424,45 +450,6 @@ export class GameServer {
     return this.sessions.isDormant(clientId);
   }
 
-  /** A world-scoped roster: never expose other worlds or disconnected sessions. */
-  private async worldMap(
-    session: PlayerSession,
-  ): Promise<ResponsePayload<RequestOf<"get-world-map">>> {
-    const current = session.realmId ? this.realms.get(session.realmId) : undefined;
-    const worldId = current?.interior?.parentWorldId ?? session.realmId;
-    if (!current || !worldId) throw new Error("Join a world before opening the map.");
-    if (session.transitioning) throw new Error("Wait for travel to finish before opening the map.");
-    const meta = await this.registry.getWorld(worldId);
-    if (!meta) throw new Error("World unavailable.");
-    if (session.realmId !== current.currentWorldId)
-      throw new Error("The world changed. Reopen the map.");
-    const players: WorldMapMessage["players"] = [];
-    for (const other of this.sessions.values()) {
-      if (this.isDormant(other.clientId) || !other.realmId || other.transitioning) continue;
-      const realm = this.realms.get(other.realmId);
-      const indoors = realm?.interior?.parentWorldId === worldId;
-      if (other.realmId !== worldId && !indoors) continue;
-      const position = indoors ? other.returnLocation : null;
-      if (indoors && !position) continue;
-      players.push({
-        playerNumber: other.playerNumber,
-        entityId: other.player.id,
-        name: other.displayName,
-        color: other.cursorColor,
-        x: position ? position.x : other.player.position.wx / TILE_SIZE,
-        y: position ? position.y : other.player.position.wy / TILE_SIZE,
-        self: other === session,
-        indoors,
-      });
-    }
-    return {
-      worldId,
-      name: meta.name,
-      generation: descriptorFromMetadata(meta),
-      players,
-    };
-  }
-
   getLocalSession(): PlayerSession {
     const session = this.sessions.get("local");
     if (!session) throw new Error("No local session");
@@ -712,6 +699,8 @@ export class GameServer {
       ),
     "sleep-bed": ({ msg, session, respond }) =>
       respond(() => this.bedSleep.sleep(session, msg.propId), noFields),
+    "skip-time": ({ msg, session, respond }) =>
+      respond(() => this.skipTime(session, msg.to), noFields),
     "call-train": ({ msg, session, respond }) =>
       respond(async () => {
         const realm = session.realmId ? this.realms.get(session.realmId) : undefined;
@@ -749,7 +738,16 @@ export class GameServer {
       ),
     "get-world-map": ({ session, respond }) =>
       respond(
-        () => this.worldMap(session),
+        () =>
+          worldMapSnapshot(
+            {
+              realms: this.realms,
+              sessions: this.sessions,
+              registry: this.registry,
+              createStore: this.createStore,
+            },
+            session,
+          ),
         (map) => map,
       ),
     "load-world": ({ msg, session, respond }) =>

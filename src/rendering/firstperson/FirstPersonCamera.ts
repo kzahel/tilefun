@@ -7,6 +7,8 @@ import { Direction } from "../../entities/Entity.js";
  */
 export const NORTH_YAW = -Math.PI / 2;
 export const PITCH_LIMIT = 1.25;
+export const FIRST_PERSON_FOV = 70;
+export const FIRST_PERSON_NEAR = 2;
 
 export interface FirstPersonLook {
   yaw: number;

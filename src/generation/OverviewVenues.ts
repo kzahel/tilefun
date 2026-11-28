@@ -171,6 +171,7 @@ function questPlaces(
       id: quest.id,
       name: `${name} · ${quest.name}`,
       kind: "quest",
+      ...(quest.timeWindow ? { timeWindow: quest.timeWindow } : {}),
       arrival: { x, y },
     });
     if (places.length >= limit) break;

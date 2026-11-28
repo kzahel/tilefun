@@ -63,7 +63,7 @@
       "overLimit": 1
     },
     "src/client/GameClient.ts": {
-      "lines": 962,
+      "lines": 979,
       "worst": 0,
       "overLimit": 0
     },
@@ -703,7 +703,7 @@
       "overLimit": 1
     },
     "src/ui/WorldMap.ts": {
-      "lines": 742,
+      "lines": 782,
       "worst": 43,
       "overLimit": 1
     },

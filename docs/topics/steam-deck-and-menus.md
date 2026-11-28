@@ -95,7 +95,9 @@ or credentials in this repository.
   required after blur, reconnect and context changes to prevent action leakage.
 - A jump/confirm; B contextual actions/back; X use held item; Y interact; RT sprint; RB horn; LB build/play;
   View map; Menu pause; R3 (right stick click) or P brings up or puts away the
-  [phone](day-night-and-weather.md), which takes no focus. In editing, Y opens controller tools, left stick pans,
+  [phone](day-night-and-weather.md), which takes no focus. With the phone open,
+  L3 (left stick click) or N chooses its **Night** or **Morning** button. In
+  editing, Y opens controller tools, left stick pans,
   right stick positions the cursor, RT places/paints and LT erases.
   The same screen cursor reaches DOM tools and map controls: A/RT selects, with
   UI holds consumed until release. Cars default to forward/reverse throttle and

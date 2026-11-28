@@ -56,6 +56,15 @@ the Map. In the world, the nearest quest on offer that is off screen points
 itself out from the screen edge within about 3,200 world pixels, including from
 where a new world starts.
 
+**Night quests.** Plans with `timeWindow: "night"` offer help between 8 PM
+and 4:30 AM. The Map shows ❗🌙, and the quest's markers and edge arrow carry a
+moon. Once anyone accepts, the quest stays visible, finishable and saved
+through dawn. There is no timer or failure at sunrise. Completed quests leave
+the Map and stay in the realm's quest state so their fixtures can light up on
+subsequent nights. Clockless worlds keep night offers hidden. The Phone's
+**Night** button jumps to the start of the window.
+[Night Quests](../tactical/278-night-quests.md) records the series.
+
 In outdoor top-down play, paw prints and gold dots sit on the terrain. People,
 vehicles, trees and roofs can cover them. The trail follows the height of each
 ground tile, while the arrow at the edge of the screen stays visible.
@@ -233,6 +242,9 @@ other quest objects in top-down play and has no collider.
 
 ## Light the lanterns
 
+Each lit memorial lantern adds a warm pool of light after dark, including
+lanterns lit before the quest is complete. The quest is available all day.
+
 Find **Town · Light the lanterns** on the Map. The caretaker waits outside
 the memorial garden's stone gate. Dark lanterns stand at three gold rings
 along the paved path inside.
@@ -336,6 +348,9 @@ edge arrow covers the rest of the distance and the question mark takes over
 in view of the traveller.
 
 ## Campfire
+
+The finished fire circle adds a warm pool of light after dark. The quest is
+available all day.
 
 Find **Town · Campfire** on the Map. Travel arrives by the camper, near the
 log seat and stone fire circle at the woodland outing outside the street grid.

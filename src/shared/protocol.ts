@@ -68,6 +68,7 @@ export type ClientMessage =
       | import("../quests/Quest.js").QuestRequest
     ) & { requestId: number })
   | (import("../sky/BedSleep.js").SleepRequest & { requestId: number })
+  | { type: "skip-time"; to: "night" | "morning"; requestId: number }
   | (import("../inventory/Inventory.js").InventoryRequest & { requestId: number })
   | { type: "call-train"; requestId: number; benchId: number }
   | { type: "vehicle-horn"; active: boolean }
@@ -340,6 +341,8 @@ export interface WorldMapMessage {
   name: string;
   generation: GenerationDescriptor;
   players: WorldMapPlayer[];
+  /** Outdoor quest progress when the current stream belongs to an interior. */
+  quests?: Record<string, "active" | "done">;
 }
 
 /** Physics CVar values that affect client-side prediction. */
@@ -458,6 +461,7 @@ export type ServerMessage =
   | { type: "vehicle-controlled"; requestId: number }
   | { type: "farm-action-done"; requestId: number }
   | { type: "sleep-done"; requestId: number }
+  | { type: "time-skipped"; requestId: number }
   | ({ type: "sleep-night" } & import("../sky/BedSleep.js").SleepNightEvent)
   | { type: "inventory-selected"; requestId: number }
   | import("../interiors/DoorTraversal.js").DoorMotion

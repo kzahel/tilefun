@@ -167,6 +167,7 @@ export class ServerMessageRouter {
       case "inventory-selected":
       case "farm-action-done":
       case "sleep-done":
+      case "time-skipped":
       case "vehicle-controlled":
       case "world-map":
       case "request-error":

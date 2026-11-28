@@ -1,6 +1,7 @@
 import { descriptorFromMetadata } from "../generation/GenerationDescriptor.js";
 import type { WorldMeta } from "../persistence/IWorldRegistry.js";
-import { START_SECONDS, type WeatherKind } from "../sky/Sky.js";
+import { nextHour, START_SECONDS, type WeatherKind } from "../sky/Sky.js";
+import type { Realm } from "./Realm.js";
 
 /** Realm ticks between saves of the world's clock: 20 seconds. */
 const SAVE_TICKS = 1200;
@@ -9,6 +10,8 @@ const SAVE_TICKS = 1200;
 export class SkyClock {
   /** Seconds on the world's clock (`sky/Sky.ts`). */
   time = START_SECONDS;
+  /** Changes when authority deliberately jumps the clock. */
+  revision = 0;
   /** Weather kept by a command until it is released; not saved. */
   held: WeatherKind | undefined;
   private advancedIn = -1;
@@ -23,6 +26,15 @@ export class SkyClock {
     if (this.advancedIn === this.clocks.tick) return;
     this.advancedIn = this.clocks.tick;
     this.time += dt;
+  }
+}
+
+/** Set the next occurrence of an hour and save it in every loaded realm of the world. */
+export function advanceWorldTime(clock: SkyClock, hour: number, realms: Iterable<Realm>): void {
+  clock.time = nextHour(clock.time, hour);
+  clock.revision++;
+  for (const realm of realms) {
+    if (realm.sky.clock === clock) realm.saveManager?.markMetaDirty();
   }
 }
 

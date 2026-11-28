@@ -3,6 +3,4 @@ export function dayBirdsRoost(hour: number | undefined): boolean {
   return hour !== undefined && (hour >= 19 || hour < 5.5);
 }
 
-export function owlIsActiveAtNight(hour: number | undefined): boolean {
-  return hour !== undefined && (hour >= 20 || hour < 4.5);
-}
+export { isNightHour as owlIsActiveAtNight } from "../sky/Sky.js";

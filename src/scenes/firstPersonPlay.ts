@@ -9,6 +9,7 @@ import { controllerInput } from "../input/ControllerInput.js";
 import { furnitureDefinition } from "../interiors/FurnitureCatalog.js";
 import { furnitureAsset, INTERIOR_WALL_TYPE } from "../interiors/GameplayInterior.js";
 import { compileGameplayRoom, initialRoom } from "../interiors/GameplayRoom.js";
+import { questNightLights } from "../quests/QuestLights.js";
 import { collectWorldSprites, SURFACE_RECEIVER_MIN_ZOOM } from "../rendering/collectScene.js";
 import { entityHeading } from "../rendering/EntityMeshPose.js";
 import { type FirstPersonEye, NORTH_YAW } from "../rendering/firstperson/FirstPersonCamera.js";
@@ -444,6 +445,7 @@ function drawSeen(
           region: view.region,
           indoors: !!interior,
           headset: !!headset,
+          worldLights: () => questNightLights(state.quests),
           seconds: source.presentationTime,
         }),
     };

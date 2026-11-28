@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { type Atmosphere, atmosphereShows } from "../../sky/Atmosphere.js";
+import { type Atmosphere, atmosphereShows, MAX_VIEW_LIGHTS } from "../../sky/Atmosphere.js";
 import type { World } from "../../world/World.js";
 import { RAIN_HASH, RAIN_SHEET, type RainFall, RainField } from "./FirstPersonRain.js";
 import { obliqueGround } from "./ObliqueCamera.js";
 
-/** Lanterns one view lights; more are left dark. */
-export const MAX_VIEW_LIGHTS = 4;
+export { MAX_VIEW_LIGHTS } from "../../sky/Atmosphere.js";
+
 /** Rain's clock wraps here; every first-person streak rate times it is whole. */
 const RAIN_LOOP_SECONDS = 3600;
 
@@ -22,12 +22,14 @@ const TINT = `
 uniform vec3 tint;
 uniform vec2 size;
 uniform float glow;
+uniform int lightCount;
 uniform vec4 lights[${MAX_VIEW_LIGHTS}];
 varying vec2 vUv;
 void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * size;
   float lit = 0.0;
   for (int i = 0; i < ${MAX_VIEW_LIGHTS}; i++) {
+    if (i >= lightCount) break;
     float reach = distance(p, lights[i].xy) / max(lights[i].z, 1.0);
     lit = max(lit, lights[i].w * (1.0 - smoothstep(0.15, 1.0, reach)));
   }
@@ -148,6 +150,7 @@ export class FirstPersonAtmosphere {
       tint: { value: new THREE.Vector3(1, 1, 1) },
       size: { value: new THREE.Vector2(1, 1) },
       glow: { value: 0 },
+      lightCount: { value: 0 },
       lights: {
         value: Array.from({ length: MAX_VIEW_LIGHTS }, () => new THREE.Vector4(0, 0, 1, 0)),
       },
@@ -232,10 +235,10 @@ export class FirstPersonAtmosphere {
     tint.tint.value.set(...atmosphere.tint);
     tint.size.value.set(width, height);
     tint.glow.value = atmosphere.glow;
-    for (const [index, light] of tint.lights.value.entries()) {
+    tint.lightCount.value = Math.min(MAX_VIEW_LIGHTS, atmosphere.lights?.length ?? 0);
+    for (let index = 0; index < tint.lightCount.value; index++) {
       const from = atmosphere.lights?.[index];
-      if (from) light.set(from.x, from.y, from.radius, 1);
-      else light.set(0, 0, 1, 0);
+      if (from) tint.lights.value[index]?.set(from.x, from.y, from.radius, from.strength ?? 1);
     }
     const raining = atmosphere.rain > 0.001;
     const time = (atmosphere.seconds ?? 0) % RAIN_LOOP_SECONDS;
@@ -303,6 +306,7 @@ interface TintUniforms {
   tint: { value: THREE.Vector3 };
   size: { value: THREE.Vector2 };
   glow: { value: number };
+  lightCount: { value: number };
   lights: { value: THREE.Vector4[] };
   [name: string]: THREE.IUniform;
 }

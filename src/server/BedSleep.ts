@@ -6,12 +6,12 @@ import {
   SLEEP_FADE_OUT_MS,
   SLEEP_HOLD_MS,
 } from "../sky/BedSleep.js";
-import { nextHour } from "../sky/Sky.js";
 import type { IServerTransport } from "../transport/Transport.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import type { Realm } from "./Realm.js";
 import type { RealmDirectory } from "./RealmDirectory.js";
 import type { SessionRegistry } from "./SessionRegistry.js";
+import { advanceWorldTime } from "./SkyClocks.js";
 
 export interface BedSleepDeps {
   readonly realms: RealmDirectory;
@@ -32,6 +32,11 @@ export class BedSleepController {
 
   forget(worldId: string): void {
     this.cooldownUntil.delete(worldId);
+  }
+
+  isSleeping(realm: Realm): boolean {
+    const worldId = parentWorldId(realm);
+    return worldId !== null && this.activeWorlds.has(worldId);
   }
 
   async sleep(session: PlayerSession, propId: number): Promise<void> {
@@ -55,8 +60,7 @@ export class BedSleepController {
       this.broadcastNight(worldId);
       // Advance the world's clock to morning while every player's screen is dark.
       await new Promise((resolve) => setTimeout(resolve, SLEEP_FADE_OUT_MS));
-      clock.time = nextHour(clock.time, MORNING_HOUR);
-      this.markWorldDirty(worldId);
+      advanceWorldTime(clock, MORNING_HOUR, this.deps.realms.values());
       this.cooldownUntil.set(worldId, Date.now() + SLEEP_HOLD_MS + SLEEP_FADE_IN_MS);
     } finally {
       this.activeWorlds.delete(worldId);
@@ -89,12 +93,6 @@ export class BedSleepController {
         holdMs: SLEEP_HOLD_MS,
         fadeInMs: SLEEP_FADE_IN_MS,
       });
-    }
-  }
-
-  private markWorldDirty(worldId: string): void {
-    for (const loaded of this.deps.realms.values()) {
-      if (parentWorldId(loaded) === worldId) loaded.saveManager?.markMetaDirty();
     }
   }
 }

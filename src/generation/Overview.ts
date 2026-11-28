@@ -37,6 +37,7 @@ import { type RegionalWorld, regionalWorld, validateWorld } from "./regional/Wor
 export type MapDestination = Omit<LeisureDestination, "kind"> & {
   /** `quest`: a town's quest giver; the id is the quest's. */
   kind: LeisureDestination["kind"] | CivicKind | "quest";
+  timeWindow?: "night";
 };
 
 export type OverviewResult = Omit<RegionalResult, "world"> & {

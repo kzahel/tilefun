@@ -17,7 +17,10 @@ lightning), how replicas show and sound it, and the player's phone.
   dawn until 7 AM and an orange sunset from 5:30 PM.
 - **Night.** The world is tinted blue and darker. Each player carries a lantern:
   a warm circle of normal light around them, so play stays readable. In first
-  person the lantern lights the middle of the view.
+  person the lantern lights the middle of the view. Lit memorial-garden
+  lanterns and completed Campfire circles cast warm light from 8 PM to 4:30 AM.
+  Night quests offer help in the same window and can be finished at any hour
+  after acceptance. [Night Quests](../tactical/278-night-quests.md).
 - **Birds.** Robins and chickens settle from 7 PM to 5:30 AM. Robins use a
   reachable free tree crown or rest where they are, then call at staggered
   intervals around dawn. Chickens in their pens settle in place, and birds
@@ -46,8 +49,11 @@ lightning), how replicas show and sound it, and the player's phone.
 - **The phone.** The phone button beside the gear, **P** on the keyboard or
   **R3** (right stick click) on a controller brings up a phone showing the
   time, the day, the weather now and the forecast for the next four periods.
-  It takes no input: play continues under it, and touches pass through it. The
-  same button, key or stick click puts it away.
+  The same button, key or stick click puts it away. Tap **Night** to skip
+  forward to 8 PM, or **Morning** after dark to skip to 8 AM. **N** and **L3**
+  (left stick click) activate the same button while the phone is open. The
+  display passes touches through to the game outside the time-skip button.
+  Any co-op player can use their phone to change their world's shared clock.
 - **Sleeping in beds.** Standing beside or on any bed (indoor single beds, bunk
   beds, hospital stretchers or outdoor sleeping bags) offers **Sleep until
   morning** via the normal Interact prompt (keyboard, controller, touch and
@@ -73,16 +79,20 @@ lightning), how replicas show and sound it, and the player's phone.
 - **One clock per world, on authority.** [`SkyClocks`](../../src/server/SkyClocks.ts)
   keeps one clock per world id. A building interior uses its parent world's.
   The clock advances once per server tick while a player is in any of the
-  world's realms, and only forward: `time` moves it to the next such hour.
+  world's realms, and only forward. The console, Phone and beds move it to the
+  next occurrence of the requested hour.
 - **Saving.** Each realm writes the clock into its own saved meta (`skyTime`)
   every 20 seconds while it has players. On load a clock takes the latest time
   any of the world's realms saved. A reload can lose up to 20 seconds. Worlds
-  saved before this start at 8 AM on day 1.
+  saved before this start at 8 AM on day 1. Clock jumps mark the world's loaded
+  realms for saving immediately.
 - **Replication.** One `sync-sky` message per stream gives the seed, the clock
   time at a realm tick and any held weather. Frames already carry the realm's
   tick, which keeps the replica's clock current
   ([`SkyReplica`](../../src/sky/SkyReplica.ts)). It is sent again when a command
-  moves the clock or holds weather, or the two drift by a quarter second.
+  moves the clock or holds weather, a phone skip or bed moves the clock, or the
+  two drift by a quarter second. Night-window changes trigger quest sync on the
+  next realm tick.
 - **Presentation.** The 3D scene draws the sky last
   ([`FirstPersonAtmosphere`](../../src/rendering/firstperson/FirstPersonAtmosphere.ts)):
   top-down rain, one full-view multiply by the tint, lifted around lanterns,
@@ -90,7 +100,10 @@ lightning), how replicas show and sound it, and the player's phone.
   view's. A clear day draws none of it. The frame's `atmosphere`
   ([`sky/Atmosphere.ts`](../../src/sky/Atmosphere.ts)) is built per view by
   [`playAtmosphere`](../../src/scenes/playAtmosphere.ts). Materials, the sun's
-  shadow maps and cached terrain are unchanged: the sun does not move.
+  shadow maps and cached terrain are unchanged: the sun does not move. The
+  tint pass supports 24 lights per view. Player lanterns get the first slots,
+  followed by the nearest fixtures whose projected glow reaches the view.
+  Quest lights derive from the same saved step progress as their fixtures.
 - **Top-down rain is in the world.**
   [`RainField`](../../src/rendering/firstperson/FirstPersonRain.ts) divides the
   ground into 16-pixel squares with five drops in turn on each. A drop's
@@ -120,7 +133,7 @@ lightning), how replicas show and sound it, and the player's phone.
 ## Known gaps
 
 - The sun's shadows do not move or fade with the hour, and they stay at night.
-- Lamps, windows and vehicle lights do not light the night; only players do.
+- Street lamps, windows and vehicle lights do not yet cast light on the world.
 - A headset gets the tint and the flash, but no rain and no lanterns: both are
   placed on a flat screen. Not seen in a headset.
 - Split screen and the shared screen show one phone, seat 0's. Only seat 0's
@@ -146,8 +159,7 @@ lightning), how replicas show and sound it, and the player's phone.
   often it rains, thunder loudness, and the remade rain and its sound.
 - Rain in the world for first person and a headset, from the same squares.
 - Ripples on roofs and decks, which needs their heights per square.
-- Phone controls for a creative world (make it rain, skip to morning), with a
-  decision on who may use them in multiplayer.
+- Phone weather controls for a creative world.
 - Lights at night: street lamps, windows and headlights as more lanterns.
 - Expand the bird schedules to pigeons, crows and bats after play review.
 - Rain watering crops and animals sheltering during storms.

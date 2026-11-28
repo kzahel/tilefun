@@ -3,6 +3,7 @@ import {
   clockLabel,
   DAY_SECONDS,
   forecast,
+  isNightHour,
   nextHour,
   periodWeather,
   START_SECONDS,
@@ -15,6 +16,18 @@ const HOUR = DAY_SECONDS / 24;
 const SEEDS = [0, 1, 42, 2026, 987654321];
 
 describe("the sky from a world's seed and clock", () => {
+  it("opens the night window at 8 PM and closes it at 4:30 AM", () => {
+    expect([undefined, 0, 4.49, 4.5, 8, 19.99, 20, 23.99].map(isNightHour)).toEqual([
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
   it("starts a new world on a clear morning that stays clear until noon", () => {
     for (const seed of SEEDS) {
       for (let time = START_SECONDS; time < 11.5 * HOUR; time += 7) {

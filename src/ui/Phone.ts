@@ -24,8 +24,8 @@ const HANDSET = SVG(
 );
 
 /**
- * The player's phone: the world's clock, the weather now and the forecast. It
- * shows on the play screen without taking input, so play goes on under it.
+ * The player's phone: the world's clock, forecast and time skip. Play
+ * continues under it, and only the skip button receives pointer input.
  */
 export class Phone {
   readonly button = document.createElement("button");
@@ -36,10 +36,17 @@ export class Phone {
   private readonly weather = document.createElement("div");
   private readonly later = document.createElement("ul");
   private readonly hint = document.createElement("span");
+  private readonly skip = document.createElement("button");
+  private readonly skipLabel = document.createElement("span");
+  private readonly skipHint = document.createElement("kbd");
+  private destination: NonNullable<PhoneScreen["skip"]>["to"] | undefined;
+  private pending = false;
   /** What the screen last showed. */
   private shown = "";
 
-  constructor() {
+  constructor(
+    private readonly onSkip: (to: NonNullable<PhoneScreen["skip"]>["to"]) => Promise<void>,
+  ) {
     this.button.type = "button";
     this.button.className = "phone-button";
     this.button.dataset.testid = "phone-button";
@@ -54,7 +61,7 @@ export class Phone {
     };
     this.element.className = "phone";
     this.element.dataset.testid = "phone";
-    this.element.setAttribute("role", "status");
+    this.element.setAttribute("role", "group");
     this.element.setAttribute("aria-label", "Phone");
     this.element.hidden = true;
     this.screen.className = "phone-screen";
@@ -67,8 +74,16 @@ export class Phone {
     this.weather.dataset.testid = "phone-weather";
     this.later.className = "phone-later";
     this.later.setAttribute("aria-label", "Forecast");
+    this.skip.type = "button";
+    this.skip.className = "phone-skip";
+    this.skip.dataset.testid = "phone-skip";
+    this.skip.hidden = true;
+    this.skip.onclick = () => {
+      this.skip.blur();
+      void this.skipTime();
+    };
     now.append(this.time, this.day, this.weather);
-    this.screen.append(now, this.later);
+    this.screen.append(now, this.later, this.skip);
     this.element.append(this.screen);
     document.body.append(this.button, this.element);
   }
@@ -82,14 +97,39 @@ export class Phone {
     this.button.setAttribute("aria-pressed", String(this.open));
   }
 
+  /** The button and gameplay shortcuts dispatch the same action. */
+  async skipTime(): Promise<void> {
+    if (!this.open || !this.destination || this.pending) return;
+    this.pending = true;
+    this.skip.disabled = true;
+    try {
+      await this.onSkip(this.destination);
+    } finally {
+      this.pending = false;
+      this.skip.disabled = false;
+    }
+  }
+
   /** Keep the screen and the button's key or pad hint current. */
-  present(clock: SkyClockView | undefined, hint: string): void {
+  present(clock: SkyClockView | undefined, hint: string, skipHint: string): void {
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
     if (!this.open) return;
+    if (this.skipHint.textContent !== skipHint) this.skipHint.textContent = skipHint;
+    this.skipHint.hidden = !skipHint;
     const screen = clock ? phoneScreen(clock) : NO_SIGNAL;
     const key = JSON.stringify(screen);
     if (key === this.shown) return;
     this.shown = key;
+    if (this.destination !== screen.skip?.to) {
+      this.destination = screen.skip?.to;
+      this.skip.hidden = !screen.skip;
+      if (screen.skip) {
+        this.skip.innerHTML = ICONS[screen.skip.icon];
+        this.skipLabel.textContent = screen.skip.label;
+        this.skip.setAttribute("aria-label", `Skip to ${screen.skip.to}`);
+        this.skip.append(this.skipLabel, this.skipHint);
+      }
+    }
     this.screen.dataset.sky = screen.sky;
     this.time.textContent = screen.time;
     this.day.textContent = screen.day;

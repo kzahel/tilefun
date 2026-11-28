@@ -15,12 +15,13 @@ import type { QuestView } from "../quests/Quest.js";
 import { townStops } from "../railway/RailwayPlanner.js";
 import type { WorldMapMessage, WorldMapPlayer } from "../shared/protocol.js";
 import { activateMenu, deactivateMenu } from "./MenuNavigation.js";
-import { venueButtons, withoutFinishedQuests } from "./WorldMapVenues.js";
+import { venueButtons, visibleMapVenues } from "./WorldMapVenues.js";
 import "./WorldMap.css";
 
 interface MapActions {
   /** The realm's quests as the replica knows them; finished ones leave the map. */
   quests?(): readonly QuestView[];
+  night?(): boolean;
   snapshot(): Promise<WorldMapMessage>;
   travel(map: WorldMapMessage, point: Point): Promise<unknown>;
   close(): void;
@@ -46,6 +47,15 @@ export class WorldMap {
   private readonly rosterButtons = new Map<number, HTMLButtonElement>();
   private map: WorldMapMessage | null = null;
   private result: OverviewResult | null = null;
+  private overview: OverviewResult | null = null;
+  private venueInputs:
+    | {
+        overview: OverviewResult;
+        quests: readonly QuestView[] | undefined;
+        night: boolean | undefined;
+        worldQuests: WorldMapMessage["quests"];
+      }
+    | undefined;
   private query: QueryClient | null = null;
   private view: ViewState = { x: 0, y: 0, zoom: 1 };
   private width = 1;
@@ -231,6 +241,8 @@ export class WorldMap {
     this.query?.dispose();
     this.query = null;
     this.result = null;
+    this.overview = null;
+    this.venueInputs = undefined;
     this.map = null;
     this.target = null;
     this.busy = false;
@@ -259,6 +271,7 @@ export class WorldMap {
       if (changed) {
         this.query?.dispose();
         this.result = null;
+        this.overview = null;
         this.target = null;
         this.nearestFarm = undefined;
         this.didFindFarm = false;
@@ -270,43 +283,40 @@ export class WorldMap {
           (response) => {
             if (!this.open || epoch !== this.epoch) return;
             if (response.type === "result") {
-              this.result = withoutFinishedQuests(response.result, this.actions.quests?.());
+              this.overview = response.result;
+              this.updateVenues(false);
+              const result = response.result;
               if (!this.didFindFarm) {
                 this.nearestFarm = response.nearestFarm;
                 this.didFindFarm = true;
               }
               this.updateFarms();
               this.stops.replaceChildren();
-              for (const s of townStops(this.result.railways ?? []))
+              for (const s of townStops(result.railways ?? []))
                 this.stops.append(
                   this.place(`${s.town.name} station`, s, false, {
                     testid: "world-map-stop",
                     stationId: s.id,
                   }),
                 );
-              this.tracks.replaceChildren(
-                ...venueButtons(this.result, (name, point, travel, data) =>
-                  this.place(name, point, travel, data),
-                ),
-              );
               this.depots.replaceChildren();
-              for (const depot of this.result.vehicleDepots ?? [])
+              for (const depot of result.vehicleDepots ?? [])
                 this.depots.append(
                   this.place(depot.name, depot.arrival, true, {
                     testid: "world-map-depot",
                     depotId: depot.id,
                   }),
                 );
-              for (const yard of this.result.constructionYards ?? [])
+              for (const yard of result.constructionYards ?? [])
                 this.depots.append(
                   this.place(yard.name, yard.arrival, true, {
                     testid: "world-map-construction-yard",
                   }),
                 );
-              this.root.dataset.vehicleDepots = String(this.result.vehicleDepots?.length ?? 0);
-              this.root.dataset.racetracks = String(this.result.racetracks?.length ?? 0);
-              this.root.dataset.motocross = String(this.result.motocross?.length ?? 0);
-              this.root.dataset.railLines = String(this.result.railways?.length ?? 0);
+              this.root.dataset.vehicleDepots = String(result.vehicleDepots?.length ?? 0);
+              this.root.dataset.racetracks = String(result.racetracks?.length ?? 0);
+              this.root.dataset.motocross = String(result.motocross?.length ?? 0);
+              this.root.dataset.railLines = String(result.railways?.length ?? 0);
               this.root.dataset.settled = "true";
               this.draw();
             } else if (response.type === "error") this.status.textContent = response.message;
@@ -317,6 +327,7 @@ export class WorldMap {
         this.status.textContent =
           "Hold a location to travel there. Escape or G returns to the game.";
       }
+      this.updateVenues(false);
       this.updateRoster();
       this.draw();
     } catch (error) {
@@ -332,6 +343,41 @@ export class WorldMap {
       if (this.open && epoch === this.epoch)
         this.pollTimer = setTimeout(() => void this.refresh(epoch), 1000);
     }
+  }
+
+  /** Refilter the worker's geometry when the live clock or quest state changes. */
+  updateVenues(redraw = true): void {
+    const overview = this.overview;
+    if (!overview) return;
+    const quests = this.actions.quests?.();
+    const night = this.actions.night?.();
+    const worldQuests = this.map?.quests;
+    const inputs = this.venueInputs;
+    if (
+      inputs?.overview === overview &&
+      inputs.quests === quests &&
+      inputs.night === night &&
+      inputs.worldQuests === worldQuests
+    )
+      return;
+    this.venueInputs = { overview, quests, night, worldQuests };
+    const visible = visibleMapVenues(overview, quests, night, worldQuests);
+    const previous = this.result;
+    this.result = visible;
+    const outings = visible.outings ?? [];
+    if (
+      previous?.racetracks === visible.racetracks &&
+      previous?.motocross === visible.motocross &&
+      (previous?.outings?.length ?? 0) === outings.length &&
+      outings.every((place, index) => place === previous?.outings?.[index])
+    )
+      return;
+    this.tracks.replaceChildren(
+      ...venueButtons(visible, (name, point, travel, data) =>
+        this.place(name, point, travel, data),
+      ),
+    );
+    if (redraw) this.draw();
   }
 
   private updateFarms(): void {

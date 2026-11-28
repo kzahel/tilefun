@@ -1,7 +1,12 @@
 import * as THREE from "three";
 import { CHUNK_SIZE_PX } from "../../config/constants.js";
 import { rigMatrix, type XrRig } from "../../xr/XrRig.js";
-import { type FirstPersonEye, lookDirection } from "./FirstPersonCamera.js";
+import {
+  FIRST_PERSON_FOV,
+  FIRST_PERSON_NEAR,
+  type FirstPersonEye,
+  lookDirection,
+} from "./FirstPersonCamera.js";
 import { obliqueProjection } from "./ObliqueCamera.js";
 
 /** A headset's place in a view frame (252). */
@@ -31,7 +36,7 @@ const HEADSET_FAR = 30;
  * view's oblique camera (251) and a headset's (252).
  */
 export class ViewCameras {
-  private readonly eye = new THREE.PerspectiveCamera(70, 1, 2, 4000);
+  private readonly eye = new THREE.PerspectiveCamera(FIRST_PERSON_FOV, 1, FIRST_PERSON_NEAR, 4000);
   /** The fixed view's projection; see `ObliqueCamera`. */
   private readonly oblique = new THREE.Camera();
   /** The headset's room in the scene. The renderer replaces `headset` with the

@@ -46,7 +46,7 @@
     13px / 18px system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
-  /* The phone only shows things: touches and clicks go on to the game. */
+  /* The display lets touches and clicks reach the game. */
   pointer-events: none;
   user-select: none;
   transform-origin: top left;
@@ -144,6 +144,43 @@
 .phone-when {
   width: 62px;
   opacity: 0.9;
+}
+.phone-skip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: calc(100% - 8px);
+  min-height: 44px;
+  margin: 4px;
+  border: 1px solid #cad5f4;
+  border-radius: 7px;
+  background: #23335a;
+  color: #fff;
+  font:
+    bold 13px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.phone:not([hidden]) .phone-skip {
+  pointer-events: auto;
+}
+.phone-skip[hidden] {
+  display: none;
+}
+.phone-skip:disabled {
+  opacity: 0.7;
+}
+.phone-skip svg {
+  width: 20px;
+  height: 20px;
+}
+.phone-skip kbd {
+  padding: 1px 4px;
+  border: 1px solid #cad5f4;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 10px;
 }
 /* A short screen (a phone held sideways) keeps the clock and two rows. */
 @media (max-height: 460px) {

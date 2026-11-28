@@ -94,6 +94,48 @@ test.beforeEach(async ({ page }) => {
     };
   });
 });
+test("the Phone skips time with keyboard, standard controller, mouse and touch", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("Shader Error"))
+      errors.push(message.text());
+  });
+  await page.goto(DECK_GAME);
+  await page.locator('#game[data-ready="true"]').waitFor();
+  await expect(page.getByTestId("world-menu")).toBeVisible();
+  await press(page, 0);
+  const editor = page.getByTestId("editor-panel");
+  if (await editor.isVisible()) await press(page, 4);
+
+  const phone = page.getByTestId("phone");
+  const skip = page.getByTestId("phone-skip");
+  const time = page.getByTestId("phone-time");
+  await page.keyboard.press("p");
+  await expect(skip).toHaveAccessibleName("Skip to night");
+  await expect(skip).toContainText("N");
+  await expect(phone).toHaveCSS("pointer-events", "none");
+  await expect(skip).toHaveCSS("pointer-events", "auto");
+
+  await page.keyboard.press("n");
+  await expect(skip).toHaveAccessibleName("Skip to morning");
+  await expect(time).toHaveText(/^8:\d\d PM$/);
+  await press(page, 10);
+  await expect(skip).toHaveAccessibleName("Skip to night");
+  await expect(skip).toContainText("L3");
+  await expect(time).toHaveText(/^8:\d\d AM$/);
+
+  await skip.tap();
+  await expect(skip).toHaveAccessibleName("Skip to morning");
+  await skip.click();
+  await expect(skip).toHaveAccessibleName("Skip to night");
+  await press(page, 11);
+  await expect(phone).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test("right-stick cursor selects editor tools and map controls with A and RT", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(DECK_GAME);

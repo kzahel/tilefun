@@ -606,11 +606,11 @@ export class Realm {
 
     this.updateSpawners(activeSessions, storagePaused, dormantClientIds);
     if (!this.interior && this.tickCounter % 6 === 0) updateFarm(this, activeSessions);
+    if (this.sky.tick(dt, this.sessions.size, this.tickCounter)) this.saveManager?.markMetaDirty();
     this.quests.tick(activeSessions, this.tickCounter % 15 === 0);
     for (const session of activeSessions) this.savePlayerData(session);
     this.worldAPI.advanceTime(dt);
     this.records?.tick(dt);
-    if (this.sky.tick(dt, this.sessions.size, this.tickCounter)) this.saveManager?.markMetaDirty();
 
     this.publishState(transport, dormantClientIds, broadcasting);
   }

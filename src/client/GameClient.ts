@@ -61,6 +61,7 @@ import { DeviceSession } from "../session/DeviceSession.js";
 import { followSeat, View } from "../session/View.js";
 import type { RequestMessage, RequestResponse } from "../shared/requests.js";
 import { HMR_KEY } from "../shared/storageKeys.js";
+import { isNightTime } from "../sky/Sky.js";
 import { NetEmulatedClientTransport } from "../transport/NetEmulatedClientTransport.js";
 import type { IClientTransport } from "../transport/Transport.js";
 import { ChatHUD } from "../ui/ChatHUD.js";
@@ -227,6 +228,7 @@ export class GameClient implements GameTestHooks {
     this.mainMenu.onBuild = () => this.toggleEditor();
     this.worldMap = new WorldMap({
       quests: () => this.stateView.quests,
+      night: () => isNightTime(this.stateView.sky.now?.time),
       snapshot: () =>
         this.gcSendRequest({ type: "get-world-map", requestId: this.nextRequestId++ }),
       travel: (map, point) =>
@@ -559,6 +561,7 @@ export class GameClient implements GameTestHooks {
   private bindActions(): void {
     this.actions.on("toggle_world_map", () => this.toggleWorldMap());
     this.actions.on("toggle_phone", () => this.chrome.sky.phone.toggle());
+    this.actions.on("skip_time", () => void this.chrome.sky.phone.skipTime());
     this.actions.on("toggle_menu", () => {
       // The map, a catalog or the menu closes; otherwise the menu opens.
       const { scenes } = this;
@@ -802,6 +805,21 @@ export class GameClient implements GameTestHooks {
         return isTransitionBusy(client);
       },
       toggleMenu: () => this.session.toggleMenu(),
+      skipTime: async (to) => {
+        if (
+          this.overlayOpen() ||
+          this.scenes.has(IdeaScene) ||
+          this.chrome.menuOpen ||
+          this.chrome.storagePaused ||
+          isTransitionBusy(this)
+        )
+          return;
+        try {
+          await this.gcSendRequest({ type: "skip-time", to, requestId: this.nextRequestId++ });
+        } catch (error) {
+          this.consoleEngine.output.printError(String(error));
+        }
+      },
       toggleWorldMap: () => this.toggleWorldMap(),
       toggleEditor: () => this.toggleEditor(),
       toggleDebug: () => this.toggleDebug(),

@@ -204,6 +204,8 @@ export interface QuestFollower extends QuestPet {
 export interface QuestPlan {
   readonly id: string;
   readonly kind: QuestKind;
+  /** Limits when a quest can be offered. Accepted quests can always continue. */
+  readonly timeWindow?: "night";
   /** Its name on the Map. */
   readonly name: string;
   /** The giver's one line, shown and read aloud beside them. */
@@ -311,6 +313,7 @@ export interface QuestStepView {
 export interface QuestView {
   id: string;
   kind: QuestKind;
+  timeWindow?: "night";
   offer: string;
   feedback?: QuestFeedback;
   word?: string;
