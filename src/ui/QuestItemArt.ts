@@ -456,6 +456,29 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
     to.rect(-0.24, -0.28, 0.48, 0.29, "#c2edf5", 0.05);
     for (const x of [-0.2, 0.2]) to.oval(x, 0.16, 0.064, 0.064, "#ffe5a1");
   },
+  "beach-ball"(ctx, to) {
+    to.oval(0, 0, 0.45, 0.45, "#fff6d9");
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.45, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.moveTo(-0.12, -0.16);
+    ctx.bezierCurveTo(-0.35, -0.12, -0.46, 0.02, -0.49, 0.23);
+    ctx.lineTo(-0.21, 0.49);
+    ctx.bezierCurveTo(-0.28, 0.22, -0.22, -0.04, -0.12, -0.16);
+    ctx.fillStyle = "#e54d51";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-0.12, -0.16);
+    ctx.bezierCurveTo(0.1, -0.1, 0.26, 0.1, 0.28, 0.43);
+    ctx.lineTo(0.52, 0.24);
+    ctx.bezierCurveTo(0.42, -0.06, 0.14, -0.19, -0.12, -0.16);
+    ctx.fillStyle = "#278dc9";
+    ctx.fill();
+    ctx.restore();
+    to.oval(-0.12, -0.17, 0.095, 0.075, "#ffce44");
+  },
   "treasure-map"(_ctx, to) {
     to.path(
       [

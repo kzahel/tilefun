@@ -317,7 +317,7 @@ export interface QuestHeld {
 /** Things a person is holding out, or keeps after a handoff. */
 function actorItems(quest: QuestView) {
   const items = quest.steps.flatMap((step, i) =>
-    step.do === "give" && step.result && quest.progress > i + 1
+    step.do === "give" && step.result && !step.result.at && quest.progress > i + 1
       ? [{ actorId: step.actorId, ...step.result }]
       : [],
   );
@@ -414,6 +414,13 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
       // Steps before the current one are done whole; later ones not at all.
       const past = quest.progress > i + 1,
         now = quest.progress === i + 1;
+      if (step.do === "give" && step.result?.at)
+        return past
+          ? atScreen(step.result.at, step.result.size * scale, {
+              item: step.result.item,
+              done: true,
+            })
+          : [];
       const result = step.do === "use" ? step.result : undefined;
       if (step.things && (result || step.resultsInOrder))
         return step.things.flatMap((at, n) => {

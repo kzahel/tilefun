@@ -54,7 +54,8 @@ export type QuestKind =
   | "mail-round"
   | "suitcase"
   | "campfire"
-  | "buried-treasure";
+  | "buried-treasure"
+  | "lake-ball";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -109,6 +110,7 @@ export const QUEST_ITEMS = {
   "dug-shell": { name: "A shell in a dig hole" },
   "dug-bottle": { name: "A bottle in a dig hole" },
   "dug-chest": { name: "An open treasure chest" },
+  "beach-ball": { name: "A beach ball" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
@@ -123,6 +125,8 @@ export interface QuestResult {
   readonly item: QuestItem;
   /** Height of the picture in world pixels. */
   readonly size: number;
+  /** For `give`, a ground position where the recipient keeps the item. */
+  readonly at?: PositionComponent;
 }
 
 /** Hotbar tools a `use` step can ask for; every player carries them. */

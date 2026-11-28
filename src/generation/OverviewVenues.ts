@@ -3,6 +3,7 @@ import type { RailLine } from "../railway/RailwayPlanner.js";
 import type { MapDestination, OverviewResult } from "./Overview.js";
 import { constructionYard } from "./regional/ConstructionYard.js";
 import type { DenseDistrictSource } from "./regional/DenseDistrictSource.js";
+import { lakeBallQuest } from "./regional/LakeBallQuest.js";
 import { lakeOutings } from "./regional/LakeShore.js";
 import { leisureCells } from "./regional/LeisureCells.js";
 import { MotocrossSource } from "./regional/MotocrossPlanner.js";
@@ -113,6 +114,12 @@ function questPlaces(
     if (places.length >= limit) break;
     const plan = districts.owner(town.owner.cx, town.owner.cy);
     if (plan) for (const quest of planQuests(plan, nature.world.seed)) add(town.name, quest);
+  }
+  for (const { x, y } of leisureCells(bounds, 512, maxOwners)) {
+    if (places.length >= limit) break;
+    const lake = nature.lake(x, y);
+    const quest = lake && lakeBallQuest(lake, nature);
+    if (quest) add("Lake landing", quest);
   }
   for (const beach of lakeOutings(nature, bounds, maxOwners)) {
     if (places.length >= limit) break;

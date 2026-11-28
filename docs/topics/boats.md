@@ -11,6 +11,10 @@ Static appearance/source checks, lake generation and wildlife data remain; no
 art-review approval or pixel bank was changed. A future watercraft controller must
 use the common physics scene.
 
+[Ball on the water](quests.md#ball-on-the-water) uses the northern landing.
+The child asks the player to retrieve a ball that has drifted within reach of
+the dry sand while boat driving is deferred.
+
 The operation/validation described below is historical and currently deferred.
 
 

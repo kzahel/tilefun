@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, and Buried treasure at town and lake beaches. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, and Ball on the water at large lake landings. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -31,6 +31,7 @@ towns with a rail connection. Each admitted link has one eastbound offer.
 Campfire is planned at all 26 woodland camps in the 54-town sample.
 Buried treasure is planned at all four town beaches in that sample and at all
 six lake beaches across the corresponding seven-by-seven lake-owner samples.
+Ball on the water is planned at the northern landing of all six of those lakes.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -360,6 +361,28 @@ three spaced patches of open sand, including room for the chest artwork,
 clear of the volleyball court and beach furniture. The beachgoer and Map
 arrival use the open path at the south of the beach on every furnishing variant.
 
+## Ball on the water
+
+Choose **Lake landing · Ball on the water** on the Map to arrive by the child
+on the northern beach of a large lake.
+
+1. **Help.** “My ball floated away!” Press **Help** at the child. A beach ball
+   bobs over a gold ring in the shallows. Its picture points from the edge if
+   the ball is outside the view.
+2. **Collect.** “Walk to the last dot!” Follow the trail across the sand.
+   Getting close picks the ball up automatically from the last dry tile. Any
+   co-op player can collect it.
+3. **Give.** “Bring it back!” Walk back to the child and press **Give** on
+   keyboard, controller or the touch prompt. Any co-op player can do this.
+   “You found my ball!” plays with the chime. Five gems fan out on the beach
+   and the ball stays on the sand beside the child after saving and reopening.
+
+The [shared physics reset](../tactical/205-physics-reset.md) deferred natural
+boat spawning and boat controls. The dry pickup uses the existing `collect`
+reach at the same northern landing. The planner checks the sand approach and a
+clear shallow patch in sight of the child. The boat ride awaits working
+watercraft. Seat-based steps are open for a later driven quest.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -479,7 +502,9 @@ have two people with different quests.
   A list fills the hands part by part (`questHolding`), and all of it is shown.
   Giving one picture and taking a different item back changes what is carried
   using those same steps. A plan with `showHandoffs` shows the offered item
-  with its giver and the active `take` item's picture with its keeper.
+  with its giver and the active `take` item's picture with its keeper. A `give`
+  result can specify an `at` position to leave the picture on the ground near
+  the recipient. The result is derived from saved progress and the plan.
 - **A carried item is seen.** It is drawn over the head of the player who took
   it (`holderId`; authority moves it to another player if that one leaves). That
   is presentation only: any player can still do the next step. A thing just used
@@ -556,6 +581,10 @@ have two people with different quests.
 - `generation/regional/BuriedTreasureQuest.ts` plans the beachgoer and marks
   from the same leisure source, including south-bank lake outings from
   `LakeShore.ts`. The Map and chunk discovery share the outing planner.
+- `generation/regional/LakeBallQuest.ts` plans the northern landing quest from
+  the lake's shoreline sampler. `OutingRealization.ts` owns discovery and actor
+  additions in the child's chunk, and `OverviewVenues.ts` uses the same plan
+  for the Map.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion and reward, save and views.
   `server/QuestFriends.ts`: a called friend following, lost, arrived and staying.
@@ -574,7 +603,8 @@ have two people with different quests.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
-  `teddy-clinic`, `mail-round`, `suitcase`, `campfire` or `buried-treasure`). When it stops early it
+  `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
+  `lake-ball`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -712,6 +742,17 @@ have two people with different quests.
   ten-gem reward at the third X and the lasting pictures after reopening again.
   All 769 focused tests, typecheck, changed-file Biome and both inventory
   generators passed.
+- Ball on the water was played by keyboard from the Map to the handoff at a
+  seed 2026 lake landing in bundled Chromium. The offer disappeared from the
+  Map and the captures show the ball in the surf and on the sand after the
+  handoff. No page errors or missing responses. Generator tests cover six of
+  six lakes across the standard two seven-by-seven owner samples, including
+  realized water, dry terrain, child ownership, prop clearance and a local
+  Map listing. The real server test covers out-of-turn and distant refusals,
+  a guest pickup from dry land, reopening while carrying, another player's
+  handoff, one reward and the lasting ball after a second reopening. All 756
+  focused tests, typecheck, changed-file Biome and both inventory generators
+  passed.
 
 ## Gaps and next work
 
@@ -750,6 +791,8 @@ have two people with different quests.
 - **Buried treasure** uses the top-down quest overlay for its X marks, holes
   and chest. First-person and headset views show the chip and prompt. Physical
   controller, touch and audible feedback await hands-on review.
+- **Ball on the water** uses the top-down overlay for the ball and edge mark.
+  Physical controller, touch and audible feedback await hands-on review.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

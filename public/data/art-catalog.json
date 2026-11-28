@@ -40585,7 +40585,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/OutingRealization.ts:48"
+          "source": "src/generation/regional/OutingRealization.ts:52"
         },
         {
           "system": "Gameplay",
@@ -40906,6 +40906,10 @@
         {
           "system": "Shared asset loader (registered)",
           "source": "src/assets/GameAssets.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/LakeBallQuest.ts:47"
         },
         {
           "system": "World generation",

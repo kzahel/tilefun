@@ -374,7 +374,8 @@ export function drawQuestTracker(
   const now = questStepNow(quest);
   const last = thanks ? quest.steps.at(-1) : undefined;
   const list = last?.fixtureHeight !== undefined || last?.resultsInOrder ? last : now;
-  if (list && listChip(ctx, quest, list, centre, y, width, thanks)) {
+  const oneFind = list?.do === "collect" && list.things?.length === 1;
+  if (list && !oneFind && listChip(ctx, quest, list, centre, y, width, thanks)) {
     ctx.restore();
     return;
   }
@@ -382,7 +383,8 @@ export function drawQuestTracker(
   icon(ctx, drawPet, picture ?? questWants(quest), centre - 28, y, 80);
   const step = now?.do;
   if (thanks) heart(ctx, centre + 46, y + 2, 30);
-  else if (step === "take" || step === "call") glyph(ctx, "?", centre + 46, y + 1, 36, GOLD);
+  else if (oneFind || step === "take" || step === "call")
+    glyph(ctx, "?", centre + 46, y + 1, 36, GOLD);
   else {
     glyph(ctx, "➜", centre + 24, y + 1, 20, GOLD);
     ctx.lineWidth = 3;

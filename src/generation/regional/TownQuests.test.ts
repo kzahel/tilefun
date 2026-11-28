@@ -6,6 +6,7 @@ import { ENTITY_FACTORIES } from "../../entities/EntityFactories.js";
 import { createProp } from "../../entities/PropFactories.js";
 import { PropManager } from "../../entities/PropManager.js";
 import {
+  QUEST_PICKUP_REACH,
   QUEST_REACH,
   type QuestPlan,
   type QuestStepPlan,
@@ -13,10 +14,12 @@ import {
   questPeople,
   questSpotAt,
 } from "../../quests/Quest.js";
+import { trailMarks } from "../../quests/QuestTrail.js";
 import { RoadType } from "../../road/RoadType.js";
 import { gap } from "../../shared/gap.js";
 import { required } from "../../shared/required.js";
 import { Chunk } from "../../world/Chunk.js";
+import { CollisionFlag, TileId } from "../../world/TileRegistry.js";
 import { createDescriptor } from "../GenerationDescriptor.js";
 import type { ActorPlacement } from "../Generator.js";
 import { createGenerator, type WorldGenerator } from "../Generator.js";
@@ -26,6 +29,7 @@ import { buriedTreasureQuest } from "./BuriedTreasureQuest.js";
 import { campfireQuest } from "./CampfireQuest.js";
 import { civicPaving } from "./CivicSites.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
+import { lakeBallQuest } from "./LakeBallQuest.js";
 import { lakeBeach } from "./LakeShore.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { MAX_MAIL_ROUND_WALK, mailRoundQuest } from "./MailRoundQuest.js";
@@ -145,6 +149,98 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("Ball on the water at lake landings", () => {
+  it.each([
+    [2026, 6],
+    [42, 0],
+  ])(
+    "seed %i: plans one quest per qualifying large lake",
+    (seed, count) => {
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { nature } = generator.terrain as NaturalStrategy;
+      let offers = 0;
+      for (let y = -3; y <= 3; y++)
+        for (let x = -3; x <= 3; x++) {
+          const lake = nature.lake(x, y);
+          if (!lake) {
+            expect(generator.quests?.(x * 32 + 16, y * 32 + 16)).not.toContainEqual(
+              expect.objectContaining({ kind: "lake-ball" }),
+            );
+            continue;
+          }
+          const quest = required(lakeBallQuest(lake, nature));
+          const { giver } = quest;
+          const first = step(quest, 0);
+          const ball = required(first.things?.[0]);
+          const land = required(first.trail.at(-1));
+          const lastDot = required(trailMarks({ points: first.trail, dot: true }).at(-1));
+          const result = required(step(quest, 1).result?.at);
+          const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+          expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["collect", "give"]);
+          expect(questSpotAt(quest, first)).toEqual(ball);
+          expect(gap(ball, land)).toBeLessThan(QUEST_PICKUP_REACH);
+          expect(gap(ball, lastDot)).toBeLessThan(QUEST_PICKUP_REACH);
+          expect(gap(giver, ball)).toBeGreaterThan(QUEST_PICKUP_REACH + QUEST_REACH);
+          const cx = Math.floor(giver.wx / 256);
+          const cy = Math.floor(giver.wy / 256);
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dx = -1; dx <= 1; dx++) {
+              const owns = dx === 0 && dy === 0;
+              expect(generator.quests?.(cx + dx, cy + dy).filter((p) => p.id === quest.id)).toEqual(
+                owns ? [quest] : [],
+              );
+              expect(
+                generator
+                  .actorAdditions?.(cx + dx, cy + dy)
+                  .filter((p) => p.featureId === giver.featureId),
+              ).toEqual(owns ? [giver] : []);
+            }
+          for (const p of [ball, land, giver, result, arrival, ...first.trail]) {
+            const tx = Math.floor(p.wx / 16);
+            const ty = Math.floor(p.wy / 16);
+            const px = Math.floor(tx / 16);
+            const py = Math.floor(ty / 16);
+            const chunk = new Chunk();
+            generator.terrain.generate(chunk, px, py);
+            const lx = tx - px * 16,
+              ly = ty - py * 16;
+            expect(chunk.getTerrain(lx, ly)).toBe(p === ball ? TileId.Water : TileId.Sand);
+            expect(chunk.getCollision(lx, ly) & CollisionFlag.Water).toBe(
+              p === ball ? CollisionFlag.Water : 0,
+            );
+            if (p !== ball) expectClearGround(generator, { ...giver, ...p });
+          }
+          offers++;
+        }
+      expect(offers).toBe(count);
+    },
+    60_000,
+  );
+
+  it("lists the northern landing quest on a Map confined to that beach", () => {
+    const seed = 2026;
+    const { nature } = createGenerator(createDescriptor("regional", seed))
+      .terrain as NaturalStrategy;
+    const quest = required(lakeBallQuest(required(nature.lake(2, -1)), nature));
+    const x = quest.giver.wx / 16 - 1,
+      y = quest.giver.wy / 16 + 2;
+    const overview = overviewSteps(regionalWorld(seed), {
+      bounds: { minX: x - 5, minY: y - 5, maxX: x + 5, maxY: y + 5 },
+      detail: "region",
+      sampleStep: 4,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    expect(result.value.outings).toContainEqual({
+      id: quest.id,
+      name: "Lake landing · Ball on the water",
+      kind: "quest",
+      arrival: { x, y },
+    });
+  });
+});
 
 describe("Buried treasure at beach outings", () => {
   it.each([

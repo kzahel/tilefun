@@ -7,6 +7,7 @@ import { createDescriptor } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
 import { buriedTreasureQuest } from "../generation/regional/BuriedTreasureQuest.js";
 import { campfireQuest } from "../generation/regional/CampfireQuest.js";
+import { lakeBallQuest } from "../generation/regional/LakeBallQuest.js";
 import { lakeBeach } from "../generation/regional/LakeShore.js";
 import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
 import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
@@ -31,6 +32,7 @@ import { gap } from "../shared/gap.js";
 import { required } from "../shared/required.js";
 import { collectQuestHeld, collectQuestMarkers, collectQuestThings } from "../ui/QuestMarkers.js";
 import { GameServer } from "./GameServer.js";
+import { isEntityOnWater } from "./RealmPhysics.js";
 
 type Setup = Awaited<ReturnType<typeof createTestSetup>>;
 
@@ -149,6 +151,105 @@ async function request(
 const gemsNear = (server: GameServer, at: PositionComponent) => () =>
   server.getLocalSession().gameplaySession.gemsCollected +
   server.entityManager.entities.filter((e) => e.type === "gem" && gap(e.position, at) < 48).length;
+
+describe("Ball on the water", () => {
+  it("shares a dry-shore pickup, saves the carried ball, then leaves it on the sand", async () => {
+    const seed = 2026;
+    const setup = await openWorld(seed);
+    const { nature } = createGenerator(setup.generation).terrain as NaturalStrategy;
+    const plan = required(lakeBallQuest(required(nature.lake(2, -1)), nature));
+    const { id, giver } = plan;
+    const shore = required(stepOf(plan, 0).trail.at(-1));
+    const rest = required(stepOf(plan, 1).result?.at);
+    const quest = (game: typeof setup) => required(game.quest(id, "lake-ball"));
+    const camera = { x: giver.wx, y: giver.wy, zoom: 0.5, viewportWidth: 800, viewportHeight: 600 };
+    const drawn = (game: typeof setup) => collectQuestThings(camera, [quest(game)]);
+
+    try {
+      const { server, transport } = setup;
+      await server.loadWorld(setup.meta.id, {
+        x: giver.wx / 16 - 1,
+        y: giver.wy / 16 + 2,
+        generation: setup.generation,
+      });
+      await wait(server, 90);
+      const host = server.getLocalSession();
+      expect(drawn(setup)).toEqual([expect.objectContaining({ item: "beach-ball", done: false })]);
+      expect(questChoice(host.player, server.entityManager.entities, [quest(setup)])).toMatchObject(
+        {
+          label: "Help",
+          picture: { item: "beach-ball", mark: "?" },
+          status: "My ball floated away!",
+        },
+      );
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      setBodyPose(guest.player, shore);
+      expect(await request(setup, "quest-accept", id, 1)).toBeDefined();
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+      expect(quest(setup).progress).toBe(0);
+      const away = { wx: shore.wx, wy: shore.wy - 36 };
+      setBodyPose(guest.player, away);
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(quest(setup).progress).toBe(1);
+      expect(
+        collectQuestMarkers(
+          { ...camera, y: camera.y - 800 },
+          [quest(setup)],
+          server.entityManager.entities,
+          { wx: camera.x, wy: camera.y - 800 },
+          1,
+        ),
+      ).toContainEqual(expect.objectContaining({ picture: "beach-ball", offscreen: true }));
+
+      await walk(server, guest.player, shore);
+      await wait(server, 16);
+      expect(isEntityOnWater(server.world, guest.player)).toBe(false);
+      expect(quest(setup)).toMatchObject({ progress: 2, holderId: guest.player.id });
+      expect(questCarried(quest(setup))).toBe("beach-ball");
+      expect(drawn(setup)).toEqual([]);
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+    } finally {
+      await setup.server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server } = resumed;
+      await wait(server, 30);
+      const host = server.getLocalSession();
+      expect(questCarried(quest(resumed))).toBe("beach-ball");
+      expect(
+        questChoice(host.player, server.entityManager.entities, [quest(resumed)]),
+      ).toMatchObject({ label: "Give", picture: { item: "beach-ball", mark: "heart" } });
+      const gems = gemsNear(server, giver);
+      const before = gems();
+      expect(await request(resumed, "quest-step", id)).toBeUndefined();
+      expect(await request(resumed, "quest-step", id)).toBeDefined();
+      expect(await request(resumed, "quest-accept", id)).toBeDefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      expect(quest(resumed)).toMatchObject({ progress: 3 });
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 30);
+      expect(quest(reopened)).toMatchObject({ progress: 3 });
+      expect(quest(reopened).steps[1]?.result?.at).toEqual(rest);
+      expect(drawn(reopened)).toEqual([
+        expect.objectContaining({ item: "beach-ball", done: true }),
+      ]);
+      expect(questCarried(quest(reopened))).toBeUndefined();
+      expect(await request(reopened, "quest-step", id)).toBeDefined();
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
 
 describe("Buried treasure", () => {
   it("shares ordered digs and saves the finds and ten-gem chest at the last spot", async () => {

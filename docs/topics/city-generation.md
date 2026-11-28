@@ -58,6 +58,10 @@ Town and lake beaches with three clear sand patches list **Buried treasure**.
 Travel arrives by a beachgoer at the south path. The two holes and the open
 chest stay at the dig sites with the quest save. [Buried treasure](quests.md#buried-treasure)
 
+Large lake landings with a clear sand approach and shallow water list
+**Lake landing · Ball on the water**. Travel arrives by the child on the
+northern beach. [Ball on the water](quests.md#ball-on-the-water)
+
 Across seeds 7, 42, 2026 and 9001 and settlement-owner coordinates −5 through
 5 on each axis, 246 settlements produced 107 woodland camps, 100 gardens and
 22 town beaches. The other 17 had their neighborhood green only. This count
@@ -255,9 +259,10 @@ The generator version, promoted banks and exact review snapshots are unchanged.
 
 [Large wildlife lakes](boats.md) add an independent 512-tile ownership bank to
 the current natural generator. Admission preserves infrastructure and existing
-ponds/lagoons; realization, map sampling, wildlife and shore boats use the same
+ponds/lagoons; realization, map sampling, wildlife and mooring placement use the same
 coordinate-addressable plan. Lakes include broad deep interiors, shallow shores,
-a clear boarding beach, varied aquatic actors and a durable natural mooring.
+a clear boarding beach and varied aquatic actors. The natural mooring remains
+in the planner while boat spawning is deferred.
 The fixed 17/169/42 animal ownership arrays remain unchanged. New terrain can
 relocate land clearings; the zebra lab inspection now selects another valid
 natural owner. This follows the existing fresh/same-seed recreation policy.

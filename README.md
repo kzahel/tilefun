@@ -87,10 +87,10 @@ and named destination button in **Map · G / controller View**. The practice bri
 supports ordinary walking and driving; vehicle equipment controls remain deferred.
 [Depot controls and generation](docs/vehicle-depot.md).
 
-Regional worlds now include large wildlife lakes with an explorer motorboat
-beside the northern shore. Use **Drive boat** or your Interact key to board.
-Steer with ordinary vehicle controls and return beside a clear shore to get out. Boats are also in
-**Edit → Vehicles**. [Boat controls and lake generation](docs/topics/boats.md).
+Regional worlds include large wildlife lakes. Look for **Lake landing · Ball
+on the water** in the Map to help a child on the northern beach. Motorboat
+spawning and driving are deferred after the shared physics reset.
+[Lake generation and motorboat status](docs/topics/boats.md).
 
 The game uses one WebGL2 scene for its pixel top-down view, first person,
 driving cameras, split screen and headsets. All 45 authored vehicle models load

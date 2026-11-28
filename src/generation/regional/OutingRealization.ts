@@ -5,6 +5,7 @@ import { deriveTerrain } from "../deriveTerrain.js";
 import { buriedTreasureQuest } from "./BuriedTreasureQuest.js";
 import { campfireQuest } from "./CampfireQuest.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
+import { lakeBallQuest } from "./LakeBallQuest.js";
 import { type LeisurePlace, leisureTerrain } from "./LeisurePlaces.js";
 import type { NaturalLandscape } from "./NaturalLandscape.js";
 import { questActors } from "./QuestPeople.js";
@@ -23,6 +24,9 @@ export function outingQuests(nature: NaturalLandscape) {
   const at = (cx: number, cy: number) => {
     const bounds = { minX: cx * 16, minY: cy * 16, maxX: (cx + 1) * 16, maxY: (cy + 1) * 16 };
     const quests: QuestPlan[] = [];
+    const lake = nature.lake(Math.floor(cx / 32), Math.floor(cy / 32));
+    const ball = lake && lakeBallQuest(lake, nature);
+    if (ball && inActorChunk(cx, cy)(ball.giver)) quests.push(ball);
     for (const place of nature.leisure(bounds)) {
       if (!plans.has(place)) plans.set(place, planOutingQuest(place, nature.world.seed));
       const quest = plans.get(place);

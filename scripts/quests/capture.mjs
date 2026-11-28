@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -39,8 +39,18 @@ const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
 const campfire = wanted === "campfire";
 const treasure = wanted === "buried-treasure";
+const lakeBall = wanted === "lake-ball";
 const kind =
-  easy || picnic || planting || lanterns || teddy || mail || suitcase || campfire || treasure
+  easy ||
+  picnic ||
+  planting ||
+  lanterns ||
+  teddy ||
+  mail ||
+  suitcase ||
+  campfire ||
+  treasure ||
+  lakeBall
     ? wanted
     : present
       ? "delivery"
@@ -83,7 +93,10 @@ try {
   });
   await page.goto(`${origin}/tools.html`);
   const seed = Number(
-    option("seed", suitcase || treasure ? "2026" : mail ? "23" : planting || teddy ? "4" : "1"),
+    option(
+      "seed",
+      suitcase || treasure || lakeBall ? "2026" : mail ? "23" : planting || teddy ? "4" : "1",
+    ),
   );
   const generation = await page.evaluate(async (seed) => {
     const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
@@ -170,9 +183,10 @@ try {
     suitcase: "Suitcase for",
     campfire: "Campfire",
     "buried-treasure": "Buried treasure",
+    "lake-ball": "Ball on the water",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
-  if (treasure) {
+  if (treasure || lakeBall) {
     const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
     await settledMap.waitFor();
     for (let i = 0; i < 2 && !(await places.count()); i++) {
@@ -188,7 +202,7 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
-  if (campfire || treasure) questId = await pick.getAttribute("data-outing-id");
+  if (campfire || treasure || lakeBall) questId = await pick.getAttribute("data-outing-id");
   await pick.click();
   await shoot("0-map-with-quests");
   await page.getByRole("button", { name: "Travel to selected point" }).click();
@@ -256,6 +270,28 @@ try {
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  if (lakeBall) {
+    await stage(1);
+    await shoot("3-beach-ball-and-dry-trail");
+    // Follow the dry trail and stop before the water tile.
+    const [, turn, shore] = quest.trail;
+    await walkTo(turn);
+    await walkTo(shore, 3);
+    await stage(2);
+    await shoot("4-ball-picked-up");
+    await walkTo(turn);
+    await walkTo({ wx: quest.giver.wx + 26, wy: quest.giver.wy });
+    if (!(await state()).prompt.includes("Give")) throw new Error("Missing ball Give prompt");
+    await shoot("5-beach-ball-and-child");
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("6-lake-ball-thanks-and-gems", 120);
+    await shoot("7-beach-ball-stays-on-the-sand", 5500);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    throw "finished";
+  }
   const got = (bits) =>
     page.waitForFunction(
       ([id, bits]) => {

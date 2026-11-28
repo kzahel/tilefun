@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 7 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: in progress, 8 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -55,11 +55,15 @@ marble run** at the construction playground in place of the dump truck;
 - **Vehicles.** Whether each venue's vehicle (forklift, ladder engine, tow
   truck, dump truck, bus, boat) is reliably present and can be named by a
   quest; a moved or deleted one needs a recall rule or a quest that accepts
-  any vehicle of the kind.
+  any vehicle of the kind. The shared physics reset deferred
+  [boat boarding and natural spawns](../topics/boats.md). Ball on the water
+  uses a dry pickup on the landing's shallow edge.
 - **Steps from a seat.** A place is reached on foot today. The vehicle, gate
   and lake quests need steps that work while driving or boating. Forgotten
   suitcase uses station platforms for both actions and accepts any way of
   getting between them, so it needs no request from a seat or named train.
+  The lake fallback also uses existing on-foot reach. Seat-based steps are
+  still open for the driven quests.
 - **Animals.** The hens quest uses existing chickens only; wildlife art
   production stays within its authorized scope.
 - **Rewards.** Plans default to five gems. Buried treasure sets ten and pays
@@ -69,6 +73,8 @@ marble run** at the construction playground in place of the dump truck;
   lit last. Teddy clinic gives its five beside the child on the final handoff.
   Mail round gives its five beside the last mailbox. Forgotten suitcase gives
   its five beside the traveller. Campfire gives its five beside the circle.
+  Ball on the water gives its five beside the child and leaves the ball on
+  the sand using the saved handoff.
   Ordinary inventory parcel deliveries still pay one gem apiece.
 
 ## Progress
@@ -82,7 +88,7 @@ marble run** at the construction playground in place of the dump truck;
 | 5 | Forgotten suitcase | **delivered**. 24 of 54 towns (24 of 38 rail-connected towns), one west-to-east offer per link. Help hands over the suitcase, which stays with the traveller after Give. |
 | 6 | Campfire | **delivered**. 26 of 54 towns, covering all 26 woodland camps. The outing's cold stone circle gains a lasting top-down flame after the three sticks and one Light action. |
 | 7 | Buried treasure | **delivered**. All 4 town beaches in the 54-town sample and all 6 sampled lake beaches. A beachgoer gives the map on each layout. Any dig order leaves two finds and the open chest, with ten gems at the last X. |
-| 8 | Ball on the water | planned |
+| 8 | Ball on the water | **delivered**. All 6 sampled large lakes. With boats deferred by the physics reset, the ball bobs within reach of dry sand at the northern landing and stays beside the child after Give. |
 | 9 | The right flower | planned |
 | 10 | Hens are out | planned |
 | 11 | Sort the pallet | planned |
