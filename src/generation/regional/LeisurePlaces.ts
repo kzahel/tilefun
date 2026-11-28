@@ -17,6 +17,7 @@ export interface LeisurePlace extends LeisureDestination {
   paths: Point[][];
   props: FeaturePlacement[];
   actors: ActorPlacement[];
+  fireCircle?: Point;
   pond?: Point;
   volleyball?: Point;
 }
@@ -111,7 +112,7 @@ export function leisurePlace(
     prop("lantern", "prop-park-lantern", -3, -4);
     prop("packs", "prop-park-backpack", 4, -5);
     prop("stove", "prop-park-cookingPot", 1, 1);
-    actor("fire", "campfire", -2, 2);
+    place.fireCircle = at(-2, 2);
     prop("log", "prop-park-logLong", -2, 4);
     prop("picnic", "prop-picnic-table", -8, 5);
     paths.push([south, at(0, 5), at(8, 5)]);

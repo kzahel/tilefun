@@ -52,7 +52,8 @@ export type QuestKind =
   | "light-lanterns"
   | "teddy-clinic"
   | "mail-round"
-  | "suitcase";
+  | "suitcase"
+  | "campfire";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -99,6 +100,9 @@ export const QUEST_ITEMS = {
   "mailbox-flag": { name: "A raised mailbox flag" },
   suitcase: { name: "A suitcase" },
   train: { name: "A train" },
+  firewood: { name: "Firewood" },
+  "fire-circle": { name: "A fire circle" },
+  "lit-fire-circle": { name: "A lit campfire" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
@@ -144,8 +148,8 @@ export interface QuestPartPlan {
 export interface QuestStepPlan {
   readonly do: QuestVerb;
   readonly spot: QuestSpot;
-  /** What is handed over (`take`), picked up (`collect`), or what each of a
-   * `use` step's things is. */
+  /** What is handed over (`take`), picked up (`collect`), or what a `use`
+   * step's place or things look like before the result. */
   readonly item?: QuestItem;
   /** `collect`, and `use` at several places: where each thing is, each done once. */
   readonly things?: readonly PositionComponent[];
@@ -157,8 +161,8 @@ export interface QuestStepPlan {
   readonly tool?: QuestTool;
   /** `gather`: what there is to do, in any order. */
   readonly parts?: readonly QuestPartPlan[];
-  /** `use`: the picture left at each completed place. With things, `item`
-   * shows there at the same size until each is done. `give`: the picture left
+  /** `use`: the picture left at each completed place. When provided, `item`
+   * shows there at the same size until done. `give`: the picture left
    * with the recipient. */
   readonly result?: QuestResult;
   /** The tracker and edge picture for a `give` destination other than home. */

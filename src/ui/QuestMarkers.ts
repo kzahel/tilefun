@@ -378,6 +378,8 @@ export interface QuestThing {
   item?: QuestItem;
   /** A fixture sits still while waiting. */
   fixed?: true;
+  /** A fixture is visible before its step is active. */
+  hideRing?: boolean;
   x: number;
   y: number;
   size: number;
@@ -397,7 +399,7 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
   const atScreen = (
     at: PositionComponent,
     size: number,
-    thing: Pick<QuestThing, "done" | "fixed" | "item">,
+    thing: Pick<QuestThing, "done" | "fixed" | "hideRing" | "item">,
     z = 0,
   ) => {
     const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, z);
@@ -429,9 +431,16 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
       if (result)
         return past
           ? atScreen(step.at, result.size * scale, { item: result.item, done: true })
-          : now
-            ? atScreen(step.at, 16 * scale, { done: false })
-            : [];
+          : step.item
+            ? atScreen(step.at, result.size * scale, {
+                item: step.item,
+                done: false,
+                fixed: true,
+                hideRing: !now,
+              })
+            : now
+              ? atScreen(step.at, 16 * scale, { done: false })
+              : [];
       return lying(step).flatMap(({ item, things, from }) =>
         things.flatMap((at, n): QuestThing[] => {
           const done = past || (now && questGot(quest, from + n));

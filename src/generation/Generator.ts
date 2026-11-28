@@ -9,6 +9,7 @@ import {
   landscapeProfile,
 } from "./regional/NaturalLandscape.js";
 import { NaturalStrategy } from "./regional/NaturalStrategy.js";
+import { outingQuests } from "./regional/OutingRealization.js";
 import { stationQuests } from "./regional/SuitcaseQuest.js";
 import { townQuests } from "./regional/TownQuests.js";
 import { regionalWorld } from "./regional/WorldDescriptor.js";
@@ -76,14 +77,16 @@ export function createGenerator(
       const terrain = new NaturalStrategy(world, landscape ?? DEFAULT_LANDSCAPE_PROFILE);
       const quests = townQuests(terrain.districts, world.seed);
       const stations = stationQuests(terrain.railways, world.seed);
+      const outings = outingQuests(terrain.nature);
       const questPeople = (cx: number, cy: number) => [
         ...quests.actors(cx, cy),
         ...stations.actors(cx, cy),
+        ...outings.actors(cx, cy),
       ];
       return {
         descriptor,
         terrain,
-        quests: (cx, cy) => [...quests.at(cx, cy), ...stations.at(cx, cy)],
+        quests: (cx, cy) => [...quests.at(cx, cy), ...stations.at(cx, cy), ...outings.at(cx, cy)],
         actors: (cx, cy) => [
           ...terrain.actors(cx, cy),
           ...questPeople(cx, cy),

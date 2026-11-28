@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -37,8 +37,9 @@ const lanterns = wanted === "light-lanterns";
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
+const campfire = wanted === "campfire";
 const kind =
-  easy || picnic || planting || lanterns || teddy || mail || suitcase
+  easy || picnic || planting || lanterns || teddy || mail || suitcase || campfire
     ? wanted
     : present
       ? "delivery"
@@ -124,7 +125,8 @@ try {
           trail: quest?.steps[0]?.trail,
           pet: pet ? { ...pet.position, wz: pet.wz } : (quest?.pet?.at ?? null),
           friend: quest?.steps.find((step) => step.spot === "person")?.at ?? null,
-          place: quest?.steps.find((step) => step.spot === "place")?.at ?? null,
+          place:
+            quest?.steps.find((step) => step.spot === "place" && step.do !== "collect")?.at ?? null,
           holder: quest?.holderId ?? null,
           got: quest?.got ?? 0,
           led: quest?.led ?? 0,
@@ -152,29 +154,21 @@ try {
 
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
-  const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText: suitcase
-      ? "Suitcase for"
-      : mail || teddy
-        ? mail
-          ? "Mail round"
-          : "Teddy clinic"
-        : planting || lanterns
-          ? lanterns
-            ? "Light the lanterns"
-            : "Plant a tree"
-          : picnic
-            ? "A picnic"
-            : easy
-              ? EASY[wanted]
-              : present
-                ? "Deliver"
-                : fetching
-                  ? "Fetch"
-                  : rescue
-                    ? "Cat in a tree"
-                    : "Lost",
-  });
+  const mapName = {
+    ...EASY,
+    "lost-pet": "Lost",
+    delivery: "Deliver",
+    fetch: "Fetch",
+    "tree-rescue": "Cat in a tree",
+    picnic: "A picnic",
+    "plant-tree": "Plant a tree",
+    "light-lanterns": "Light the lanterns",
+    "teddy-clinic": "Teddy clinic",
+    "mail-round": "Mail round",
+    suitcase: "Suitcase for",
+    campfire: "Campfire",
+  }[kind];
+  const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
   const town = option("town", suitcase ? undefined : "0");
@@ -183,19 +177,23 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
+  if (campfire) questId = await pick.getAttribute("data-outing-id");
   await pick.click();
   await shoot("0-map-with-quests");
   await page.getByRole("button", { name: "Travel to selected point" }).click();
   await page.waitForFunction(
-    () => {
+    (selected) => {
       const game = document.querySelector("#game").__game;
       const { wx, wy } = game.stateView.playerEntity.position;
       return (
         document.querySelector('[data-testid="world-map"]')?.hidden &&
-        game.stateView.quests.some((q) => Math.hypot(q.giver.wx - wx, q.giver.wy - wy) < 200)
+        game.stateView.quests.some(
+          (q) =>
+            (!selected || q.id === selected) && Math.hypot(q.giver.wx - wx, q.giver.wy - wy) < 200,
+        )
       );
     },
-    undefined,
+    questId,
     { timeout: 60_000 },
   );
   await playing();
@@ -256,6 +254,34 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (campfire) {
+    await stage(1);
+    await shoot("3-sticks-on-gold-rings");
+    const [west, north, east] = quest.things;
+    const { place: fire } = quest;
+    // Come around the west of the seat, then between the two tents.
+    await walkTo({ wx: west.wx, wy: quest.giver.wy + 27 });
+    await walkTo(west);
+    await got(1);
+    await walkTo({ wx: north.wx, wy: west.wy });
+    await walkTo(north);
+    await got(3);
+    await shoot("4-two-sticks-collected");
+    await walkTo({ wx: north.wx, wy: east.wy });
+    await walkTo(east);
+    await stage(2);
+    await walkTo({ wx: fire.wx, wy: fire.wy - 25 });
+    if (!(await state()).prompt.includes("Light")) throw new Error("Missing campfire Light prompt");
+    await shoot("5-fire-circle-and-light-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("6-campfire-thanks-and-gems", 120);
+    await shoot("7-campfire-stays-lit", 6000);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    throw "finished";
+  }
   if (suitcase) {
     await stage(1);
     await shoot("3-suitcase-boarding-trail-and-distant-arrow");

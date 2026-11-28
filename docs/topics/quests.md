@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, and Forgotten suitcase on eastbound rail links. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, and Campfire at woodland camps. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -28,10 +28,11 @@ Mail round is planned in all 29 postal sites across the standard 54-town
 sample, covering 19 parcel depots and 10 post offices.
 Forgotten suitcase is offered in 24 of those 54 towns, including 24 of the 38
 towns with a rail connection. Each admitted link has one eastbound offer.
+Campfire is planned at all 26 woodland camps in the 54-town sample.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
-you arrive on the sidewalk in front of the neighbour. A finished quest leaves
+you arrive on clear ground near the person offering it. A finished quest leaves
 the Map. In the world, the nearest quest on offer that is off screen points
 itself out from the screen edge within about 3,200 world pixels, including from
 where a new world starts.
@@ -312,6 +313,30 @@ the rails and station furniture. The dots end on the boarding platform. The
 edge arrow covers the rest of the distance and the question mark takes over
 in view of the traveller.
 
+## Campfire
+
+Find **Town · Campfire** on the Map. Travel arrives by the camper, near the
+log seat and stone fire circle at the woodland outing outside the street grid.
+
+1. **Help.** The camper says “Help me make a campfire!” and the offer shows
+   a flame above a ring of stones.
+2. **Collect.** “Find three sticks!” Walk over the sticks on gold rings
+   around the tents in any order. Each disappears, ticks its picture on the
+   chip and gives a star pop and chime. After the third, the wood rides
+   overhead and the chip points from the sticks to a flame.
+3. **Light.** “Put the sticks on the fire!” Press **Light** within reach of
+   the circle with Interact (E, controller Y, or tap). Anyone in co-op can
+   gather or light. The fire flickers and crackles, the camper says “Now we
+   can get warm. Thank you!”, and five gems fan out beside the fire. The
+   completed offer leaves the Map. The fire stays lit after reopening.
+
+The planner uses the outing’s pitched tents, reserved fire circle and clear
+dry ground, including the approach from the north and the Map arrival. The
+circle uses the existing `use` result with an unlit picture while waiting.
+This replaces the always-lit woodland decoration, including in visited
+chunks. The circle is a top-down quest drawing without a collider or the
+ordinary campfire entity's trap behavior. The sticks are shared quest items.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -354,11 +379,12 @@ have two people with different quests.
   lighting is one `use` at three lanterns with a taper handed over on accepting,
   Teddy clinic is `give, take, give` with the torn teddy handed over on accepting,
   Mail round is one `use` at three mailboxes with letters handed over on accepting,
-  and Forgotten suitcase is one `give` with the suitcase handed over on accepting.
+  Forgotten suitcase is one `give` with the suitcase handed over on accepting,
+  and Campfire is `collect, use`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
-  `suitcase`) only labels the formula a
+  `suitcase`, `campfire`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -370,11 +396,12 @@ have two people with different quests.
   woodlot tree. A step may carry its own prompt word ("Water", "Chop"), and a
   plan its own offer word ("High five").
 - **A `use` can leave a `result`.** A single place draws a gold ring during
-  its step. With several things, each starts on its own ring with the step's
-  item picture. Each finished place draws the result's picture at its planned
-  size for good. Replicas get the result in the step view and use `got` for
-  the active step and `progress` for finished steps. A quest ending with this
-  step puts the reward at the place that completed it.
+  its step. When a single place has an `item` picture, it appears from the
+  offer onward at the result's size. With several things, each starts on its
+  own ring with the step's item picture. Each finished place draws the result's
+  picture at its planned size for good. Replicas get the result in the step
+  view and use `got` for the active step and `progress` for finished steps.
+  A quest ending with this step puts the reward at the place that completed it.
 - **A multi-place `use` can target fixtures and guide each player.**
   With `fixtureHeight`, a gold question mark sits above each unfinished
   fixture and the result is drawn at that height once done. The chip fills
@@ -450,6 +477,9 @@ have two people with different quests.
   giver's chunk. An accepted quest keeps its full view, including the planned
   destination, when both actor ids are absent. The recipient can stream in
   and resolve independently on the far platform.
+  An outing offer is read from the leisure owner and belongs to the camper's
+  chunk. Sticks and the circle may lie across chunk seams. Map queries can
+  name the town even when the visible area covers only its outing.
 - **Replication is one message.** `sync-quests` carries every known quest whole
   whenever one changes, applied in order with the stream's other sync messages
   by game and lab replicas alike. Actor ids are included only while those actors
@@ -488,6 +518,11 @@ have two people with different quests.
 - `generation/regional/SuitcaseQuest.ts` plans the cross-town delivery from a
   `RailwayPlanner` link. `Generator.ts` streams people at each platform and
   `OverviewVenues.ts` lists the offer even when the town blocks are off the Map.
+- `generation/regional/CampfireQuest.ts` checks the woodland layout from
+  `LeisurePlaces.ts`. `OutingRealization.ts` gives the camper and plan to
+  `Generator.ts` by chunk, including actor additions for visited camps.
+  `OverviewVenues.ts` lists the outing offer. `AmbientSystem.ts` plays
+  crackle at the completed `use` result.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion and reward, save and views.
   `server/QuestFriends.ts`: a called friend following, lost, arrived and staying.
@@ -506,7 +541,7 @@ have two people with different quests.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
-  `teddy-clinic`, `mail-round` or `suitcase`). When it stops early it
+  `teddy-clinic`, `mail-round`, `suitcase` or `campfire`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -622,6 +657,19 @@ have two people with different quests.
   one reward and a lasting suitcase after reopening again. All 764 focused
   tests, typecheck, changed-file Biome and both inventory generators passed.
 
+- Campfire was played from the Map through the reward in Willowbridge
+  (seed 1) by keyboard in bundled Chromium. The capture shows the drawn
+  offer and Light prompts, gold pickup rings, changing chip and lasting
+  flame. The completed offer disappeared from the Map. There were no page
+  errors or missing responses. The generator tests cover all 26 camps across
+  54 towns, signed chunk seams, a Map centered outside the settlement bounds,
+  and omission when a tent or a clear circle is missing. The real server test
+  checks discovery from Map arrival, refused premature and distant requests,
+  a partly gathered set of sticks after reopening, co-op pickup and lighting,
+  the one-time reward, the saved flame and suppression of an old fire actor.
+  All 765 focused tests, typecheck, source Biome and both inventory generators
+  passed.
+
 ## Gaps and next work
 
 - **Nobody sits at the picnic.** People have no sitting pose: the giver and
@@ -653,6 +701,9 @@ have two people with different quests.
   on the child's device. Speech is English only.
 - **World marks and mailbox flags** appear in top-down views through the fixed
   camera's projection. First-person and headset views draw the chip and prompts.
+- **Campfire** uses the same top-down projection for its sticks and fire circle.
+  Physical controller, touch and audible speech, chimes and crackle await
+  hands-on review.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

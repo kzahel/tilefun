@@ -77,6 +77,16 @@ function flame(to: Shapes, y: number) {
   );
 }
 
+function fireCircle(to: Shapes) {
+  to.oval(0, 0.25, 0.45, 0.17, "#544638");
+  for (const side of [-1, 1]) {
+    to.oval(side * 0.23, 0.12, 0.15, 0.08, "#888982");
+    to.oval(side * 0.39, 0.25, 0.1, 0.09, "#9a9a90");
+    to.oval(side * 0.23, 0.36, 0.16, 0.08, "#b8b6a8");
+  }
+  to.oval(0, 0.4, 0.14, 0.075, "#9a9a90");
+}
+
 /** Fluffy stuffing sticks out of the torn sleeve; the mended arm has a white wrap. */
 function teddy(ctx: Ctx, to: Shapes, bandaged: boolean) {
   const fur = "#bc7746";
@@ -115,7 +125,7 @@ function teddy(ctx: Ctx, to: Shapes, bandaged: boolean) {
 }
 
 /** Each item in a unit box (-0.5 to 0.5 each way), drawn large and plain. */
-const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
+const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void> = {
   // A red box, a gold ribbon and a bow.
   present(ctx, to) {
     to.rect(-0.43, -0.2, 0.86, 0.66, "#e8404f");
@@ -292,6 +302,37 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
     to.oval(0.36, -0.14, 0.14, 0.09, "#4caf6a");
     to.oval(-0.5, 0.02, 0.05, 0.1, "#e9c592");
   },
+  firewood(ctx, to) {
+    ctx.rotate(-0.35);
+    to.rect(-0.28, -0.18, 0.66, 0.15, "#b87942", 0.06);
+    ctx.rotate(0.65);
+    to.rect(-0.43, -0.02, 0.85, 0.17, "#92542e", 0.07);
+    to.oval(-0.39, 0.065, 0.06, 0.08, "#deb17b");
+  },
+  "fire-circle"(_ctx, to) {
+    fireCircle(to);
+  },
+  "lit-fire-circle"(_ctx, to, time = 0) {
+    fireCircle(to);
+    to.oval(0, 0.22, 0.23, 0.09, "#b46c32");
+    const sway = 0.04 * Math.sin(time * 9);
+    to.path(
+      [
+        [-0.14, 0.25],
+        [-0.27, 0.09],
+        [-0.23, -0.15],
+        [-0.13, -0.06],
+        [-0.1 + sway, -0.33],
+        [0.05 + sway, -0.49],
+        [0.1, -0.17],
+        [0.24 + sway, -0.22],
+        [0.27, 0.06],
+        [0.13, 0.25],
+      ],
+      "#fa7135",
+    );
+    flame(to, 0.1);
+  },
   // Litter: a crushed can and a crumpled paper.
   litter(ctx, to) {
     to.path(
@@ -434,6 +475,7 @@ export function drawQuestItem(
   y: number,
   size: number,
   todo = false,
+  time = 0,
 ) {
   ctx.save();
   ctx.translate(x, y + size * 0.04);
@@ -442,6 +484,6 @@ export function drawQuestItem(
   ctx.lineWidth = 3 / size;
   ctx.strokeStyle = INK;
   if (todo && type === "flower") wilted(ctx, shapes(ctx));
-  else ITEM_ART[type](ctx, shapes(ctx));
+  else ITEM_ART[type](ctx, shapes(ctx), time);
   ctx.restore();
 }

@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 5 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: in progress, 6 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -67,8 +67,8 @@ marble run** at the construction playground in place of the dump truck;
   planting ring. Light the lanterns gives its five at whichever lantern is
   lit last. Teddy clinic gives its five beside the child on the final handoff.
   Mail round gives its five beside the last mailbox. Forgotten suitcase gives
-  its five beside the traveller. Ordinary inventory parcel
-  deliveries still pay one gem apiece.
+  its five beside the traveller. Campfire gives its five beside the circle.
+  Ordinary inventory parcel deliveries still pay one gem apiece.
 
 ## Progress
 
@@ -79,7 +79,7 @@ marble run** at the construction playground in place of the dump truck;
 | 3 | Teddy clinic | **delivered**. 32 of 54 towns, including all 19 hospitals and 13 clinics. Fourteen children wait at home and eighteen wait near the medical entrance. Teddy stays with the child after an immediate repair and a second press at the doctor. |
 | 4 | Mail round | **delivered**. 29 of 54 towns and all 29 postal sites (19 depots, 10 post offices). Added blue boxes shorten the round and also accept ordinary parcels. Sampled walks span 778–2,042 world pixels across all orders. |
 | 5 | Forgotten suitcase | **delivered**. 24 of 54 towns (24 of 38 rail-connected towns), one west-to-east offer per link. Help hands over the suitcase, which stays with the traveller after Give. |
-| 6 | Campfire | planned |
+| 6 | Campfire | **delivered**. 26 of 54 towns, covering all 26 woodland camps. The outing's cold stone circle gains a lasting top-down flame after the three sticks and one Light action. |
 | 7 | Buried treasure | planned |
 | 8 | Ball on the water | planned |
 | 9 | The right flower | planned |

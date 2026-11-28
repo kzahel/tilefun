@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTestSetup, TestTransport } from "../../tests-support/RealmBrowser.test-helper.js";
+import { createCampfire } from "../entities/Campfire.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { type PostalAction, postalChoice } from "../farming/PostalInteraction.js";
 import { createDescriptor } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
+import { campfireQuest } from "../generation/regional/CampfireQuest.js";
+import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
 import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
 import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL } from "../inventory/Inventory.js";
+import { actorScope, encodeActor } from "../persistence/ActorRecords.js";
 import { setBodyPose } from "../physics/PhysicalEdits.js";
 import {
   QUEST_REWARD_GEMS,
@@ -16,6 +20,7 @@ import {
   type QuestView,
   questCarried,
   questChoice,
+  questSpotAt,
 } from "../quests/Quest.js";
 import { questTrails } from "../quests/QuestTrail.js";
 import { railAlignment } from "../railway/RailPath.js";
@@ -142,6 +147,149 @@ async function request(
 const gemsNear = (server: GameServer, at: PositionComponent) => () =>
   server.getLocalSession().gameplaySession.gemsCollected +
   server.entityManager.entities.filter((e) => e.type === "gem" && gap(e.position, at) < 48).length;
+
+describe("Campfire", () => {
+  it("discovers the outing, shares the sticks and restores the fire after reopening", async () => {
+    const seed = 2026;
+    const setup = await openWorld(seed);
+    const { nature } = createGenerator(setup.generation).terrain as NaturalStrategy;
+    const camp = required(nature.outings.owner(0, 0));
+    const plan = required(campfireQuest(camp, seed));
+    const { id, giver } = plan;
+    const fire = questSpotAt(plan, stepOf(plan, 1));
+    const sticks = required(stepOf(plan, 0).things);
+    const west = required(sticks[0]),
+      north = required(sticks[1]),
+      east = required(sticks[2]);
+    const atFire = { wx: fire.wx, wy: fire.wy - 25 };
+    const quest = (game: Awaited<ReturnType<typeof openWorld>>) =>
+      required(game.quest(id, "campfire"));
+    const things = (view: QuestView) =>
+      collectQuestThings(
+        { x: fire.wx, y: fire.wy, zoom: 0.5, viewportWidth: 800, viewportHeight: 600 },
+        [view],
+      );
+    try {
+      const { server } = setup;
+      await wait(server, 30);
+      expect(setup.quest(id, "campfire")).toBeUndefined();
+      await server.loadWorld(setup.meta.id, {
+        x: giver.wx / 16 - 1,
+        y: giver.wy / 16 + 2,
+        generation: setup.generation,
+      });
+      await wait(server, 90);
+      const player = server.getLocalSession().player;
+      expect(quest(setup)).toMatchObject({
+        progress: 0,
+        giverId: required(featured(server, giver.featureId)).id,
+      });
+      expect(things(quest(setup)).map(({ item }) => item)).toEqual([
+        "firewood",
+        "firewood",
+        "firewood",
+        "fire-circle",
+      ]);
+      expect(things(quest(setup)).at(-1)).toMatchObject({ done: false, hideRing: true });
+
+      setBodyPose(player, west);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(quest(setup)).toMatchObject({ progress: 0 });
+      expect(quest(setup).got).toBeUndefined();
+
+      setBodyPose(player, { wx: giver.wx, wy: giver.wy + 24 });
+      await wait(server, 16);
+      expect(questChoice(player, server.entityManager.entities, [quest(setup)])).toMatchObject({
+        label: "Help",
+        picture: { item: "lit-fire-circle", mark: "?" },
+        status: "Help me make a campfire!",
+      });
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      setBodyPose(player, atFire);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      await walk(server, player, west);
+      expect(quest(setup)).toMatchObject({ progress: 1, got: 1 });
+      expect(things(quest(setup)).map(({ item }) => item)).toEqual([
+        "firewood",
+        "firewood",
+        "fire-circle",
+      ]);
+    } finally {
+      await setup.server.destroy();
+    }
+
+    // A visited camp may still have the previous generator's always-lit fire in storage.
+    const legacy = createCampfire(fire.wx, fire.wy);
+    const oldId = `${camp.id}:fire`;
+    legacy.proceduralId = oldId;
+    legacy.persistentId = oldId;
+    const store = setup.createStore(setup.meta.id);
+    await store.open();
+    try {
+      await store.save([
+        { collection: "entities", key: oldId, scope: actorScope(fire), value: encodeActor(legacy) },
+      ]);
+    } finally {
+      await store.close();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server, transport } = resumed;
+      const host = server.getLocalSession().player;
+      await wait(server, 30);
+      expect(featured(server, oldId)).toBeUndefined();
+      expect(quest(resumed)).toMatchObject({ progress: 1, got: 1 });
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      setBodyPose(guest.player, east);
+      await wait(server, 16);
+      expect(quest(resumed)).toMatchObject({ progress: 1, got: 5, holderId: guest.player.id });
+      setBodyPose(guest.player, north);
+      await wait(server, 16);
+      expect(quest(resumed)).toMatchObject({ progress: 2, holderId: guest.player.id });
+      expect(questCarried(quest(resumed))).toBe("firewood");
+      expect(things(quest(resumed))).toEqual([
+        expect.objectContaining({ item: "fire-circle", hideRing: false }),
+      ]);
+      expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+
+      // The other player can light the fire despite the guest carrying the sticks.
+      setBodyPose(host, atFire);
+      expect(questChoice(host, server.entityManager.entities, [quest(resumed)])).toMatchObject({
+        label: "Light",
+        picture: { item: "firewood", mark: "heart" },
+      });
+      const gems = gemsNear(server, fire);
+      const before = gems();
+      expect(await request(resumed, "quest-step", id)).toBeUndefined();
+      setBodyPose(guest.player, atFire);
+      expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+      expect(gems() + guest.gameplaySession.gemsCollected - before).toBe(QUEST_REWARD_GEMS);
+      expect(quest(resumed).progress).toBe(3);
+      expect(things(quest(resumed))).toEqual([
+        expect.objectContaining({ item: "lit-fire-circle", done: true }),
+      ]);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 30);
+      expect(quest(reopened).progress).toBe(3);
+      expect(things(quest(reopened))).toEqual([
+        expect.objectContaining({ item: "lit-fire-circle", done: true }),
+      ]);
+      expect(featured(reopened.server, oldId)).toBeUndefined();
+      expect(await request(reopened, "quest-step", id)).toBeDefined();
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
 
 describe("Forgotten suitcase", () => {
   it.each([2026, 42])("seed %i: a new world starts within sight of the offer", async (seed) => {

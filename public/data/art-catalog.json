@@ -12791,7 +12791,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:109"
+          "source": "src/generation/regional/LeisurePlaces.ts:110"
         },
         {
           "system": "Gameplay",
@@ -12845,7 +12845,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:110"
+          "source": "src/generation/regional/LeisurePlaces.ts:111"
         },
         {
           "system": "Gameplay",
@@ -12883,7 +12883,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:151"
+          "source": "src/generation/regional/LeisurePlaces.ts:152"
         }
       ]
     },
@@ -12917,7 +12917,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:149"
+          "source": "src/generation/regional/LeisurePlaces.ts:150"
         },
         {
           "system": "World generation",
@@ -13041,23 +13041,23 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:123"
+          "source": "src/generation/regional/LeisurePlaces.ts:124"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:126"
+          "source": "src/generation/regional/LeisurePlaces.ts:127"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:138"
+          "source": "src/generation/regional/LeisurePlaces.ts:139"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:142"
+          "source": "src/generation/regional/LeisurePlaces.ts:143"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:145"
+          "source": "src/generation/regional/LeisurePlaces.ts:146"
         },
         {
           "system": "World generation",
@@ -13249,19 +13249,19 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:116"
+          "source": "src/generation/regional/LeisurePlaces.ts:117"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:139"
+          "source": "src/generation/regional/LeisurePlaces.ts:140"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:144"
+          "source": "src/generation/regional/LeisurePlaces.ts:145"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:159"
+          "source": "src/generation/regional/LeisurePlaces.ts:160"
         },
         {
           "system": "World generation",
@@ -13711,7 +13711,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:141"
+          "source": "src/generation/regional/LeisurePlaces.ts:142"
         }
       ]
     },
@@ -14159,15 +14159,15 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:124"
+          "source": "src/generation/regional/LeisurePlaces.ts:125"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:135"
+          "source": "src/generation/regional/LeisurePlaces.ts:136"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:140"
+          "source": "src/generation/regional/LeisurePlaces.ts:141"
         },
         {
           "system": "World generation",
@@ -14295,7 +14295,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:134"
+          "source": "src/generation/regional/LeisurePlaces.ts:135"
         },
         {
           "system": "World generation",
@@ -39429,7 +39429,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/Realm.ts:311"
+          "source": "src/server/Realm.ts:312"
         },
         {
           "system": "Gameplay",
@@ -40121,7 +40121,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/audio/AmbientSystem.ts:39"
+          "source": "src/audio/AmbientSystem.ts:43"
         },
         {
           "system": "Editor",
@@ -40153,11 +40153,19 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LakeShore.ts:37"
+          "source": "src/generation/regional/CampfireQuest.ts:40"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:114"
+          "source": "src/generation/regional/LakeShore.ts:37"
+        },
+        {
+          "system": "Gameplay",
+          "source": "src/quests/Quest.ts:56"
+        },
+        {
+          "system": "Gameplay",
+          "source": "src/server/Realm.ts:956"
         }
       ]
     },
@@ -40569,15 +40577,15 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:157"
+          "source": "src/generation/regional/LeisurePlaces.ts:158"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:157"
+          "source": "src/generation/regional/LeisurePlaces.ts:158"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/OutingRealization.ts:25"
+          "source": "src/generation/regional/OutingRealization.ts:45"
         },
         {
           "system": "Gameplay",
@@ -41351,7 +41359,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:109"
+          "source": "src/generation/regional/LeisurePlaces.ts:110"
         },
         {
           "system": "Gameplay",
@@ -41409,7 +41417,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:110"
+          "source": "src/generation/regional/LeisurePlaces.ts:111"
         },
         {
           "system": "Gameplay",
@@ -41451,7 +41459,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:151"
+          "source": "src/generation/regional/LeisurePlaces.ts:152"
         }
       ]
     },
@@ -41489,7 +41497,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:149"
+          "source": "src/generation/regional/LeisurePlaces.ts:150"
         },
         {
           "system": "World generation",
@@ -41621,23 +41629,23 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:123"
+          "source": "src/generation/regional/LeisurePlaces.ts:124"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:126"
+          "source": "src/generation/regional/LeisurePlaces.ts:127"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:138"
+          "source": "src/generation/regional/LeisurePlaces.ts:139"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:142"
+          "source": "src/generation/regional/LeisurePlaces.ts:143"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:145"
+          "source": "src/generation/regional/LeisurePlaces.ts:146"
         },
         {
           "system": "World generation",
@@ -41837,19 +41845,19 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:116"
+          "source": "src/generation/regional/LeisurePlaces.ts:117"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:139"
+          "source": "src/generation/regional/LeisurePlaces.ts:140"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:144"
+          "source": "src/generation/regional/LeisurePlaces.ts:145"
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:159"
+          "source": "src/generation/regional/LeisurePlaces.ts:160"
         },
         {
           "system": "World generation",
@@ -42343,7 +42351,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/LeisurePlaces.ts:141"
+          "source": "src/generation/regional/LeisurePlaces.ts:142"
         }
       ]
     },

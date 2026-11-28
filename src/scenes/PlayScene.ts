@@ -369,7 +369,7 @@ export class PlayScene implements GameScene {
     this.detectBallHits(gc);
 
     this.footsteps?.update(dt, gc.stateView.entities);
-    this.ambient?.update(dt, gc.stateView.entities);
+    this.ambient?.update(dt, gc.stateView.entities, gc.stateView.quests);
 
     // Hostile entities emit red wisps
     for (const e of gc.stateView.entities) {

@@ -29,6 +29,7 @@ import { descriptorFromMetadata } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
 import { ProceduralActors } from "../generation/ProceduralActors.js";
 import { ProceduralProps } from "../generation/ProceduralProps.js";
+import { isRetiredWoodlandFire } from "../generation/regional/CampfireQuest.js";
 import { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
 import { regionalStart } from "../generation/regional/RegionalSpawn.js";
 import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
@@ -950,7 +951,9 @@ export class Realm {
     await saveManager.open();
     this.ownedBalls = new OwnedBalls(this.entityManager, saveManager);
     await this.ownedBalls.load();
-    records.acceptsRecord = (record) => this.ownedBalls.accepts(record);
+    records.acceptsRecord = (record) =>
+      this.ownedBalls.accepts(record) &&
+      !(record.type === "campfire" && isRetiredWoodlandFire(record.proceduralId));
     const savedMeta = await saveManager.loadMeta();
     await loadWildlifeReturns(this, saveManager, this.entityManager);
     this.restoreInterior(worldMeta, savedMeta);

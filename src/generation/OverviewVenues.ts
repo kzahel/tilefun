@@ -1,6 +1,7 @@
 import type { QuestPlan } from "../quests/Quest.js";
 import type { RailLine } from "../railway/RailwayPlanner.js";
 import type { MapDestination, OverviewResult } from "./Overview.js";
+import { campfireQuest } from "./regional/CampfireQuest.js";
 import { constructionYard } from "./regional/ConstructionYard.js";
 import type { DenseDistrictSource } from "./regional/DenseDistrictSource.js";
 import { leisureCells } from "./regional/LeisureCells.js";
@@ -9,8 +10,10 @@ import type { NaturalLandscape } from "./regional/NaturalLandscape.js";
 import { RacetrackSource } from "./regional/RacetrackPlanner.js";
 import {
   intersects,
+  REGION_SIZE,
   type RegionalRequest,
   type RegionalResult,
+  settlementForOwner,
 } from "./regional/RegionalPlanner.js";
 import { suitcaseQuest } from "./regional/SuitcaseQuest.js";
 import { planQuests } from "./regional/TownQuests.js";
@@ -77,6 +80,7 @@ function questPlaces(
   bounds: RegionalRequest["bounds"],
   limit: number,
   railways: readonly RailLine[],
+  maxOwners: number,
 ): MapDestination[] {
   const places: MapDestination[] = [];
   const add = (townName: string, quest: QuestPlan) => {
@@ -94,6 +98,15 @@ function questPlaces(
   for (const line of railways) {
     if (places.length >= limit) break;
     add(line.stations[0].town.name, suitcaseQuest(line, nature.world.seed));
+  }
+  // A map focused on a woodland camp can exclude its town's street grid.
+  for (const { x, y } of leisureCells(bounds, REGION_SIZE, maxOwners)) {
+    if (places.length >= limit) break;
+    const place = nature.outings.owner(x, y);
+    if (place?.kind !== "camp") continue;
+    const town = settlementForOwner(nature.world, x, y);
+    const quest = campfireQuest(place, nature.world.seed);
+    if (town && quest) add(town.name, quest);
   }
   for (const town of towns) {
     if (places.length >= limit) break;
@@ -113,7 +126,15 @@ export function* overviewOutings(
   const places = new Map<string, MapDestination>();
   const b = request.bounds;
   const available = request.limits.maxFeatures - result.stats.features;
-  const quests = questPlaces(result.settlements, districts, nature, b, available, railways);
+  const quests = questPlaces(
+    result.settlements,
+    districts,
+    nature,
+    b,
+    available,
+    railways,
+    request.limits.maxOwners,
+  );
   const limit = available - quests.length;
   for (const town of result.settlements) {
     if (places.size >= limit) break;

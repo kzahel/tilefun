@@ -78,8 +78,8 @@ export function drawQuestPromptPicture(
  * a pulsing gold ring, so it reads as something to go to.
  */
 export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: number): void {
-  for (const [i, { item: type, x, y, size, done, fixed }] of things.entries()) {
-    if (!done) {
+  for (const [i, { item: type, x, y, size, done, fixed, hideRing }] of things.entries()) {
+    if (!done && !hideRing) {
       const pulse = 0.5 + 0.5 * Math.sin(time * 4 + i);
       ctx.save();
       ctx.globalAlpha = 0.45 + 0.4 * pulse;
@@ -100,7 +100,7 @@ export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: n
     }
     // Standing on the ground: its foot at the place, bobbing a little while it waits.
     const bob = done || fixed ? 0 : Math.abs(Math.sin(time * 3 + i)) * size * 0.08;
-    if (type) drawQuestItem(ctx, type, x, y - size * 0.5 - bob, size, !done);
+    if (type) drawQuestItem(ctx, type, x, y - size * 0.5 - bob, size, !done, time);
   }
 }
 

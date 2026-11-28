@@ -49,6 +49,11 @@ their northern boat landing. Some remote beaches have an overnight pitch.
 | Garden park | Two approaches to a walking loop, a hedge arch, fountain, flower beds and picnic lawn | Seed 2026, Oakwick · Garden park |
 | Beach | A parasol, towels and sandcastle, with a volleyball court and ball, boat-shaped kiosk or picnic table | Seed 2026, Birchwick · Town beach, or the lakeside kiosk at tile (1234, −259) |
 
+The woodland outing reserves a cold fire circle near its two pitched tents.
+Where the camper, sticks and circle have clear ground, the Map lists
+**Town · Campfire**. The player lights the circle and it stays lit with the
+quest save. [Campfire](quests.md#campfire)
+
 Across seeds 7, 42, 2026 and 9001 and settlement-owner coordinates −5 through
 5 on each axis, 246 settlements produced 107 woodland camps, 100 gardens and
 22 town beaches. The other 17 had their neighborhood green only. This count

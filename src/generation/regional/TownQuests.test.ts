@@ -20,6 +20,7 @@ import type { ActorPlacement } from "../Generator.js";
 import { createGenerator, type WorldGenerator } from "../Generator.js";
 import { overviewSteps } from "../Overview.js";
 import { ProceduralProps } from "../ProceduralProps.js";
+import { campfireQuest } from "./CampfireQuest.js";
 import { civicPaving } from "./CivicSites.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import { lanternQuest } from "./LanternQuest.js";
@@ -140,6 +141,121 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("Campfire at woodland outings", () => {
+  const chunkOf = ({ wx, wy }: PositionComponent) =>
+    [Math.floor(wx / 256), Math.floor(wy / 256)] as const;
+
+  it.each([
+    [2026, 38, 16],
+    [42, 16, 10],
+  ])(
+    "seed %i: only camps offer the quest and its camper has one chunk",
+    (seed, total, camps) => {
+      const world = regionalWorld(seed);
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { nature } = generator.terrain as NaturalStrategy;
+      let towns = 0;
+      let crossedSeams = 0;
+      const found = new Set<string>();
+      for (let y = -3; y <= 3; y++)
+        for (let x = -3; x <= 3; x++) {
+          if (!settlementForOwner(world, x, y)) continue;
+          towns++;
+          const place = nature.outings.owner(x, y);
+          if (!place) continue;
+          const quest = campfireQuest(place, seed);
+          expect(!!quest, place.name).toBe(place.kind === "camp");
+          if (!quest) continue;
+          found.add(quest.id);
+          const { giver } = quest;
+          const [cx, cy] = chunkOf(giver);
+          const fire = questSpotAt(quest, step(quest, 1));
+          const sticks = required(step(quest, 0).things);
+          expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["collect", "use"]);
+          expect(sticks).toHaveLength(3);
+          expect(fire).toEqual({
+            wx: required(place.fireCircle).x * 16,
+            wy: required(place.fireCircle).y * 16,
+          });
+          expectClearGround(generator, giver);
+          for (const [i, stick] of sticks.entries()) {
+            expect(gap(giver, stick)).toBeLessThan(192);
+            for (const other of sticks.slice(i + 1)) expect(gap(stick, other)).toBeGreaterThan(48);
+          }
+          if ([...sticks, fire].some((p) => chunkOf(p).join() !== `${cx},${cy}`)) crossedSeams++;
+          for (let ny = cy - 1; ny <= cy + 1; ny++)
+            for (let nx = cx - 1; nx <= cx + 1; nx++) {
+              const owns = nx === cx && ny === cy;
+              expect(generator.quests?.(nx, ny).filter((q) => q.id === quest.id)).toEqual(
+                owns ? [quest] : [],
+              );
+              for (const actors of [
+                generator.actors?.(nx, ny),
+                generator.actorAdditions?.(nx, ny),
+              ]) {
+                expect(actors?.filter((actor) => actor.featureId === giver.featureId)).toEqual(
+                  owns ? [giver] : [],
+                );
+                expect(actors?.some((actor) => actor.featureId === `${place.id}:fire`)).toBe(false);
+              }
+            }
+        }
+      expect(towns).toBe(total);
+      expect(found.size).toBe(camps);
+      expect(crossedSeams).toBeGreaterThan(0);
+    },
+    60_000,
+  );
+
+  it("lists the local offer by town on a camp-only Map and skips missing or blocked pieces", () => {
+    const seed = 2026;
+    const world = regionalWorld(seed);
+    const generator = createGenerator(createDescriptor("regional", seed));
+    const { nature } = generator.terrain as NaturalStrategy;
+    const camp = required(nature.outings.owner(0, -2));
+    const quest = required(campfireQuest(camp, seed));
+    const { wx, wy } = quest.giver;
+    const arrival = { x: wx / 16 - 1, y: wy / 16 + 2 };
+    const map = overviewSteps(world, {
+      bounds: {
+        minX: arrival.x - 5,
+        minY: arrival.y - 5,
+        maxX: arrival.x + 5,
+        maxY: arrival.y + 5,
+      },
+      detail: "region",
+      sampleStep: 4,
+      limits: QUERY_LIMITS,
+    });
+    let result = map.next();
+    while (!result.done) result = map.next();
+    expect(result.value.settlements).toEqual([]);
+    expect(result.value.outings?.[0]).toEqual({
+      id: quest.id,
+      kind: "quest",
+      name: "Brookhaven · Campfire",
+      arrival,
+    });
+
+    const { fireCircle, ...withoutFire } = camp;
+    expect(campfireQuest(withoutFire, seed)).toBeUndefined();
+    expect(
+      campfireQuest(
+        { ...camp, props: camp.props.filter((p) => !p.propType.startsWith("prop-tent-")) },
+        seed,
+      ),
+    ).toBeUndefined();
+    const { x, y } = required(fireCircle);
+    const blockage = {
+      featureId: "blocked-fire",
+      propType: "prop-oak-tree",
+      wx: x * 16,
+      wy: y * 16,
+    };
+    expect(campfireQuest({ ...camp, props: [...camp.props, blockage] }, seed)).toBeUndefined();
+  });
+});
 
 describe("Forgotten suitcase", () => {
   it.each([
