@@ -1,6 +1,7 @@
 import type { QuestPlan } from "../quests/Quest.js";
 import type { RailLine } from "../railway/RailwayPlanner.js";
 import type { MapDestination, OverviewResult } from "./Overview.js";
+import { bigJumpQuest } from "./regional/BigJumpQuest.js";
 import { constructionYard } from "./regional/ConstructionYard.js";
 import type { DenseDistrictSource } from "./regional/DenseDistrictSource.js";
 import { fillHoleQuest } from "./regional/FillHoleQuest.js";
@@ -67,8 +68,12 @@ export function* overviewVenues(
       request.limits.maxOwners,
     );
     if (result.stats.features + parks.length <= request.limits.maxFeatures) {
-      for (const { id, name, center, arrival, bounds, access, straight } of parks)
+      for (const park of parks) {
+        const { id, name, center, arrival, bounds, access, straight } = park;
         motocross.push({ id, name, center, arrival, bounds, access, straight });
+        const quest = bigJumpQuest(park, world.seed);
+        if (quest) venueQuests.push([name.replace(/ Motocross park$/, ""), quest]);
+      }
       result.stats.features += parks.length;
     }
     if (motocross.length && result.stats.features + parks.length <= request.limits.maxFeatures) {

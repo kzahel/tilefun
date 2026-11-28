@@ -365,7 +365,7 @@ function listChip(
   const pictures = now.parts
     ? partShades(quest, now).map((shade, i) => ({ item: now.parts?.[i]?.item, shade, todo: false }))
     : (now.gateRun?.gates ?? now.things ?? []).map((_, i) => {
-        const done = filled || questGot(quest, i);
+        const done = filled || questGot(quest, i) || (quest.gateInFlight && i === next);
         return {
           item:
             done && now.fixtureHeight === undefined && !now.gateRun

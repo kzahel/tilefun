@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, Fill the hole at construction yards, and One lap at racetracks. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, Fill the hole at construction yards, One lap at racetracks, and Big jump at motocross parks. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -43,6 +43,8 @@ Fill the hole is planned at all 13 construction yards in the same sample,
 seven in seed 2026 and six in seed 42.
 One lap is planned at all 19 racetracks in the same owner sample, nine in
 seed 2026 and ten in seed 42.
+Big jump is planned at all 13 motocross parks in that owner sample, seven in
+seed 2026 and six in seed 42.
 
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
@@ -586,6 +588,29 @@ Any road vehicle works, including depot cars if the parked coupe has moved.
 Co-op drivers share the gate count and can take turns in different cars. A
 partner can also ride on the roof using the ordinary vehicle controls.
 
+## Big jump
+
+Find **Town · Big jump** on the Map. The driver waits off the north straight
+beside the rally hatchback, which is already facing the jump.
+
+1. **Help.** “Do a big jump!” Use Interact or tap the pictured gold arch
+   prompt. “Drive straight through the gold arch!” The chip and edge arrow
+   show the same arch. Use the ordinary **Drive car** prompt to board.
+2. **Jump.** Hold forward from the starting car's parking place. It can clear
+   the arch in an ordinary full-speed run without Boost. The arch spans the
+   dirt lane just beyond the sky lip. A slow crossing gets “Faster!” and
+   leaves the arch waiting. A qualifying jump pops stars and plays a rising
+   chime near the top of the flight.
+3. **Land.** The crowd cheers and the nearby spectators wave and show hearts.
+   “You did it!” Five gems fan out on the grass beside the jump. The offer goes
+   off the Map and a little star flag stays beside the ramp lip after reopening.
+
+Normal dirt-bike riding is still deferred.
+The quest uses the park's existing rally hatchback and accepts any driven
+vehicle that clears the arch in the air. Any co-op player can accept or jump.
+The driver who clears the arch completes it by landing in the same vehicle.
+[Vehicle riders](vehicle-riders.md#gate-and-next-work)
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -621,7 +646,7 @@ have two people with different quests.
   | `gather` | a list of parts in any order, each done its own way | one mark per part still to do, each with its picture |
   | `match` | press beside the pictured thing that matches the request | all options on gold rings and the wanted picture in the giver's near bubble and chip |
   | `deliver` | stop the vehicle or its load in a square while driving | gold square and vehicle or load marks |
-  | `gates` | cross the marked lines in order in the driver's seat | faint chequered gates and one gold crossing |
+  | `gates` | cross the marked lines in order in the driver's seat | faint chequered gates and one gold crossing, or a gold jump arch |
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
@@ -636,15 +661,16 @@ have two people with different quests.
   and a stick, Ball on the water is `collect, give`, The right flower is
   `match, give`, Hens are out is `call, home` with three followers, and Sort
   the pallet and Tow it home each use one `deliver` step. Smoke! is
-  `deliver, use`, Fill the hole is `use, deliver, use`, and One lap uses a
-  single `gates` step.
+  `deliver, use`, Fill the hole is `use, deliver, use`, and One lap and Big jump
+  each use one `gates` step.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
   `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`,
-  `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`) only labels the formula a plan came from, for tests
-  and the capture runner. Each added verb has a shared shape in `Quest.ts`,
-  an authority handler and a way to mark the target.
+  `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`,
+  `big-jump`) labels the plan's formula for tests and the capture runner. Each
+  added verb has a shared shape in `Quest.ts`, an authority handler and a way
+  to mark the target.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
   done once at each of up to a few places; `got` holds one bit per thing done
   and is saved with the quest (`{ progress, got, cx, cy }`). The last thing
@@ -736,6 +762,17 @@ have two people with different quests.
   existing `got` bit, and the last advances the step. `sync-quests` carries
   the run and bits. If a gate step leaves a result, the view draws its
   planned picture from the completed step after reopening.
+- **A gate can wait for landing.** A gate may set a minimum height, tested at
+  the swept crossing point. A run with `landing` requires an airborne cross
+  and keeps the driver and chassis together until the physics scene finds
+  support. A low or grounded forward crossing issues the run's retry line.
+  While flying the tracker fills the current picture and the crossing mark
+  waits out of sight. A missing driver or vehicle reopens that gate. The
+  in-flight state and latest retry or apex cue replicate through `sync-quests`
+  and are transient. A reload mid-flight leaves the gate ready to try again.
+  Landing uses the ordinary gate bit and step completion, plays the crowd
+  cheer and triggers the witnesses' existing empty-hand wave. The flag is
+  drawn from the completed step in the save.
 - **A single-place `use` can require a driver's seat.** Putting a
   vehicle delivery plan on the use step identifies the model and preferred
   vehicle and keeps Recall available. The replica checks for a matching
@@ -920,6 +957,11 @@ have two people with different quests.
   solved physics. `QuestGateArt.ts` and `QuestRacePictures.ts` draw the
   lines, chip and flag. `QuestCheerAudio.ts` synthesizes the crowd through
   the game effects bus.
+- `generation/regional/BigJumpQuest.ts` checks the start car, sky profile and
+  spectators. `MotocrossQuests.ts` streams the plan and giver by chunk, and
+  `OverviewVenues.ts` lists the same plan. `QuestGateDriving.ts` follows the
+  flight using the solved chassis state. `QuestJumpArt.ts` draws the arch
+  and star flag, and `questPlay.ts` plays the apex and landing feedback.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.
   `server/RealmQuestView.ts` builds the replicated views.
@@ -940,8 +982,9 @@ have two people with different quests.
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
-  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, or `one-lap`). When it stops early it
-  saves `stopped.png` and prints the quest as the page knew it.
+  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet`, `smoke`, `tow-home`,
+  `fill-hole`, `one-lap` or `big-jump`). When it stops early it saves
+  `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
 
@@ -1188,6 +1231,20 @@ have two people with different quests.
   `git diff --check`. The code-health ratchet reported its three
   pre-existing findings.
 
+- Big jump was played from the Map at Oakgrove (seed 2026) in bundled
+  Chromium. A touch tap accepted Help, and holding keyboard forward in the
+  rally hatchback cleared the arch without Boost. The frames show the apex
+  stars, a waving spectator, the five gems and the star flag. The three
+  successful-run lines reached speech synthesis, and the offer left the Map
+  with no page errors or missing responses. Node tests cover the 13 parks,
+  a park-only Map, omitted incomplete layouts, on-foot and manual-action
+  refusals, a low crossing, and a second seat finishing after reopening.
+  A repeat jump pays no more gems. The completed flag survives a second
+  reopen. All 885 focused quest, replication, input and motocross tests
+  passed. Typecheck, changed-file Biome, both inventories and
+  `git diff --check` passed. The code-health ratchet reported its three
+  pre-existing findings.
+
 ## Gaps and next work
 
 - **Nobody sits at the picnic.** People have no sitting pose: the giver and
@@ -1248,6 +1305,10 @@ have two people with different quests.
 - **One lap** draws its crossings, edge arrow and finish flag in top-down
   play. First person and headsets have the chip and prompts. Physical
   controller and touch play, audible feedback and child play review remain open.
+- **Big jump** draws its arch, apex stars and saved flag in the top-down
+  view. First person and headsets have the chip and prompts. Physical
+  controller and touch driving, audible feedback and child play review
+  remain open.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

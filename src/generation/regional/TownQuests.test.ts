@@ -27,6 +27,7 @@ import type { ActorPlacement } from "../Generator.js";
 import { createGenerator, type WorldGenerator } from "../Generator.js";
 import { overviewSteps } from "../Overview.js";
 import { ProceduralProps } from "../ProceduralProps.js";
+import { bigJumpQuest } from "./BigJumpQuest.js";
 import { buriedTreasureQuest } from "./BuriedTreasureQuest.js";
 import { campfireQuest } from "./CampfireQuest.js";
 import { civicPaving } from "./CivicSites.js";
@@ -39,7 +40,7 @@ import { lakeBallQuest } from "./LakeBallQuest.js";
 import { lakeBeach } from "./LakeShore.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { MAX_MAIL_ROUND_WALK, mailRoundQuest } from "./MailRoundQuest.js";
-import { MotocrossSource } from "./MotocrossPlanner.js";
+import { MotocrossSource, motocrossTerrain } from "./MotocrossPlanner.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { lapCar, oneLapQuest } from "./OneLapQuest.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
@@ -319,6 +320,71 @@ describe("Tow it home at vehicle depots", () => {
         world.seed,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("Big jump at motocross parks", () => {
+  it.each([
+    [2026, 7],
+    [42, 6],
+  ])("seed %i offers it at all %i sampled parks", (seed, count) => {
+    const generator = createGenerator(createDescriptor("regional", seed));
+    const terrain = generator.terrain as NaturalStrategy;
+    let offers = 0;
+    for (let y = -3; y <= 3; y++)
+      for (let x = -3; x <= 3; x++) {
+        const park = terrain.motocross.owner(x, y);
+        if (!park) continue;
+        const quest = required(bigJumpQuest(park, seed));
+        const run = required(step(quest, 0).gateRun);
+        const gate = required(run.gates[0]);
+        expect(gate).toMatchObject({ forward: [1, 0], airborne: true, minHeight: 80 });
+        expect(run).toMatchObject({ landing: { retryLine: "Faster!" } });
+        expect(run.vehicleModel).toBeUndefined();
+        const car = required(park.vehicles.find(({ model }) => model === "rally-hatchback"));
+        expect(gate.at.wy).toBe(car.wy);
+        expect(gate.at.wx - car.wx).toBeGreaterThan(600);
+        expect(motocrossTerrain(park, gate.at.wx / 16, gate.at.wy / 16)).toBe(TerrainId.DirtWarm);
+        expect(quest.witnesses).toHaveLength(3);
+        expect(quest.witnesses?.every((actor) => park.actors.includes(actor))).toBe(true);
+        expectClearGround(generator, quest.giver);
+        expectClearGround(generator, {
+          ...quest.giver,
+          wx: quest.giver.wx - 16,
+          wy: quest.giver.wy + 32,
+        });
+        const cx = Math.floor(quest.giver.wx / 256);
+        const cy = Math.floor(quest.giver.wy / 256);
+        expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+        expect(generator.actorAdditions?.(cx, cy)).toContainEqual(quest.giver);
+        offers++;
+      }
+    expect(offers).toBe(count);
+  });
+
+  it("lists the starter in a park-only Map and omits incomplete layouts", () => {
+    const world = regionalWorld(2026);
+    const park = required(new MotocrossSource(world).owner(0, 0));
+    const quest = required(bigJumpQuest(park, world.seed));
+    const overview = overviewSteps(world, {
+      bounds: park.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    expect(result.value.outings).toContainEqual({
+      id: quest.id,
+      kind: "quest",
+      name: `${park.name.replace(/ Motocross park$/, "")} · Big jump`,
+      arrival: { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 },
+    });
+    const lip = required(park.props.find(({ propType }) => propType.startsWith("prop-mx-sky-1-")));
+    const noLip = park.props.filter((prop) => prop !== lip);
+    expect(bigJumpQuest({ ...park, props: noLip }, world.seed)).toBeUndefined();
+    expect(bigJumpQuest({ ...park, vehicles: [] }, world.seed)).toBeUndefined();
+    expect(bigJumpQuest({ ...park, actors: [] }, world.seed)).toBeUndefined();
   });
 });
 

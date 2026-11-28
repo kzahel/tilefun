@@ -4,6 +4,8 @@ import { AXE, type ItemId, STICK } from "../inventory/Inventory.js";
 export const QUEST_ITEMS = {
   "race-flag": { name: "Chequered flag" },
   "race-gate": { name: "Chequered gate" },
+  "jump-gate": { name: "Gold jump arch" },
+  "jump-star": { name: "Jump star flag" },
   present: { glyph: "🎁", name: "A present" },
   flowers: { glyph: "💐", name: "Flowers" },
   letter: { glyph: "✉️", name: "A letter" },

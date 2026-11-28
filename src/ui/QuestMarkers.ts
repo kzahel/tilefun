@@ -260,12 +260,13 @@ function stepMarks(
     case "deliver":
       return waiting;
     case "gates": {
+      if (quest.gateInFlight) return [];
       const run = step.gateRun;
       const next = run?.gates[nextQuestGate(run, quest.got)];
       return next
         ? [
             [
-              { ...next.at, z: PLACE_HEAD },
+              { ...next.at, z: (next.minHeight ?? 0) + PLACE_HEAD },
               { ...QUESTION, picture: step.item ?? quest.picture },
               true,
               true,

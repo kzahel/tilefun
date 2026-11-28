@@ -32,6 +32,8 @@ export interface TrackedQuest {
   matchMiss?: QuestView["matchMiss"];
   delivery?: QuestStepView["delivery"];
   effectFrom?: PositionComponent;
+  gateFlight?: { vehicleId: number; driverId: number; apex: boolean };
+  gateCue?: QuestView["gateCue"];
 }
 
 export function saveQuestProgress(quests: Iterable<TrackedQuest>): {
@@ -104,6 +106,8 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
       : {}),
     ...(holderId === undefined ? {} : { holderId }),
     ...(matchMiss ? { matchMiss } : {}),
+    ...(quest.gateFlight ? { gateInFlight: true } : {}),
+    ...(quest.gateCue ? { gateCue: quest.gateCue } : {}),
   };
 }
 

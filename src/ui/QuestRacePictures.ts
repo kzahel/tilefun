@@ -1,4 +1,5 @@
 import type { Shapes } from "./QuestItemArt.js";
+import { JUMP_PICTURES } from "./QuestJumpArt.js";
 
 const BLACK = "#20232a";
 const WHITE = "#fff6df";
@@ -19,7 +20,8 @@ export function drawChecks(
     }
 }
 
-export const RACE_PICTURES = {
+export const GATE_PICTURES = {
+  ...JUMP_PICTURES,
   "race-gate"(ctx: CanvasRenderingContext2D, to: Shapes) {
     to.rect(-0.46, -0.32, 0.1, 0.77, "#eab44b", 0.02);
     to.rect(0.36, -0.32, 0.1, 0.77, "#eab44b", 0.02);

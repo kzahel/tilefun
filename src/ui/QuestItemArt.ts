@@ -3,7 +3,7 @@ import { CONSTRUCTION_ART } from "./QuestConstructionArt.js";
 import { DELIVERY_ART } from "./QuestDeliveryArt.js";
 import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
 import { drawHen, drawHenPen } from "./QuestHenArt.js";
-import { RACE_PICTURES } from "./QuestRacePictures.js";
+import { GATE_PICTURES } from "./QuestRacePictures.js";
 import { SPRAY_ART } from "./QuestSprayArt.js";
 import { TOW_ART } from "./QuestTowArt.js";
 
@@ -143,7 +143,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
   ...DELIVERY_ART,
   ...SPRAY_ART,
   ...TOW_ART,
-  ...RACE_PICTURES,
+  ...GATE_PICTURES,
   ...CONSTRUCTION_ART,
   // A red box, a gold ribbon and a bow.
   present(ctx, to) {

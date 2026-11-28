@@ -3,8 +3,8 @@ import { outdoorGems } from "./ExplorationGems.js";
 import { FlatStrategy } from "./FlatStrategy.js";
 import { type GenerationDescriptor, requireCurrentGeneration } from "./GenerationDescriptor.js";
 import { OnionStrategy } from "./OnionStrategy.js";
-import { yardQuestPlans } from "./regional/FillHoleQuest.js";
 import { farmQuests } from "./regional/HensOutQuest.js";
+import { motocrossQuestPlans } from "./regional/MotocrossQuests.js";
 import {
   DEFAULT_LANDSCAPE_PROFILE,
   type LandscapeProfile,
@@ -84,7 +84,7 @@ export function createGenerator(
       const farms = farmQuests(terrain.nature.farms);
       const venueQuests = (cx: number, cy: number) => [
         ...speedwayQuestPlans(terrain.racetracks, cx, cy),
-        ...yardQuestPlans(terrain.motocross, cx, cy),
+        ...motocrossQuestPlans(terrain.motocross, cx, cy),
       ];
       const questPeople = (cx: number, cy: number) => [
         ...quests.actors(cx, cy),

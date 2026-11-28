@@ -2,7 +2,7 @@ import type { PositionComponent } from "../entities/Entity.js";
 import type { ActorPlacement } from "../generation/Generator.js";
 import type { QuestDeliveryPlan, QuestDeliveryView } from "./QuestDelivery.js";
 import type { QuestBedUse } from "./QuestDumpBed.js";
-import type { QuestGateRun } from "./QuestGates.js";
+import type { QuestGateCue, QuestGateRun } from "./QuestGates.js";
 import type { QuestItem, QuestTool } from "./QuestItems.js";
 
 export {
@@ -76,7 +76,8 @@ export type QuestKind =
   | "smoke"
   | "tow-home"
   | "fill-hole"
-  | "one-lap";
+  | "one-lap"
+  | "big-jump";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -335,6 +336,8 @@ export interface QuestView {
   holderId?: number;
   /** Latest try at a different option, while the step is active. Never saved. */
   matchMiss?: { option: number; revision: number };
+  gateInFlight?: true;
+  gateCue?: QuestGateCue;
 }
 
 /** Saved with the world. An absent quest is still on offer. */

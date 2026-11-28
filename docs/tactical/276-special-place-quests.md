@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 15 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: in progress, 16 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -68,6 +68,9 @@ marble run** at the construction playground in place of the dump truck;
   a missing truck, and the load is shared quest progress.
   One lap parks a sports car on the infield verge beside the start line.
   Any road vehicle qualifies, including the depot's cars if the coupe moves.
+  Big jump uses the park's rally hatchback while normal dirt-bike riding is
+  [deferred](../topics/vehicle-riders.md#gate-and-next-work). Any driven vehicle
+  that can make the jump qualifies.
 - **Steps from a seat.** Ordinary place prompts use on-foot reach. The vehicle, gate
   and lake quests need steps that work while driving or boating. Forgotten
   suitcase uses station platforms for both actions and accepts any way of
@@ -87,7 +90,10 @@ marble run** at the construction playground in place of the dump truck;
   saved result appears when its tailgate opens.
   One lap uses `gates`. Authority sweeps the active driver's solved chassis
   centre through the next directional line, with no press from the seat.
-  A later gate can require an airborne chassis, and a run can specify a model.
+  A gate can require an airborne chassis, and a run can specify a model.
+  Big jump uses the airborne gate and checks height at the crossing. The
+  same driver lands the same vehicle for credit. A slow crossing gets
+  “Faster!” and leaves the gate waiting.
 - **Animals.** The hens quest uses the pen's own Buff hens. The generator
   preserves their identities, positions and RNG, and authority sets their
   temporary search yard. A saved deletion gets a separately owned replacement
@@ -110,6 +116,8 @@ marble run** at the construction playground in place of the dump truck;
   from the saved quest state on the existing flat apron.
   One lap gives its five at the painted finish and keeps the flag
   beside the line from the saved completion.
+  Big jump gives its five in the grass by the jump and keeps a star flag
+  at the ramp lip with the saved completion.
   Ordinary inventory parcel deliveries still pay one gem apiece.
 
 ## Progress
@@ -131,7 +139,7 @@ marble run** at the construction playground in place of the dump truck;
 | 13 | Tow it home | **delivered**. All 19 speedway depots in the 54-town sample. One Hook press uses the real lift, and the coupe is released and saved at the bay. |
 | 14 | Fill the hole | **delivered**. All 13 construction yards in the 54-town sample. One press loads the truck, and the real bed tips into a hole whose flat patch stays with the quest save. |
 | 15 | One lap | **delivered**. All 19 sampled racetracks. Four clockwise crossings with any road vehicle, ending at the painted line with a crowd cheer and a saved flag. |
-| 16 | Big jump | planned |
+| 16 | Big jump | **delivered**. All 13 sampled motocross parks. The parked rally hatchback substitutes for the deferred dirt bike and clears the sky lip without Boost. The star flag stays after landing. |
 | 17 | School bus run | planned |
 
 Each row is updated to **delivered** with a one-line note (how many sampled

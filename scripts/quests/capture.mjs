@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -46,6 +46,7 @@ const smoke = wanted === "smoke";
 const towing = wanted === "tow-home";
 const filling = wanted === "fill-hole";
 const lap = wanted === "one-lap";
+const jump = wanted === "big-jump";
 const hens = wanted === "hens-out";
 const kind =
   easy ||
@@ -64,7 +65,8 @@ const kind =
   smoke ||
   towing ||
   filling ||
-  lap
+  lap ||
+  jump
     ? wanted
     : present
       ? "delivery"
@@ -97,9 +99,9 @@ try {
   });
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
-    hasTouch: filling || lap,
+    hasTouch: filling || lap || jump,
   });
-  if (flower || hens || salvage || smoke || towing || filling || lap)
+  if (flower || hens || salvage || smoke || towing || filling || lap || jump)
     await page.addInitScript(() => {
       const say = speechSynthesis.speak.bind(speechSynthesis);
       window.questSpeech = [];
@@ -130,7 +132,8 @@ try {
         smoke ||
         towing ||
         filling ||
-        lap
+        lap ||
+        jump
         ? "2026"
         : mail
           ? "23"
@@ -229,6 +232,20 @@ try {
                   })),
               }
             : {}),
+          ...(kind === "big-jump"
+            ? {
+                gate: quest?.steps[0]?.gateRun?.gates[0],
+                star: quest?.steps[0]?.result?.at,
+                cue: quest?.gateCue,
+                flying: quest?.gateInFlight,
+                rally: g.stateView.entities
+                  .filter((e) => e.type === "vehicle-v1:rally-hatchback")
+                  .map((e) => ({ id: e.id, ...e.position, height: e.wz ?? 0 })),
+                waves: quest?.witnessIds?.map(
+                  (id) => g.stateView.entities.find((e) => e.id === id)?.hand,
+                ),
+              }
+            : {}),
           ...(kind === "one-lap"
             ? {
                 gates: quest?.steps[0]?.gateRun?.gates,
@@ -308,9 +325,21 @@ try {
     "tow-home": "Tow it home",
     "fill-hole": "Fill the hole",
     "one-lap": "One lap",
+    "big-jump": "Big jump",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
-  if (treasure || lakeBall || flower || hens || salvage || smoke || towing || filling || lap) {
+  if (
+    treasure ||
+    lakeBall ||
+    flower ||
+    hens ||
+    salvage ||
+    smoke ||
+    towing ||
+    filling ||
+    lap ||
+    jump
+  ) {
     const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
     await settledMap.waitFor();
     for (let i = 0; i < 2 && !(await places.count()); i++) {
@@ -336,7 +365,8 @@ try {
     smoke ||
     towing ||
     filling ||
-    lap
+    lap ||
+    jump
   )
     questId = await pick.getAttribute("data-outing-id");
   await pick.click();
@@ -418,8 +448,56 @@ try {
   await shoot("1-arrived-from-the-map");
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
-  if (lap) await page.locator(".farm-control button").filter({ hasText: "Help" }).tap();
+  if (lap || jump) await page.locator(".farm-control button").filter({ hasText: "Help" }).tap();
   else await page.keyboard.press("KeyE");
+  if (jump) {
+    await stage(1);
+    await shoot("3-arch-chip-and-edge-arrow");
+    const { rally, gate } = await state();
+    const car = rally.find(({ wx, wy }) => Math.abs(wy - gate.at.wy) < 4 && wx < gate.at.wx);
+    if (!car) throw new Error("The starting rally car is missing");
+    const rallyCar = async () => (await state()).rally.find(({ id }) => id === car.id);
+    await walkTo({ wx: car.wx, wy: car.wy + 34 });
+    await page.getByRole("button", { name: /^Drive car/ }).waitFor({ timeout: 5000 });
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      (id) => document.querySelector("#game").__game.stateView.playerEntity.parentId === id,
+      car.id,
+    );
+    await page.keyboard.down("KeyW");
+    try {
+      await page.waitForFunction(
+        ([id, x]) =>
+          document.querySelector("#game").__game.stateView.entities.find((e) => e.id === id)
+            ?.position.wx >= x,
+        [car.id, gate.at.wx - 145],
+        { timeout: 15_000 },
+      );
+      await shoot("4-gold-arch-on-the-straight", 0);
+      for (let tick = 0; tick < 300; tick++) {
+        const snapshot = await state();
+        if (snapshot.cue?.kind === "apex" && snapshot.flying) break;
+        if (snapshot.progress > 1 || tick === 299)
+          throw new Error(`The car did not reach the apex in flight: ${JSON.stringify(snapshot)}`);
+        await page.waitForTimeout(10);
+      }
+      await shoot("5-stars-at-apex", 0);
+      await stage(2);
+    } finally {
+      await page.keyboard.up("KeyW");
+    }
+    await shoot("6-landing-cheer", 0);
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of ["Do a big jump!", "Drive straight through the gold arch!", "You did it!"])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+
+    await holdUntil(["KeyS"], async () => (await rallyCar()).wx <= gate.at.wx + 120);
+    await shoot("7-star-flag-after-landing", 5200);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    throw "finished";
+  }
   if (lap) {
     await stage(1);
     await shoot("3-pit-and-first-gate-arrow");

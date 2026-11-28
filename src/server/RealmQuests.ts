@@ -164,9 +164,10 @@ export class RealmQuests {
   tick(sessions: readonly PlayerSession[], refresh: boolean): void {
     if (this.host.interior) return;
     if (refresh) this.update(sessions.map(({ player }) => player));
-    crossQuestGates(this.host, sessions, this.quests.values(), (quest, step, index) =>
-      this.got(quest, step, index),
-    );
+    crossQuestGates(this.host, sessions, this.quests.values(), {
+      pass: (quest, step, index) => this.got(quest, step, index),
+      changed: () => this.revision++,
+    });
   }
 
   /** Offer quests near players, resolve resident actors and finish quests whose pet is home. */

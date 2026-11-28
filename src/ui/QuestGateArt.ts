@@ -1,9 +1,10 @@
 import { PIXEL_SCALE } from "../config/constants.js";
 import { type QuestView, questDone, questStepNow } from "../quests/Quest.js";
-import { nextQuestGate, type QuestGate } from "../quests/QuestGates.js";
+import { nextQuestGate, type QuestGate, type QuestGateRun } from "../quests/QuestGates.js";
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
 import { drawQuestItem, GOLD, INK } from "./QuestItemArt.js";
+import { drawJumpArch } from "./QuestJumpArt.js";
 import { drawChecks } from "./QuestRacePictures.js";
 
 type Ctx = CanvasRenderingContext2D;
@@ -12,7 +13,7 @@ function drawGate(ctx: Ctx, view: RenderView, gate: QuestGate, next: boolean, ti
   const scale = PIXEL_SCALE * view.zoom;
   const half = gate.halfWidth * scale;
   const { sx, sy } = projectWorld(view, gate.at.wx, gate.at.wy);
-  const margin = half + 42 * scale;
+  const margin = half + ((gate.minHeight ?? 0) + 42) * scale;
   if (
     sx < -margin ||
     sx > view.viewportWidth + margin ||
@@ -28,6 +29,12 @@ function drawGate(ctx: Ctx, view: RenderView, gate: QuestGate, next: boolean, ti
   ctx.save();
   ctx.globalAlpha = next ? 1 : 0.3;
   ctx.translate(sx, sy);
+  if (gate.airborne) {
+    drawJumpArch(ctx, gate, scale);
+    if (next) drawDirection(ctx, fx, fy, scale);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.rotate(Math.atan2(ty, tx));
   ctx.fillStyle = next ? GOLD : INK;
@@ -59,6 +66,12 @@ function drawDirection(ctx: Ctx, fx: number, fy: number, scale: number) {
   ctx.restore();
 }
 
+function drawRun(ctx: Ctx, view: RenderView, run: QuestGateRun, quest: QuestView, time: number) {
+  const next = nextQuestGate(run, quest.got);
+  for (const [i, gate] of run.gates.entries())
+    if (i !== next || !quest.gateInFlight) drawGate(ctx, view, gate, i === next, time);
+}
+
 /** Draw the full crossing lines and the saved finish flag with the top-down overlays. */
 export function drawQuestGates(
   ctx: Ctx,
@@ -70,11 +83,7 @@ export function drawQuestGates(
   const scale = PIXEL_SCALE * view.zoom;
   for (const quest of quests) {
     const now = questStepNow(quest);
-    if (now?.gateRun) {
-      const next = nextQuestGate(now.gateRun, quest.got);
-      for (const [i, gate] of now.gateRun.gates.entries())
-        drawGate(ctx, view, gate, i === next, time);
-    }
+    if (now?.gateRun) drawRun(ctx, view, now.gateRun, quest, time);
     for (const [i, step] of quest.steps.entries()) {
       if (!step.gateRun || !step.result || quest.progress <= i + 1) continue;
       const { wx, wy } = step.result.at ?? step.at;

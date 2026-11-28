@@ -162,7 +162,7 @@ function speak(text: string): void {
 }
 
 function completionSpots(quest: QuestView, step: QuestView["steps"][number] | undefined) {
-  if (!step) return [];
+  if (!step || step.gateRun?.landing) return [];
   if (step.do === "home" && quest.followers) return quest.followers.map(({ at }) => at);
   return questBitSpots(step, quest.spread);
 }
@@ -179,11 +179,13 @@ class QuestPlay {
   private readonly hitched = new Set<string>();
   private readonly followerCalls = new Map<string, number>();
   private readonly misses = new Map<string, { revision: number; from: number }>();
+  private readonly gateCues = new Map<string, number>();
   private bursts: {
     at: PositionComponent;
     from: number;
     effect?: QuestBurst["effect"];
     origin?: PositionComponent;
+    height?: number;
   }[] = [];
   private thanks: { quest: QuestView; until: number } | undefined;
   /** The offer already read aloud on this approach. */
@@ -225,6 +227,7 @@ class QuestPlay {
     if (!quests.length) {
       this.progress.clear();
       this.misses.clear();
+      this.gateCues.clear();
       this.followerCalls.clear();
       this.hitched.clear();
     }
@@ -236,6 +239,7 @@ class QuestPlay {
       const had = this.got.get(quest.id) ?? 0;
       this.noticeCalls(gc, quest, before);
       this.noticeTow(gc, quest, before);
+      this.noticeGate(gc, quest, before !== undefined);
       this.progress.set(quest.id, quest.progress);
       this.got.set(quest.id, quest.got ?? 0);
       if (before === undefined) {
@@ -256,6 +260,24 @@ class QuestPlay {
     else if (!this.hitched.has(quest.id)) {
       this.hitched.add(quest.id);
       if (before === quest.progress) chime(gc, CHIMES.have);
+    }
+  }
+
+  private noticeGate(gc: GameContext, quest: QuestView, known: boolean): void {
+    const cue = quest.gateCue;
+    if (!cue) {
+      this.gateCues.delete(quest.id);
+      return;
+    }
+    if (cue.revision === this.gateCues.get(quest.id)) return;
+    this.gateCues.set(quest.id, cue.revision);
+    if (!known || !this.nearSeat(gc, cue.at)) return;
+    if (cue.kind === "apex") {
+      this.bursts.push({ at: cue.at, from: gc.time.elapsed, height: cue.height });
+      chime(gc, CHIMES.have);
+    } else {
+      const line = questStepNow(quest)?.gateRun?.landing?.retryLine;
+      if (line) speak(line);
     }
   }
 
@@ -289,16 +311,20 @@ class QuestPlay {
     });
     const at = match.options[miss.option]?.at;
     if (!at || !known) return;
-    const near = (p: PositionComponent | undefined) => p && gap(p, at) <= RETRY_HEARING_RANGE;
-    if (
+    if (this.nearSeat(gc, at)) {
+      boing(gc);
+      speak(match.retry);
+    }
+  }
+
+  private nearSeat(gc: GameContext, at: PositionComponent): boolean {
+    const near = (p: PositionComponent | undefined) => !!p && gap(p, at) <= RETRY_HEARING_RANGE;
+    return (
       near(gc.stateView.playerEntity.position) ||
       gc.session.views.some(
         ({ seat }) => seat !== 0 && near(presentedSeatBody(gc.session, seat)?.position),
       )
-    ) {
-      boing(gc);
-      speak(match.retry);
-    }
+    );
   }
 
   private stepStarted(gc: GameContext, quest: QuestView): void {
@@ -350,7 +376,7 @@ class QuestPlay {
   private popStepResult(gc: GameContext, quest: QuestView, step: QuestView["steps"][number]) {
     const from = gc.time.elapsed;
     if (step.do === "deliver") this.bursts.push({ at: step.at, from });
-    if (step.result && !step.things)
+    if (step.result && !step.things && !step.gateRun?.landing)
       this.bursts.push({
         at: step.result.at ?? step.at,
         from,
@@ -409,8 +435,8 @@ class QuestPlay {
       );
       drawQuestBursts(
         ctx,
-        this.bursts.map(({ at, from, effect, origin }) => {
-          const { sx: x, sy: y } = projectWorld(view.camera, at.wx, at.wy, 6);
+        this.bursts.map(({ at, from, effect, origin, height }) => {
+          const { sx: x, sy: y } = projectWorld(view.camera, at.wx, at.wy, height ?? 6);
           const age = (gc.time.elapsed - from) / burstSeconds(effect);
           const source = origin && projectWorld(view.camera, origin.wx, origin.wy, 32);
           return {
