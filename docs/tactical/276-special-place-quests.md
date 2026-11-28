@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 8 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: in progress, 9 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -74,7 +74,8 @@ marble run** at the construction playground in place of the dump truck;
   Mail round gives its five beside the last mailbox. Forgotten suitcase gives
   its five beside the traveller. Campfire gives its five beside the circle.
   Ball on the water gives its five beside the child and leaves the ball on
-  the sand using the saved handoff.
+  the sand using the saved handoff. The right flower gives its five beside
+  the gardener and saves the potted match there.
   Ordinary inventory parcel deliveries still pay one gem apiece.
 
 ## Progress
@@ -89,7 +90,7 @@ marble run** at the construction playground in place of the dump truck;
 | 6 | Campfire | **delivered**. 26 of 54 towns, covering all 26 woodland camps. The outing's cold stone circle gains a lasting top-down flame after the three sticks and one Light action. |
 | 7 | Buried treasure | **delivered**. All 4 town beaches in the 54-town sample and all 6 sampled lake beaches. A beachgoer gives the map on each layout. Any dig order leaves two finds and the open chest, with ten gems at the last X. |
 | 8 | Ball on the water | **delivered**. All 6 sampled large lakes. With boats deferred by the physics reset, the ball bobs within reach of dry sand at the northern landing and stays beside the child after Give. |
-| 9 | The right flower | planned |
+| 9 | The right flower | **delivered**. All 20 garden parks in the 54-town sample. The flower wobbles with a soft boing and repeated clue on a different pick, and the matching flower stays potted after Give. |
 | 10 | Hens are out | planned |
 | 11 | Sort the pallet | planned |
 | 12 | Smoke! | planned |

@@ -10,13 +10,14 @@ import { type LeisurePlace, leisureTerrain } from "./LeisurePlaces.js";
 import type { NaturalLandscape } from "./NaturalLandscape.js";
 import { questActors } from "./QuestPeople.js";
 import type { Bounds } from "./RegionalPlanner.js";
+import { rightFlowerQuest } from "./RightFlowerQuest.js";
 import { intersectingPlacements } from "./VehicleDepotPlanner.js";
 
 export const inActorChunk = (cx: number, cy: number) => (p: { wx: number; wy: number }) =>
   Math.floor(p.wx / CHUNK_SIZE_PX) === cx && Math.floor(p.wy / CHUNK_SIZE_PX) === cy;
 
 export const planOutingQuest = (place: LeisurePlace, seed: number) =>
-  campfireQuest(place, seed) ?? buriedTreasureQuest(place, seed);
+  campfireQuest(place, seed) ?? buriedTreasureQuest(place, seed) ?? rightFlowerQuest(place, seed);
 
 /** Only the giver's chunk owns discovery, even when the targets cross a seam. */
 export function outingQuests(nature: NaturalLandscape) {

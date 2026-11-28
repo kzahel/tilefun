@@ -1,5 +1,22 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { gap } from "../shared/gap.js";
+import type { QuestMatch } from "./Quest.js";
+
+/** Reach for talking to a quest's people, calling the pet and using a place. */
+export const QUEST_REACH = 40;
+
+/** Whether a player on foot can reach a step's place, which has no body or height. */
+export const questPlaceReach = (player: Entity, at: PositionComponent) =>
+  player.parentId === undefined && gap(player.position, at) <= QUEST_REACH;
+
+/** The same on-foot reach and nearest option for both prompt and authority. */
+export const questMatchNear = (player: Entity, match: QuestMatch) =>
+  questThingNear(
+    player,
+    match.options.map(({ at }) => at),
+    undefined,
+    QUEST_REACH,
+  );
 
 /** Whether the current step's thing at `index` is done. */
 export const questGot = (quest: { got?: number | undefined }, index: number) =>

@@ -13,10 +13,10 @@ import {
   type QuestPartPlan,
   type QuestPlan,
   type QuestStepPlan,
-  type QuestStepView,
   type QuestView,
   questBitCount,
   questCarried,
+  questMatchNear,
   questPartBits,
   questPartDone,
   questPeople,
@@ -31,6 +31,7 @@ import { gap } from "../shared/gap.js";
 import { releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import { callFriend, friendWalk, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
+import { questPerson, questView, type TrackedQuest } from "./RealmQuestView.js";
 
 /** Actors are looked for while a player is this close to any part of a quest. */
 const WATCH_RANGE = 2400;
@@ -67,24 +68,6 @@ interface QuestHost {
   readonly saveManager: { markMetaDirty(): void } | null;
 }
 
-interface Tracked {
-  readonly plan: QuestPlan;
-  progress: number;
-  /** The current step's things done so far, one bit each. */
-  got: number;
-  thingOrder?: QuestView["thingOrder"];
-  /** A `gather` step's parts whose friend is walking along, one bit per part. */
-  led: number;
-  giver?: Entity | undefined;
-  /** The people of its steps and parts while resident, by their stable identity. */
-  people: Map<string, Entity>;
-  pet?: Entity | undefined;
-  /** Where the pet waits, then its last position. */
-  petAt: PositionComponent;
-  /** The player who last took something in hand. */
-  holderId?: number | undefined;
-}
-
 /** A quest pet's part now: walked home, waiting to be found, or stuck in a tree
  * (`down` once the ladder is up and it may climb down). */
 export type QuestPetRole =
@@ -98,7 +81,7 @@ export type QuestPetRole =
  */
 export class RealmQuests {
   revision = 0;
-  private readonly quests = new Map<string, Tracked>();
+  private readonly quests = new Map<string, TrackedQuest>();
   /** Stable identities of rescued pets that are still climbing down. */
   private readonly descending = new Set<string>();
   private updates = 0;
@@ -145,76 +128,10 @@ export class RealmQuests {
   }
 
   views(): QuestView[] {
-    return [...this.quests.values()].map((quest) => this.view(quest));
-  }
-
-  private view(quest: Tracked): QuestView {
-    const { plan, progress, got, thingOrder, led, giver, pet, petAt, holderId } = quest;
-    const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
-    const treed = plan.pet?.tree && this.role(plan.pet.featureId, quest)?.part === "treed";
-    return {
-      id: plan.id,
-      kind: plan.kind,
-      offer: plan.offer,
-      ...(plan.feedback ? { feedback: plan.feedback } : {}),
-      ...(plan.word ? { word: plan.word } : {}),
-      picture: plan.picture,
-      progress,
-      ...(got ? { got } : {}),
-      ...(thingOrder ? { thingOrder } : {}),
-      ...(led ? { led } : {}),
-      ...(plan.spread ? { spread: at(plan.spread) } : {}),
-      giver: at(plan.giver),
-      ...(giver ? { giverId: giver.id } : {}),
-      ...(plan.handed ? { handed: plan.handed } : {}),
-      ...(plan.showHandoffs ? { showHandoffs: true as const } : {}),
-      steps: plan.steps.map((step) => this.stepView(quest, step)),
-      ...(plan.pet
-        ? {
-            pet: {
-              type: plan.pet.type,
-              at: at(petAt),
-              ...(pet ? { id: pet.id } : {}),
-              ...(treed ? { treed: true as const } : {}),
-            },
-          }
-        : {}),
-      ...(holderId === undefined ? {} : { holderId }),
-    };
-  }
-
-  private stepView(quest: Tracked, step: QuestStepPlan): QuestStepView {
-    const { spot, parts, things, trail, ...presentation } = step;
-    const { who } = spot;
-    const actor =
-      who === "giver" ? quest.giver : who === "pet" ? quest.pet : this.person(quest, step);
-    const { wx, wy } = who === "pet" ? quest.petAt : questSpotAt(quest.plan, step);
-    const view: QuestStepView = {
-      ...presentation,
-      spot: who,
-      at: { wx, wy },
-      trail: trail.map((p) => ({ wx: p.wx, wy: p.wy })),
-    };
-    if (actor) view.actorId = actor.id;
-    if (things) view.things = things.map((p) => ({ wx: p.wx, wy: p.wy }));
-    if (parts)
-      view.parts = parts.map((part) => {
-        const person = this.person(quest, part);
-        const { wx, wy } = questSpotAt(quest.plan, part);
-        return {
-          do: part.do,
-          at: { wx, wy },
-          ...(person ? { actorId: person.id } : {}),
-          item: part.item,
-          ...(part.things ? { things: part.things.map((p) => ({ wx: p.wx, wy: p.wy })) } : {}),
-        };
-      });
-    return view;
-  }
-
-  /** The resident person a step or part is asked of. */
-  private person(quest: Tracked, { spot }: Pick<QuestStepPlan, "spot">): Entity | undefined {
-    return spot.who === "person" ? quest.people.get(spot.actor.featureId) : undefined;
+    return [...this.quests.values()].map((quest) => {
+      const pet = quest.plan.pet;
+      return questView(quest, !!pet?.tree && this.role(pet.featureId, quest)?.part === "treed");
+    });
   }
 
   /** A quest pet's part now, by the step its quest has reached. */
@@ -228,7 +145,7 @@ export class RealmQuests {
     return undefined;
   }
 
-  private role(id: string, quest: Tracked): QuestPetRole | undefined {
+  private role(id: string, quest: TrackedQuest): QuestPetRole | undefined {
     const { plan, progress } = quest;
     if (plan.pet?.featureId !== id) return undefined;
     const tree = plan.pet.tree;
@@ -271,7 +188,7 @@ export class RealmQuests {
         for (const plan of this.plansAt(x, y)) if (!this.quests.has(plan.id)) this.track(plan);
   }
 
-  private follow(quest: Tracked, players: readonly Entity[]): void {
+  private follow(quest: TrackedQuest, players: readonly Entity[]): void {
     const { plan } = quest;
     const near = (at: PositionComponent) => players.some((p) => gap(p.position, at) < WATCH_RANGE);
     const watched =
@@ -328,7 +245,7 @@ export class RealmQuests {
 
   /** A `gather` step's parts that go on by themselves: things walked over, and
    * a friend who has reached the spread. True once the quest has moved on. */
-  private gather(quest: Tracked, step: QuestStepPlan, players: readonly Entity[]): boolean {
+  private gather(quest: TrackedQuest, step: QuestStepPlan, players: readonly Entity[]): boolean {
     const bits = questPartBits(step);
     for (const [i, part] of (step.parts ?? []).entries()) {
       const from = bits[i]?.from ?? 0;
@@ -337,7 +254,7 @@ export class RealmQuests {
         if (this.pickUp(quest, step, part.things ?? [], from, players)) return true;
       } else if (part.do === "bring" && (quest.led >> i) & 1) {
         const { spread = quest.plan.giver } = quest.plan;
-        const walk = friendWalk(this.person(quest, part), players, spread);
+        const walk = friendWalk(questPerson(quest, part), players, spread);
         if (walk === "coming") continue;
         quest.led &= ~(1 << i);
         this.revision++;
@@ -352,7 +269,7 @@ export class RealmQuests {
   /** Things lying about are picked up by whoever walks over them: `from` is
    * their first bit of `got`. True once the quest has moved on. */
   private pickUp(
-    quest: Tracked,
+    quest: TrackedQuest,
     step: QuestStepPlan,
     things: readonly PositionComponent[],
     from: number,
@@ -370,9 +287,14 @@ export class RealmQuests {
   /** A friend who was brought stays beside the spread (see `seatFriend`). One
    * who has just arrived walks there. One met away from it later is put there,
    * but only while one of `players` is close enough that the spread is loaded. */
-  private seat(quest: Tracked, step: QuestStepPlan, index: number, players?: readonly Entity[]) {
+  private seat(
+    quest: TrackedQuest,
+    step: QuestStepPlan,
+    index: number,
+    players?: readonly Entity[],
+  ) {
     const part = step.parts?.[index];
-    const friend = part?.do === "bring" ? this.person(quest, part) : undefined;
+    const friend = part?.do === "bring" ? questPerson(quest, part) : undefined;
     const { spread } = quest.plan;
     if (!friend || !spread) return;
     if (players && !players.some((p) => gap(p.position, spread) < SEAT_RANGE)) return;
@@ -381,7 +303,7 @@ export class RealmQuests {
   }
 
   /** A finished quest's friends are still beside its spread whenever someone is near. */
-  private keep(quest: Tracked, players: readonly Entity[]): void {
+  private keep(quest: TrackedQuest, players: readonly Entity[]): void {
     const { plan } = quest;
     if (!players.some((p) => gap(p.position, plan.giver) < WATCH_RANGE)) return;
     for (const step of plan.steps)
@@ -395,7 +317,7 @@ export class RealmQuests {
       }
   }
 
-  private state(quest: Tracked) {
+  private state(quest: TrackedQuest) {
     const { plan } = quest;
     return { progress: quest.progress, got: quest.got, steps: plan.steps, handed: plan.handed };
   }
@@ -434,10 +356,11 @@ export class RealmQuests {
   }
 
   /** On to the next step, or done. */
-  private advance(quest: Tracked, resultAt?: PositionComponent): void {
+  private advance(quest: TrackedQuest, resultAt?: PositionComponent): void {
     quest.progress++;
     quest.got = 0;
     quest.led = 0;
+    quest.matchMiss = undefined;
     if (quest.progress > quest.plan.steps.length) {
       this.complete(quest, undefined, resultAt);
       return;
@@ -448,7 +371,7 @@ export class RealmQuests {
   }
 
   /** One of a step's things is done; true once that was the last and the quest has moved on. */
-  private got(quest: Tracked, step: QuestStepPlan, thing: number): boolean {
+  private got(quest: TrackedQuest, step: QuestStepPlan, thing: number): boolean {
     quest.got |= 1 << thing;
     if (step.resultsInOrder) {
       const stepNumber = quest.progress;
@@ -472,7 +395,7 @@ export class RealmQuests {
     return actor && canReachFarmTarget(player, actor, QUEST_REACH) ? actor : undefined;
   }
 
-  private accept(quest: Tracked, player: Entity): void {
+  private accept(quest: TrackedQuest, player: Entity): void {
     const giver = this.reached(player, quest.giver, quest.plan.giver.featureId);
     if (!giver) throw new Error(TOO_FAR);
     if (quest.progress !== 0) throw new Error(CHANGED);
@@ -482,10 +405,11 @@ export class RealmQuests {
 
   /** The current step, done where it belongs; false while a step with several
    * things has more to do. A walk home and things to collect have no button. */
-  private doStep(quest: Tracked, player: Entity, held: ItemId | undefined): boolean {
+  private doStep(quest: TrackedQuest, player: Entity, held: ItemId | undefined): boolean {
     const { plan } = quest;
     const step = questStepNow(this.state(quest));
     if (!step || step.do === "home" || step.do === "collect") throw new Error(CHANGED);
+    if (step.do === "match") return this.match(quest, player, step);
     if (step.parts) {
       this.doPart(quest, player, step);
       return false;
@@ -507,8 +431,21 @@ export class RealmQuests {
     return true;
   }
 
+  private match(quest: TrackedQuest, player: Entity, step: QuestStepPlan): boolean {
+    if (!step.match) throw new Error(CHANGED);
+    const option = questMatchNear(player, step.match);
+    const choice = step.match.options[option];
+    if (!choice) throw new Error(TOO_FAR);
+    if (choice.item !== step.item) {
+      quest.matchMiss = { option, revision: ++this.revision };
+      return false;
+    }
+    quest.holderId = player.id;
+    return true;
+  }
+
   /** The giver, pet or person a step is asked of, within reach and remembered. */
-  private meet(quest: Tracked, player: Entity, { spot }: QuestStepPlan): void {
+  private meet(quest: TrackedQuest, player: Entity, { spot }: QuestStepPlan): void {
     const { plan } = quest;
     if (spot.who === "giver") {
       const giver = this.reached(player, quest.giver, plan.giver.featureId);
@@ -529,7 +466,7 @@ export class RealmQuests {
 
   /** The nearest part of a `gather` step that has somebody to ask and is still
    * to do: a keeper hands their thing over, a friend starts to walk along. */
-  private doPart(quest: Tracked, player: Entity, step: QuestStepPlan): void {
+  private doPart(quest: TrackedQuest, player: Entity, step: QuestStepPlan): void {
     const bits = questPartBits(step);
     let best: { part: QuestPartPlan; index: number; person: Entity; distance: number } | undefined;
     for (const [index, part] of (step.parts ?? []).entries()) {
@@ -580,7 +517,7 @@ export class RealmQuests {
   }
 
   /** `pet` is the one that has just been walked home, if that is how the quest ended. */
-  private complete(quest: Tracked, pet?: Entity, resultAt?: PositionComponent): void {
+  private complete(quest: TrackedQuest, pet?: Entity, resultAt?: PositionComponent): void {
     const { plan } = quest;
     quest.progress = plan.steps.length + 1;
     quest.got = 0;

@@ -54,6 +54,11 @@ Where the camper, sticks and circle have clear ground, the Map lists
 **Town · Campfire**. The player lights the circle and it stays lit with the
 quest save. [Campfire](quests.md#campfire)
 
+Garden parks with clear space by their flower beds list **Town · The right
+flower**. Travel arrives beside the gardener on the walking loop. The
+matching flower stays in a pot beside the gardener after the handoff.
+[The right flower](quests.md#the-right-flower)
+
 Town and lake beaches with three clear sand patches list **Buried treasure**.
 Travel arrives by a beachgoer at the south path. The two holes and the open
 chest stay at the dig sites with the quest save. [Buried treasure](quests.md#buried-treasure)

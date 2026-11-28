@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -40,6 +40,7 @@ const suitcase = wanted === "suitcase";
 const campfire = wanted === "campfire";
 const treasure = wanted === "buried-treasure";
 const lakeBall = wanted === "lake-ball";
+const flower = wanted === "right-flower";
 const kind =
   easy ||
   picnic ||
@@ -50,7 +51,8 @@ const kind =
   suitcase ||
   campfire ||
   treasure ||
-  lakeBall
+  lakeBall ||
+  flower
     ? wanted
     : present
       ? "delivery"
@@ -82,6 +84,15 @@ try {
     channel: "chromium",
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  if (flower)
+    await page.addInitScript(() => {
+      const say = speechSynthesis.speak.bind(speechSynthesis);
+      window.questSpeech = [];
+      speechSynthesis.speak = (line) => {
+        window.questSpeech.push(line.text);
+        say(line);
+      };
+    });
   page.on("pageerror", (error) => report.errors.push(error.message));
   page.on("console", (message) => {
     // The isolated server has no site icon.
@@ -95,7 +106,13 @@ try {
   const seed = Number(
     option(
       "seed",
-      suitcase || treasure || lakeBall ? "2026" : mail ? "23" : planting || teddy ? "4" : "1",
+      suitcase || treasure || lakeBall || flower
+        ? "2026"
+        : mail
+          ? "23"
+          : planting || teddy
+            ? "4"
+            : "1",
     ),
   );
   const generation = await page.evaluate(async (seed) => {
@@ -148,6 +165,12 @@ try {
           spread: quest?.spread ?? null,
           parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
+          ...(kind === "right-flower"
+            ? {
+                options: quest?.steps[0]?.match?.options ?? [],
+                retry: quest?.steps[0]?.match?.retry,
+              }
+            : {}),
           ...(kind === "mail-round" ? { thingTrails: quest?.steps[0]?.thingTrails ?? [] } : {}),
           tool: quest?.steps[0]?.tool ?? null,
           hand: g.stateView.inventory?.slots[g.stateView.inventory.selected ?? -1]?.item ?? null,
@@ -184,9 +207,10 @@ try {
     campfire: "Campfire",
     "buried-treasure": "Buried treasure",
     "lake-ball": "Ball on the water",
+    "right-flower": "The right flower",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
-  if (treasure || lakeBall) {
+  if (treasure || lakeBall || flower) {
     const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
     await settledMap.waitFor();
     for (let i = 0; i < 2 && !(await places.count()); i++) {
@@ -202,7 +226,8 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
-  if (campfire || treasure || lakeBall) questId = await pick.getAttribute("data-outing-id");
+  if (campfire || treasure || lakeBall || flower)
+    questId = await pick.getAttribute("data-outing-id");
   await pick.click();
   await shoot("0-map-with-quests");
   await page.getByRole("button", { name: "Travel to selected point" }).click();
@@ -270,6 +295,43 @@ try {
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  if (flower) {
+    await stage(1);
+    await shoot("3-wanted-flower-and-three-gold-rings");
+    const right = quest.options.find(({ item }) => item === quest.picture);
+    const wrong = quest.options.find(({ item }) => item !== quest.picture);
+    const beside = ({ at }) => walkTo({ wx: at.wx, wy: at.wy + 24 });
+    await beside(wrong);
+    if (!(await state()).prompt.includes("Pick")) throw new Error("Missing flower Pick prompt");
+    await shoot("4-other-flower-pick-prompt");
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      ([id, option, retry]) =>
+        document
+          .querySelector("#game")
+          .__game.stateView.quests.some(
+            (q) => q.id === id && q.progress === 1 && q.matchMiss?.option === option,
+          ) && window.questSpeech.includes(retry),
+      [questId, quest.options.indexOf(wrong), quest.retry],
+    );
+    await shoot("5-try-again-wobble", 65);
+    await beside(right);
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    await shoot("6-matching-flower-carried");
+    await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
+    if (!(await state()).prompt.includes("Give")) throw new Error("Missing flower Give prompt");
+    await shoot("7-gardener-and-give-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("8-flower-planted-thanks-and-gems", 120);
+    await shoot("9-potted-flower-stays", 5500);
+    report.spoken = await page.evaluate(() => window.questSpeech);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    throw "finished";
+  }
   if (lakeBall) {
     await stage(1);
     await shoot("3-beach-ball-and-dry-trail");

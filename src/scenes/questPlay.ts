@@ -14,6 +14,7 @@ import {
 import { projectWorld } from "../rendering/Projection.js";
 import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
+import { gap } from "../shared/gap.js";
 import {
   type DrawPet,
   drawQuestBursts,
@@ -39,6 +40,8 @@ const THANKS_SECONDS = 5;
 const OFFER_REPEAT_SECONDS = 8;
 /** A pop of stars where something has just been done. */
 const BURST_SECONDS = 0.7;
+const WOBBLE_SECONDS = 0.6;
+const RETRY_HEARING_RANGE = 192;
 /** The standing animal within a fauna frame, as fractions of it: the side view
  * reads as the animal, and it stands low between wide margins. */
 const PET_CROP = { x: 0.19, y: 0.4, width: 0.62, height: 0.62 * PET_ASPECT };
@@ -82,6 +85,30 @@ function chime(gc: GameContext, pitches: readonly number[]): void {
   if (!buffer) return;
   for (const [i, pitch] of pitches.entries())
     setTimeout(() => gc.audioManager.playOneShot({ buffer, volume: 0.45, pitch }), i * 120);
+}
+
+/** A short, soft bend in pitch accompanies the flower's wobble. */
+function boing(gc: GameContext): void {
+  const output = gc.audioManager.output;
+  if (!output) return;
+  const { context } = output;
+  const now = context.currentTime;
+  const voice = context.createOscillator();
+  const envelope = context.createGain();
+  voice.type = "triangle";
+  voice.frequency.setValueAtTime(230, now);
+  voice.frequency.exponentialRampToValueAtTime(390, now + 0.045);
+  voice.frequency.exponentialRampToValueAtTime(150, now + 0.24);
+  envelope.gain.setValueAtTime(0, now);
+  envelope.gain.linearRampToValueAtTime(0.065, now + 0.035);
+  envelope.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+  voice.connect(envelope).connect(output);
+  voice.onended = () => {
+    voice.disconnect();
+    envelope.disconnect();
+  };
+  voice.start(now);
+  voice.stop(now + 0.25);
 }
 
 /** Soft notes for quiet quests, including the final thing that ends a step. */
@@ -137,6 +164,7 @@ class QuestPlay {
   private readonly got = new Map<string, number>();
   /** Each quest's friends walking along, to greet one who has just been called. */
   private readonly led = new Map<string, number>();
+  private readonly misses = new Map<string, { revision: number; from: number }>();
   private bursts: { at: PositionComponent; from: number; effect?: QuestBurst["effect"] }[] = [];
   private thanks: { quest: QuestView; until: number } | undefined;
   /** The offer already read aloud on this approach. */
@@ -171,7 +199,10 @@ class QuestPlay {
   /** A chime and the new step's line for each quest that has moved on. */
   private announce(gc: GameContext, quests: readonly QuestView[]): void {
     // A new realm's quests are met without fanfare.
-    if (!quests.length) this.progress.clear();
+    if (!quests.length) {
+      this.progress.clear();
+      this.misses.clear();
+    }
     this.bursts = this.bursts.filter(({ from }) => gc.time.elapsed < from + BURST_SECONDS);
     for (const quest of quests) {
       const before = this.progress.get(quest.id);
@@ -180,7 +211,10 @@ class QuestPlay {
       this.led.set(quest.id, quest.led ?? 0);
       this.progress.set(quest.id, quest.progress);
       this.got.set(quest.id, quest.got ?? 0);
-      if (before === undefined) continue;
+      if (before === undefined) {
+        this.retry(gc, quest, false);
+        continue;
+      }
       const moved = quest.progress > before;
       if (called) {
         if (!quest.feedback?.quiet) chime(gc, CHIMES.have);
@@ -189,12 +223,41 @@ class QuestPlay {
       if (quest.feedback?.quiet) quietNotes(gc, quest, before, had);
       else this.pop(gc, quest, before, had, moved);
       if (moved) this.stepStarted(gc, quest);
+      this.retry(gc, quest, true);
+    }
+  }
+
+  /** React once to each new miss, including a co-op partner's nearby pick. */
+  private retry(gc: GameContext, quest: QuestView, known: boolean): void {
+    const miss = quest.matchMiss;
+    const match = questStepNow(quest)?.match;
+    if (!miss || !match) {
+      this.misses.delete(quest.id);
+      return;
+    }
+    if (miss.revision === this.misses.get(quest.id)?.revision) return;
+    this.misses.set(quest.id, {
+      revision: miss.revision,
+      from: known ? gc.time.elapsed : -Infinity,
+    });
+    const at = match.options[miss.option]?.at;
+    if (!at || !known) return;
+    const near = (p: PositionComponent | undefined) => p && gap(p, at) <= RETRY_HEARING_RANGE;
+    if (
+      near(gc.stateView.playerEntity.position) ||
+      gc.session.views.some(
+        ({ seat }) => seat !== 0 && near(presentedSeatBody(gc.session, seat)?.position),
+      )
+    ) {
+      boing(gc);
+      speak(match.retry);
     }
   }
 
   private stepStarted(gc: GameContext, quest: QuestView): void {
     const step = questStepNow(quest);
-    const looking = step?.do === "take" || step?.do === "call" || step?.do === "collect";
+    const looking =
+      step?.do === "take" || step?.do === "call" || step?.do === "collect" || step?.do === "match";
     if (!quest.feedback?.quiet) chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
     // A found pet has just been called; every other step says its line.
     if (step?.do !== "home") speak(step?.line ?? quest.feedback?.thanks ?? QUEST_THANKS);
@@ -221,7 +284,9 @@ class QuestPlay {
     }
     if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
     if (moved && step?.result && !step.things)
-      this.bursts.push({ at: step.at, from: gc.time.elapsed });
+      this.bursts.push({ at: step.result.at ?? step.at, from: gc.time.elapsed });
+    const picked = moved && step?.match?.options.find(({ item }) => item === step.item);
+    if (picked) this.bursts.push({ at: picked.at, from: gc.time.elapsed });
     // A picnic that has just been laid pops on its blanket.
     if (moved && questDone(quest) && quest.spread)
       this.bursts.push({ at: quest.spread, from: gc.time.elapsed });
@@ -248,7 +313,13 @@ class QuestPlay {
     if (!view.drawn3d) {
       const thanked = this.thanks?.quest.id;
       drawQuestSpreads(ctx, collectQuestSpreads(view.camera, quests));
-      drawQuestThings(ctx, collectQuestThings(view.camera, quests), gc.time.elapsed);
+      const things = collectQuestThings(view.camera, quests, (id) => {
+        const miss = this.misses.get(id);
+        if (!miss) return undefined;
+        const age = (gc.time.elapsed - miss.from) / WOBBLE_SECONDS;
+        return age < 1 ? age : undefined;
+      });
+      drawQuestThings(ctx, things, gc.time.elapsed);
       drawQuestHeld(
         ctx,
         collectQuestHeld(view.camera, quests, stateView.entities, alpha, thanked),

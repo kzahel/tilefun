@@ -1,4 +1,5 @@
 import type { QuestItem } from "../quests/Quest.js";
+import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
 
 /**
  * The pictures of the things quests are about, drawn as shapes rather than
@@ -37,7 +38,7 @@ function shapes(ctx: Ctx) {
     },
   };
 }
-type Shapes = ReturnType<typeof shapes>;
+export type Shapes = ReturnType<typeof shapes>;
 
 /** The same brass lantern with dark glass or a flame lighting the glass. */
 function lantern(ctx: Ctx, to: Shapes, lit: boolean) {
@@ -456,6 +457,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
     to.rect(-0.24, -0.28, 0.48, 0.29, "#c2edf5", 0.05);
     for (const x of [-0.2, 0.2]) to.oval(x, 0.16, 0.064, 0.064, "#ffe5a1");
   },
+  ...GARDEN_FLOWER_ART,
   "beach-ball"(ctx, to) {
     to.oval(0, 0, 0.45, 0.45, "#fff6d9");
     ctx.save();

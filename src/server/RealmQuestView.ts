@@ -1,0 +1,99 @@
+import type { Entity, PositionComponent } from "../entities/Entity.js";
+import {
+  type QuestPlan,
+  type QuestStepPlan,
+  type QuestStepView,
+  type QuestView,
+  questSpotAt,
+} from "../quests/Quest.js";
+
+export interface TrackedQuest {
+  readonly plan: QuestPlan;
+  progress: number;
+  /** The current step's things done so far, one bit each. */
+  got: number;
+  thingOrder?: QuestView["thingOrder"];
+  /** A `gather` step's parts whose friend is walking along, one bit per part. */
+  led: number;
+  giver?: Entity | undefined;
+  /** The people of its steps and parts while resident, by their stable identity. */
+  people: Map<string, Entity>;
+  pet?: Entity | undefined;
+  /** Where the pet waits, then its last position. */
+  petAt: PositionComponent;
+  /** The player who last took something in hand. */
+  holderId?: number | undefined;
+  matchMiss?: QuestView["matchMiss"];
+}
+
+export function questView(quest: TrackedQuest, treed: boolean): QuestView {
+  const { plan, progress, got, thingOrder, led, giver, pet, petAt, holderId, matchMiss } = quest;
+  const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
+  return {
+    id: plan.id,
+    kind: plan.kind,
+    offer: plan.offer,
+    ...(plan.feedback ? { feedback: plan.feedback } : {}),
+    ...(plan.word ? { word: plan.word } : {}),
+    picture: plan.picture,
+    progress,
+    ...(got ? { got } : {}),
+    ...(thingOrder ? { thingOrder } : {}),
+    ...(led ? { led } : {}),
+    ...(plan.spread ? { spread: at(plan.spread) } : {}),
+    giver: at(plan.giver),
+    ...(giver ? { giverId: giver.id } : {}),
+    ...(plan.handed ? { handed: plan.handed } : {}),
+    ...(plan.showHandoffs ? { showHandoffs: true as const } : {}),
+    steps: plan.steps.map((step) => stepView(quest, step)),
+    ...(plan.pet
+      ? {
+          pet: {
+            type: plan.pet.type,
+            at: at(petAt),
+            ...(pet ? { id: pet.id } : {}),
+            ...(treed ? { treed: true as const } : {}),
+          },
+        }
+      : {}),
+    ...(holderId === undefined ? {} : { holderId }),
+    ...(matchMiss ? { matchMiss } : {}),
+  };
+}
+
+function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
+  const { spot, parts, things, trail, ...presentation } = step;
+  const { who } = spot;
+  const actor =
+    who === "giver" ? quest.giver : who === "pet" ? quest.pet : questPerson(quest, step);
+  const { wx, wy } = who === "pet" ? quest.petAt : questSpotAt(quest.plan, step);
+  const view: QuestStepView = {
+    ...presentation,
+    spot: who,
+    at: { wx, wy },
+    trail: trail.map((p) => ({ wx: p.wx, wy: p.wy })),
+  };
+  if (actor) view.actorId = actor.id;
+  if (things) view.things = things.map((p) => ({ wx: p.wx, wy: p.wy }));
+  if (parts)
+    view.parts = parts.map((part) => {
+      const person = questPerson(quest, part);
+      const { wx, wy } = questSpotAt(quest.plan, part);
+      return {
+        do: part.do,
+        at: { wx, wy },
+        ...(person ? { actorId: person.id } : {}),
+        item: part.item,
+        ...(part.things ? { things: part.things.map((p) => ({ wx: p.wx, wy: p.wy })) } : {}),
+      };
+    });
+  return view;
+}
+
+/** The resident person a step or part is asked of. */
+export function questPerson(
+  quest: TrackedQuest,
+  { spot }: Pick<QuestStepPlan, "spot">,
+): Entity | undefined {
+  return spot.who === "person" ? quest.people.get(spot.actor.featureId) : undefined;
+}

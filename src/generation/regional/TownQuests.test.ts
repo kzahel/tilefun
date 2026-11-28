@@ -38,6 +38,7 @@ import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { frontPaths } from "./QuestDoors.js";
 import { questLocations } from "./QuestPeople.js";
 import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
+import { rightFlowerQuest } from "./RightFlowerQuest.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
 import { settlementGreenProps } from "./SettlementPets.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
@@ -149,6 +150,109 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("The right flower at garden parks", () => {
+  it.each([
+    [2026, 17, ["blue-bell", "red-tulip", "yellow-daisy"]],
+    [42, 3, ["red-tulip", "yellow-daisy"]],
+  ])(
+    "seed %i: all %i gardens offer three choices and one seeded match",
+    (seed, count, pictures) => {
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { nature } = generator.terrain as NaturalStrategy;
+      let gardens = 0;
+      const wanted = new Set<string>();
+      for (let y = -3; y <= 3; y++)
+        for (let x = -3; x <= 3; x++) {
+          const place = nature.outings.owner(x, y);
+          if (!place) continue;
+          const quest = rightFlowerQuest(place, seed);
+          expect(!!quest, place.name).toBe(place.kind === "garden");
+          if (!quest) continue;
+          gardens++;
+          wanted.add(quest.picture);
+          const { giver } = quest;
+          const pick = step(quest, 0);
+          const { options } = required(pick.match);
+          const result = required(step(quest, 1).result);
+          expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["match", "give"]);
+          expect(options.map(({ item }) => item)).toEqual([
+            "red-tulip",
+            "yellow-daisy",
+            "blue-bell",
+          ]);
+          expect(options.filter(({ item }) => item === quest.picture)).toHaveLength(1);
+          expect(pick.item).toBe(quest.picture);
+          expect(result.item).toBe(`potted-${quest.picture}`);
+          expect(rightFlowerQuest(place, seed)).toEqual(quest);
+          for (const [i, { at }] of options.entries()) {
+            expect(gap(giver, at)).toBeGreaterThan(QUEST_REACH);
+            for (const other of options.slice(i + 1))
+              expect(gap(at, other.at)).toBeGreaterThan(QUEST_REACH);
+          }
+          const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+          for (const p of [giver, arrival, required(result.at), ...options.map(({ at }) => at)])
+            expectClearGround(generator, { ...giver, ...p });
+          const [cx, cy] = [Math.floor(giver.wx / 256), Math.floor(giver.wy / 256)];
+          for (let ny = cy - 1; ny <= cy + 1; ny++)
+            for (let nx = cx - 1; nx <= cx + 1; nx++) {
+              const owns = nx === cx && ny === cy;
+              expect(generator.quests?.(nx, ny).filter((q) => q.id === quest.id)).toEqual(
+                owns ? [quest] : [],
+              );
+              expect(
+                generator.actorAdditions?.(nx, ny).filter((p) => p.featureId === giver.featureId),
+              ).toEqual(owns ? [giver] : []);
+            }
+        }
+      expect(gardens).toBe(count);
+      expect([...wanted].sort()).toEqual(pictures);
+    },
+    60_000,
+  );
+
+  it("lists the offer on a garden-only Map and omits it when a bed or clear picking space is missing", () => {
+    const seed = 2026;
+    const world = regionalWorld(seed);
+    const { nature } = createGenerator(createDescriptor("regional", seed))
+      .terrain as NaturalStrategy;
+    const garden = required(nature.outings.owner(1, -2));
+    const quest = required(rightFlowerQuest(garden, seed));
+    const { wx, wy } = quest.giver;
+    const arrival = { x: wx / 16 - 1, y: wy / 16 + 2 };
+    const map = overviewSteps(world, {
+      bounds: {
+        minX: arrival.x - 5,
+        minY: arrival.y - 5,
+        maxX: arrival.x + 5,
+        maxY: arrival.y + 5,
+      },
+      detail: "region",
+      sampleStep: 4,
+      limits: QUERY_LIMITS,
+    });
+    let result = map.next();
+    while (!result.done) result = map.next();
+    expect(result.value.settlements).toEqual([]);
+    expect(result.value.outings?.[0]).toEqual({
+      id: quest.id,
+      kind: "quest",
+      name: "Brookwick · The right flower",
+      arrival,
+    });
+    expect(
+      rightFlowerQuest(
+        { ...garden, props: garden.props.filter((p) => !p.featureId.endsWith(":flower-bed")) },
+        seed,
+      ),
+    ).toBeUndefined();
+    const { at } = required(step(quest, 0).match?.options[0]);
+    const blockage = { featureId: "blocked-flower", propType: "prop-oak-tree", ...at };
+    expect(
+      rightFlowerQuest({ ...garden, props: [...garden.props, blockage] }, seed),
+    ).toBeUndefined();
+  });
+});
 
 describe("Ball on the water at lake landings", () => {
   it.each([

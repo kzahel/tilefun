@@ -144,7 +144,11 @@ function questMarks(
   }
   const height = step.spot === "pet" ? PET_HEAD : step.spot === "place" ? PLACE_HEAD : GIVER_HEAD;
   const spot = step.spot === "giver" ? giver : over(find(step.actorId), step.at, height);
-  const waiting: Placed[] = giverEntity ? [[giver, { glyph: "?", tone: "grey" }, false]] : [];
+  const reminder =
+    step.do === "match" && gap(viewer, giver) <= BUBBLE_RANGE
+      ? { ...QUESTION, picture: questWants(quest), bubble: true as const }
+      : { glyph: "?" as const, tone: "grey" as const };
+  const waiting: Placed[] = giverEntity ? [[giver, reminder, false]] : [];
   if (step.parts) return [...waiting, ...partMarks(quest, step, find, alpha)];
   return stepMarks(quest, step, spot, giver, waiting, hearted(petEntity, PET_HEAD));
 }
@@ -215,6 +219,9 @@ function stepMarks(
   if (step.do === "use" && step.result)
     return [[spot, { ...QUESTION, picture: questWants(quest) }, true, true]];
   switch (step.do) {
+    case "match":
+      // Point toward the beds as a group. The child matches the picture there.
+      return [...waiting, [spot, { ...QUESTION, picture: questWants(quest) }, true, true]];
     case "collect":
     case "gather":
       return waiting;
@@ -381,6 +388,8 @@ export interface QuestThing {
   fixed?: true;
   /** A fixture is visible before its step is active. */
   hideRing?: boolean;
+  /** Age of a friendly retry wobble, as a fraction of its duration. */
+  wobble?: number;
   x: number;
   y: number;
   size: number;
@@ -395,70 +404,99 @@ const STAYS: ReadonlySet<QuestItem> = new Set(["flower"]);
  * done, from the moment its quest is on offer, so what is asked for is in
  * sight. Watered flowers stay in bloom for good.
  */
-export function collectQuestThings(view: RenderView, quests: readonly QuestView[]): QuestThing[] {
+export function collectQuestThings(
+  view: RenderView,
+  quests: readonly QuestView[],
+  wobbleAge?: (questId: string) => number | undefined,
+): QuestThing[] {
   const scale = PIXEL_SCALE * view.zoom;
-  const atScreen = (
-    at: PositionComponent,
-    size: number,
-    thing: Pick<QuestThing, "done" | "fixed" | "hideRing" | "item">,
-    z = 0,
-  ) => {
+  const draw: PlaceThing = (at, worldSize, thing, z = 0) => {
     const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, z);
+    const size = worldSize * scale;
     const inView = (at: number, extent: number) => at >= -size && at <= extent + size;
     return inView(x, view.viewportWidth) && inView(y, view.viewportHeight)
       ? [{ x, y, size, ...thing }]
       : [];
   };
   return quests.flatMap((quest) =>
-    quest.steps.flatMap((step, i) => {
-      // Steps before the current one are done whole; later ones not at all.
-      const past = quest.progress > i + 1,
-        now = quest.progress === i + 1;
-      if (step.do === "give" && step.result?.at)
-        return past
-          ? atScreen(step.result.at, step.result.size * scale, {
-              item: step.result.item,
-              done: true,
-            })
-          : [];
-      const result = step.do === "use" ? step.result : undefined;
-      if (step.things && (result || step.resultsInOrder))
-        return step.things.flatMap((at, n) => {
-          const done = past || (now && questGot(quest, n));
-          const picture = done ? questThingResult(quest, step, i + 1, n) : undefined;
-          const size = (picture?.size ?? result?.size ?? 16) * scale;
-          if (step.fixtureHeight !== undefined)
-            return picture
-              ? atScreen(at, size, { item: picture.item, done }, step.fixtureHeight)
-              : [];
-          const item = done ? picture?.item : step.item;
-          return atScreen(at, size, {
-            ...(item ? { item } : {}),
-            done,
-            fixed: true,
-          });
-        });
-      if (result)
-        return past
-          ? atScreen(step.at, result.size * scale, { item: result.item, done: true })
-          : step.item
-            ? atScreen(step.at, result.size * scale, {
-                item: step.item,
-                done: false,
-                fixed: true,
-                hideRing: !now,
-              })
-            : now
-              ? atScreen(step.at, 16 * scale, { done: false })
-              : [];
-      return lying(step).flatMap(({ item, things, from }) =>
-        things.flatMap((at, n): QuestThing[] => {
-          const done = past || (now && questGot(quest, from + n));
-          return !done || STAYS.has(item) ? atScreen(at, 12 * scale, { item, done }) : [];
-        }),
-      );
+    quest.steps.flatMap((step, i) => stepThings(quest, step, i + 1, draw, wobbleAge)),
+  );
+}
+
+type PlaceThing = (
+  at: PositionComponent,
+  size: number,
+  thing: Omit<QuestThing, "x" | "y" | "size">,
+  z?: number,
+) => QuestThing[];
+
+function stepThings(
+  quest: QuestView,
+  step: QuestStepView,
+  number: number,
+  draw: PlaceThing,
+  wobbleAge?: (questId: string) => number | undefined,
+): QuestThing[] {
+  const past = quest.progress > number;
+  const now = quest.progress === number;
+  if (step.match) {
+    const miss = now ? quest.matchMiss : undefined;
+    return step.match.options.flatMap(({ at, item }, option) => {
+      if (past && item === step.item) return [];
+      const wobble = miss?.option === option ? wobbleAge?.(quest.id) : undefined;
+      return draw(at, 18, {
+        item,
+        done: false,
+        fixed: true,
+        hideRing: past,
+        ...(wobble === undefined ? {} : { wobble }),
+      });
+    });
+  }
+  if (step.do === "give" && step.result?.at) {
+    const { at, size, item } = step.result;
+    return past ? draw(at, size, { item, done: true }) : [];
+  }
+  if (step.do === "use" && (step.result || step.resultsInOrder))
+    return usedThingPictures(quest, step, number, draw);
+  return lying(step).flatMap(({ item, things, from }) =>
+    things.flatMap((at, n) => {
+      const done = past || (now && questGot(quest, from + n));
+      return !done || STAYS.has(item) ? draw(at, 12, { item, done }) : [];
     }),
   );
+}
+
+/** A use step's fixtures and the pictures left at their places. */
+function usedThingPictures(
+  quest: QuestView,
+  step: QuestStepView,
+  number: number,
+  draw: PlaceThing,
+) {
+  const past = quest.progress > number;
+  const now = quest.progress === number;
+  const { result } = step;
+  if (step.things)
+    return step.things.flatMap((at, n) => {
+      const done = past || (now && questGot(quest, n));
+      const picture = done ? questThingResult(quest, step, number, n) : undefined;
+      const size = picture?.size ?? result?.size ?? 16;
+      if (step.fixtureHeight !== undefined)
+        return picture ? draw(at, size, { item: picture.item, done }, step.fixtureHeight) : [];
+      const item = done ? picture?.item : step.item;
+      return draw(at, size, { ...(item ? { item } : {}), done, fixed: true });
+    });
+  if (!result) return [];
+  if (past) return draw(step.at, result.size, { item: result.item, done: true });
+  if (step.item)
+    return draw(step.at, result.size, {
+      item: step.item,
+      done: false,
+      fixed: true,
+      hideRing: !now,
+    });
+  return now ? draw(step.at, 16, { done: false }) : [];
 }
 
 /** A step's things on the ground and the first bit of `got` they answer to:

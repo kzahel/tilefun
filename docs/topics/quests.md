@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, and Ball on the water at large lake landings. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, and The right flower at garden parks. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -32,6 +32,7 @@ Campfire is planned at all 26 woodland camps in the 54-town sample.
 Buried treasure is planned at all four town beaches in that sample and at all
 six lake beaches across the corresponding seven-by-seven lake-owner samples.
 Ball on the water is planned at the northern landing of all six of those lakes.
+The right flower is planned at all 20 garden parks in the same 54-town sample.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -383,6 +384,31 @@ reach at the same northern landing. The planner checks the sand approach and a
 clear shallow patch in sight of the child. The boat ride awaits working
 watercraft. Seat-based steps are open for a later driven quest.
 
+## The right flower
+
+Choose **Town · The right flower** on the Map to arrive beside the gardener
+on the walking loop, south of the flower beds.
+
+1. **Help.** The gardener's bubble shows a red tulip, yellow daisy or blue
+   bellflower. The requested flower is seeded per garden. “I need a red
+   flower!” is spoken for the tulip. The same silhouette appears on the
+   tracker chip after accepting.
+2. **Pick.** Walk up to a flower on a gold ring and press **Pick** with
+   Interact (keyboard, controller Y, or tap). The prompt pictures the flower
+   you are beside. A different flower stays in its ring and wobbles with a
+   soft boing. The gardener repeats the clue, for example “Not that one.
+   A red one!” A match gives a chime, and the picked flower rides overhead.
+3. **Give.** Return to the gardener and press **Give**. Any co-op player can
+   pick or give. “Just right! Thank you!” plays with the reward of five gems.
+   The completed offer leaves the Map. The matching flower stays in a pot
+   beside the gardener after reopening, and the other two flowers stay by
+   the beds with their rings gone.
+
+The planner needs the garden's flower beds and clear ground for all three
+flowers, the gardener, the pot and the Map arrival. Paths between the flowers
+and the gardener are checked against the outing's props. The matching
+silhouettes carry the clue independently of colour or reading.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -416,6 +442,7 @@ have two people with different quests.
   | `home` | the pet is walked to the giver; no button | gold `?` over the giver |
   | `collect` | several things are walked over; no button | each thing on a gold ring |
   | `gather` | a list of parts in any order, each done its own way | one mark per part still to do, each with its picture |
+  | `match` | press beside the pictured thing that matches the request | all options on gold rings and the wanted picture in the giver's near bubble and chip |
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
@@ -426,11 +453,13 @@ have two people with different quests.
   Teddy clinic is `give, take, give` with the torn teddy handed over on accepting,
   Mail round is one `use` at three mailboxes with letters handed over on accepting,
   Forgotten suitcase is one `give` with the suitcase handed over on accepting,
-  Campfire is `collect, use`, and Buried treasure is one `use` with three things and a stick.
+  Campfire is `collect, use`, Buried treasure is one `use` with three things
+  and a stick, Ball on the water is `collect, give`, and The right flower is
+  `match, give`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
-  `suitcase`, `campfire`, `buried-treasure`) only labels the formula a
+  `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -480,6 +509,15 @@ have two people with different quests.
   the step's `got`, one after another: a bit for each thing of a `collect`
   part and one bit for any other. A `quest-step` request does the nearest part
   that has somebody to ask. The last part moves the quest on by itself.
+- **A step can ask for one matching thing.** A `match` step lists
+  `match.options` with a position and picture for each choice. Exactly one
+  option has the step's `item`. The usual `quest-step` request and prompt use
+  the same nearest-on-foot check. Picking the match advances the step and
+  carries the item. A different pick changes only the transient, replicated
+  `matchMiss` option and revision, which trigger a wobble and the planned
+  `match.retry` line. The option stays available and progress has no retry
+  limit. The saved step progress determines which picture was carried and
+  which option disappears. Match steps use no `got` bits.
 - **A called friend follows as befriended characters do**
   (`wanderAI.following`, set in `server/QuestFriends.ts`). Who is walking along
   is `led`, one bit per part, replicated and not saved. `RealmQuests` decides
@@ -554,7 +592,8 @@ have two people with different quests.
 
 - `quests/Quest.ts`: verbs, the plan and view shapes, progress helpers
   (`questStepNow`, `questCarried`, `questHolding`, `questWants`, a list's
-  `questPartBits` and `questPartDone`) and `questChoice`.
+  `questPartBits` and `questPartDone`) and `questChoice`. `QuestItems.ts`
+  lists the item pictures and tool names.
 - `generation/regional/TownQuests.ts`: a town's plans and their words
   (`ParkQuests.ts`: the easy quests and their park plots; `PicnicQuest.ts`:
   the picnic's blanket, apples, keeper and friend; `PlantTreeQuest.ts`: nursery
@@ -585,8 +624,13 @@ have two people with different quests.
   the lake's shoreline sampler. `OutingRealization.ts` owns discovery and actor
   additions in the child's chunk, and `OverviewVenues.ts` uses the same plan
   for the Map.
+- `generation/regional/RightFlowerQuest.ts` checks the garden's beds and
+  walking space and seeds the requested flower. It uses the same outing
+  routes for chunk discovery, actor additions and the Map. Canvas silhouettes
+  for each flower and its potted form are in `ui/QuestFlowerArt.ts`.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
-  each pet's part, a list's parts, completion and reward, save and views.
+  each pet's part, a list's parts, completion, reward and save.
+  `server/RealmQuestView.ts` builds the replicated views.
   `server/QuestFriends.ts`: a called friend following, lost, arrived and staying.
   `server/PlaceActions.ts` routes quest requests.
 - `wildlife/PetLead.ts`: following, waiting, the calm sought pet and going home.
@@ -604,7 +648,7 @@ have two people with different quests.
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
-  `lake-ball`). When it stops early it
+  `lake-ball`, `right-flower`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -753,6 +797,19 @@ have two people with different quests.
   handoff, one reward and the lasting ball after a second reopening. All 756
   focused tests, typecheck, changed-file Biome and both inventory generators
   passed.
+- The right flower was played from the Map in Fernstead (seed 2026) in
+  bundled Chromium. The capture shows the three silhouettes, both Pick
+  outcomes, the carried tulip and the lasting pot. It recorded the retry
+  line reaching speech synthesis and the finished offer leaving the Map,
+  with zero page errors or missing responses. Generator tests cover all
+  20 sampled gardens, all three requested colours, signed chunk ownership,
+  a garden-only Map and omission when a bed or walking space is missing.
+  A real server covers premature and distant requests, repeated different
+  picks, shared pickup and handoff, one reward, and reopening both while
+  carrying and after planting. All 943 focused quest, replication, trail
+  and input tests passed, along with typecheck, changed-file Biome and both
+  inventory generators. The code-health ratchet still reports four
+  pre-existing diagnostics in files outside this change.
 
 ## Gaps and next work
 
@@ -793,6 +850,9 @@ have two people with different quests.
   controller, touch and audible feedback await hands-on review.
 - **Ball on the water** uses the top-down overlay for the ball and edge mark.
   Physical controller, touch and audible feedback await hands-on review.
+- **The right flower** uses the top-down overlay for flowers, rings, wobble
+  and pot. First-person and headset views show the chip and prompt. Physical
+  controller, touch, audible feedback and child play review remain open.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

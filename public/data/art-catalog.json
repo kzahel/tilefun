@@ -40161,7 +40161,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/quests/Quest.ts:56"
+          "source": "src/quests/Quest.ts:65"
         },
         {
           "system": "Gameplay",
@@ -40585,7 +40585,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/OutingRealization.ts:52"
+          "source": "src/generation/regional/OutingRealization.ts:53"
         },
         {
           "system": "Gameplay",

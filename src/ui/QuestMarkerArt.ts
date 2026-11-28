@@ -79,7 +79,7 @@ export function drawQuestPromptPicture(
  * a pulsing gold ring, so it reads as something to go to.
  */
 export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: number): void {
-  for (const [i, { item: type, x, y, size, done, fixed, hideRing }] of things.entries()) {
+  for (const [i, { item: type, x, y, size, done, fixed, hideRing, wobble }] of things.entries()) {
     if (!done && !hideRing) {
       const pulse = 0.5 + 0.5 * Math.sin(time * 4 + i);
       ctx.save();
@@ -101,11 +101,13 @@ export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: n
     }
     // Standing on the ground: its foot at the place, bobbing a little while it waits.
     const bob = done || fixed ? 0 : Math.abs(Math.sin(time * 3 + i)) * size * 0.08;
+    const sway =
+      wobble === undefined ? 0 : Math.sin(wobble * Math.PI * 6) * (1 - wobble) * size * 0.23;
     if (type)
       drawQuestItem(
         ctx,
         type,
-        x,
+        x + sway,
         y - size * (type === "sand-x" ? 0.04 : 0.5) - bob,
         size,
         !done,
@@ -383,7 +385,7 @@ export function drawQuestTracker(
   icon(ctx, drawPet, picture ?? questWants(quest), centre - 28, y, 80);
   const step = now?.do;
   if (thanks) heart(ctx, centre + 46, y + 2, 30);
-  else if (oneFind || step === "take" || step === "call")
+  else if (oneFind || step === "take" || step === "call" || step === "match")
     glyph(ctx, "?", centre + 46, y + 1, 36, GOLD);
   else {
     glyph(ctx, "➜", centre + 24, y + 1, 20, GOLD);

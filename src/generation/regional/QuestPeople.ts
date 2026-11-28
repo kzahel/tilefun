@@ -13,9 +13,10 @@ export function questActors(quest: QuestPlan): ActorPlacement[] {
 
 /** Places to keep clear when planning another quest in the same town. */
 export function questLocations(quest: QuestPlan): PositionComponent[] {
-  const places = quest.steps.flatMap((step) =>
-    [step, ...(step.parts ?? [])].flatMap((s) => [questSpotAt(quest, s), ...(s.things ?? [])]),
-  );
+  const places = quest.steps.flatMap((step) => [
+    ...[step, ...(step.parts ?? [])].flatMap((s) => [questSpotAt(quest, s), ...(s.things ?? [])]),
+    ...(step.match?.options ?? []).map(({ at }) => at),
+  ]);
   places.push(quest.giver);
   if (quest.pet?.tree) places.push(quest.pet.tree);
   if (quest.spread) places.push(quest.spread, questSeat(quest.spread, 0));

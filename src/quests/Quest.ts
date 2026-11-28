@@ -1,11 +1,31 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { canReachFarmTarget } from "../farming/FarmInteraction.js";
 import type { ActorPlacement } from "../generation/Generator.js";
-import { AXE, heldItem, type Inventory, type ItemId, STICK } from "../inventory/Inventory.js";
+import { heldItem, type Inventory } from "../inventory/Inventory.js";
 import { gap } from "../shared/gap.js";
-import { questThingNear } from "./QuestTargets.js";
+import {
+  isQuestItem,
+  QUEST_ITEMS,
+  QUEST_TOOLS,
+  type QuestItem,
+  type QuestTool,
+} from "./QuestItems.js";
+import { QUEST_REACH, questMatchNear, questPlaceReach, questThingNear } from "./QuestTargets.js";
 
-export { questGot, questThingNear } from "./QuestTargets.js";
+export {
+  isQuestItem,
+  QUEST_ITEMS,
+  QUEST_TOOLS,
+  type QuestItem,
+  type QuestTool,
+} from "./QuestItems.js";
+export {
+  QUEST_REACH,
+  questGot,
+  questMatchNear,
+  questPlaceReach,
+  questThingNear,
+} from "./QuestTargets.js";
 
 /**
  * A quest is offered by a giver and, once accepted, is a list of steps done in
@@ -18,23 +38,12 @@ export { questGot, questThingNear } from "./QuestTargets.js";
  * - `home`: the pet is walked to the giver; this step finishes by itself.
  * - `collect`: several things lying about are walked over; no button.
  * - `gather`: several `parts` in any order, each done its own way (see below).
+ * - `match`: choose one of several pictured things by pressing beside it.
  *
- * A `use` step may have several `things`, each used once (flowers to water),
- * and may ask for a `tool` from the hotbar instead of something carried
- * (branches to chop). A quest with no steps is finished by accepting it.
- *
- * A `gather` step is a list to tick off, wherever its parts are in town: one
- * part is things to walk over (`collect`), another is handed over by somebody
- * (`take`), another is a friend who is called and walks along until they reach
- * the quest's `spread` (`bring`). The step is done when every part is.
- *
- * A lost pet is `call, home`; a delivery is `give` (the giver hands the item
- * over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
- * dropped things are `collect, give`; a high five has no steps; a picnic is
- * `gather, give`.
+ * A quest with no steps finishes when accepted.
  * Prompts, marks and the authority all read the steps, never the kind.
  */
-export type QuestVerb = "take" | "call" | "give" | "use" | "home" | "collect" | "gather";
+export type QuestVerb = "take" | "call" | "give" | "use" | "home" | "collect" | "gather" | "match";
 /** How one part of a `gather` step is done. */
 export type QuestPartVerb = "take" | "collect" | "bring";
 /** The formula a quest was planned from: a label for the Map, tests and tools. */
@@ -55,7 +64,8 @@ export type QuestKind =
   | "suitcase"
   | "campfire"
   | "buried-treasure"
-  | "lake-ball";
+  | "lake-ball"
+  | "right-flower";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -68,52 +78,6 @@ export interface QuestChoice {
   /** The verb belongs to the tool in hand, so the prompt names the use button. */
   use?: true;
 }
-
-/** Things to carry: the prompt's picture and the words of its one spoken line. */
-export const QUEST_ITEMS = {
-  present: { glyph: "🎁", name: "A present" },
-  flowers: { glyph: "💐", name: "Flowers" },
-  letter: { glyph: "✉️", name: "A letter" },
-  bread: { glyph: "🍞", name: "Bread" },
-  "ice-cream": { glyph: "🍦", name: "Ice cream" },
-  medicine: { glyph: "💊", name: "Medicine" },
-  book: { glyph: "📕", name: "A book" },
-  hat: { glyph: "⛑️", name: "A hat" },
-  wrench: { glyph: "🔧", name: "A wrench" },
-  ladder: { glyph: "🪜", name: "A ladder" },
-  apple: { glyph: "🍎", name: "An apple" },
-  hand: { glyph: "🖐️", name: "A high five" },
-  "watering-can": { glyph: "💧", name: "A watering can" },
-  flower: { glyph: "🌷", name: "A flower" },
-  branch: { glyph: "🪵", name: "A branch" },
-  litter: { glyph: "🗑️", name: "Litter" },
-  cake: { glyph: "🎂", name: "A cake" },
-  friend: { glyph: "🧒", name: "A friend" },
-  picnic: { glyph: "🧺", name: "A picnic" },
-  sapling: { name: "A sapling" },
-  "young-tree": { name: "A young tree" },
-  taper: { name: "A taper" },
-  lantern: { name: "A lantern" },
-  "lit-lantern": { name: "A lit lantern" },
-  "torn-teddy": { name: "A torn teddy" },
-  "bandaged-teddy": { name: "A bandaged teddy" },
-  clinic: { name: "A clinic" },
-  letters: { name: "Letters" },
-  "mailbox-flag": { name: "A raised mailbox flag" },
-  suitcase: { name: "A suitcase" },
-  train: { name: "A train" },
-  firewood: { name: "Firewood" },
-  "fire-circle": { name: "A fire circle" },
-  "lit-fire-circle": { name: "A lit campfire" },
-  "treasure-map": { name: "A treasure map" },
-  "sand-x": { name: "An X in the sand" },
-  "dug-shell": { name: "A shell in a dig hole" },
-  "dug-bottle": { name: "A bottle in a dig hole" },
-  "dug-chest": { name: "An open treasure chest" },
-  "beach-ball": { name: "A beach ball" },
-} as const;
-export type QuestItem = keyof typeof QUEST_ITEMS;
-export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
 
 export interface QuestPromptPicture {
   item: QuestItem;
@@ -128,13 +92,6 @@ export interface QuestResult {
   /** For `give`, a ground position where the recipient keeps the item. */
   readonly at?: PositionComponent;
 }
-
-/** Hotbar tools a `use` step can ask for; every player carries them. */
-export const QUEST_TOOLS = {
-  axe: { item: AXE, glyph: "🪓" },
-  stick: { item: STICK, glyph: "🏒" },
-} as const satisfies Record<string, { item: ItemId; glyph: string }>;
-export type QuestTool = keyof typeof QUEST_TOOLS;
 
 /** Whom or where a step is done: the giver, the quest's pet, another generated
  * person, or a place on the ground. */
@@ -155,10 +112,16 @@ export interface QuestPartPlan {
   readonly things?: readonly PositionComponent[];
 }
 
+/** A match has one option whose picture equals the step's item. */
+export interface QuestMatch {
+  readonly options: readonly { readonly at: PositionComponent; readonly item: QuestItem }[];
+  readonly retry: string;
+}
+
 export interface QuestStepPlan {
   readonly do: QuestVerb;
   readonly spot: QuestSpot;
-  /** What is handed over (`take`), picked up (`collect`), or what a `use`
+  /** What is handed over (`take`), picked up (`collect` or `match`), or what a `use`
    * step's place or things look like before the result. */
   readonly item?: QuestItem;
   /** `collect`, and `use` at several places: where each thing is, each done once. */
@@ -171,6 +134,8 @@ export interface QuestStepPlan {
   readonly tool?: QuestTool;
   /** `gather`: what there is to do, in any order. */
   readonly parts?: readonly QuestPartPlan[];
+  /** `match`: the pictured choices and the friendly line for a different pick. */
+  readonly match?: QuestMatch;
   /** `use`: the picture left at each completed place. When provided, `item`
    * shows there at the same size until done. `give`: the picture left
    * with the recipient. */
@@ -287,6 +252,7 @@ export interface QuestStepView {
   thingTrails?: QuestStepPlan["thingTrails"];
   tool?: QuestTool;
   parts?: QuestPartView[];
+  match?: QuestMatch;
   result?: QuestResult;
   resultsInOrder?: QuestStepPlan["resultsInOrder"];
   effect?: QuestStepPlan["effect"];
@@ -323,6 +289,8 @@ export interface QuestView {
   pet?: { type: string; at: PositionComponent; id?: number; treed?: true };
   /** The player whose hands show what is carried. Any player can do any step. */
   holderId?: number;
+  /** Latest try at a different option, while the step is active. Never saved. */
+  matchMiss?: { option: number; revision: number };
 }
 
 /** Saved with the world. An absent quest is still on offer. */
@@ -336,8 +304,6 @@ export interface SavedQuest {
   cy: number;
 }
 
-/** Reach for talking to a quest's people, calling the pet and using a place. */
-export const QUEST_REACH = 40;
 /** The pet is home once it is this close to its owner. */
 export const QUEST_HOME_REACH = 56;
 /** A thing to collect is picked up by walking this close to it. */
@@ -418,7 +384,8 @@ export function questHolding(quest: Carrying): QuestItem[] {
           .map((part) => part.item),
       );
     else if (now) break;
-    else if (step.do === "take" || step.do === "collect") items = step.item ? [step.item] : [];
+    else if (step.do === "take" || step.do === "collect" || step.do === "match")
+      items = step.item ? [step.item] : [];
     else if (step.do === "give" || step.do === "use") items = [];
   }
   return items;
@@ -443,7 +410,8 @@ export function questBitSpots(
  * or the pet. On offer and once done, the picture the quest is known by. */
 export function questWants(quest: QuestView): string {
   const step = questStepNow(quest);
-  if ((step?.do === "take" || step?.do === "collect") && step.item) return step.item;
+  if ((step?.do === "take" || step?.do === "collect" || step?.do === "match") && step.item)
+    return step.item;
   if (step?.do === "use" && step.tool && step.item) return step.item;
   // What was gathered is handed in as the one thing the quest is known by.
   if (step?.do === "give" && quest.steps[quest.progress - 2]?.parts) return quest.picture;
@@ -451,10 +419,6 @@ export function questWants(quest: QuestView): string {
     return questCarried(quest) ?? step.item ?? quest.picture;
   return (step && quest.pet?.type) || quest.picture;
 }
-
-/** Whether a player on foot can reach a step's place, which has no body or height. */
-export const questPlaceReach = (player: Entity, at: PositionComponent) =>
-  player.parentId === undefined && gap(player.position, at) <= QUEST_REACH;
 
 /** Pictures carry the meaning; each prompt has at most one short word. */
 function questGlyph(picture: string): string {
@@ -483,6 +447,7 @@ const WORDS: Record<QuestVerb, string> = {
   home: "",
   collect: "",
   gather: "",
+  match: "Pick",
 };
 
 /** The current step's prompt at a place or one of its things: none out of
@@ -550,7 +515,17 @@ function choices(
   const giver = reached(quest.giverId);
   const step = questStepNow(quest);
   if (step?.parts) found.push(...partChoices(quest, step, (id) => reached(id)?.position));
-  else if (step?.spot === "place") {
+  else if (step?.do === "match" && step.match) {
+    const option = step.match.options[questMatchNear(player, step.match)];
+    if (option)
+      found.push([
+        {
+          request: { type: "farm-action", action: "quest-step", questId: quest.id },
+          ...promptPicture(option.item, "heart", step.word ?? WORDS.match),
+        },
+        option.at,
+      ]);
+  } else if (step?.spot === "place") {
     const choice = step.do === "use" && placeChoice(player, quest, step, inventory);
     if (choice) found.push(choice);
   } else if (step && step.do !== "home") {
@@ -578,9 +553,13 @@ function choices(
     found.push([
       {
         request: null,
-        label: [step.do === "call" ? "🐾" : questGlyph(questWants(quest)), step.line]
-          .filter(Boolean)
-          .join(" "),
+        ...(step.do === "match"
+          ? promptPicture(questWants(quest), "?", step.line)
+          : {
+              label: [step.do === "call" ? "🐾" : questGlyph(questWants(quest)), step.line]
+                .filter(Boolean)
+                .join(" "),
+            }),
       },
       giver.position,
     ]);
