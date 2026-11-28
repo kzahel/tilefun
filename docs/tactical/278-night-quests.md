@@ -9,7 +9,7 @@ owns the clock, phone and atmospheric lighting.
 | 1 | Night-only quest infrastructure, lasting quest lights and the Phone time skip | Implemented |
 | 2 | Light the park lamps | Implemented |
 | 3 | Catch fireflies | Implemented |
-| 4 | Fallen shooting stars | Planned |
+| 4 | Fallen shooting stars | Implemented |
 | 5 | Midnight campfire | Planned |
 | 6 | Walk me home in the dark | Planned |
 | 7 | Bedtime fetch | Planned |
@@ -132,3 +132,44 @@ owns the clock, phone and atmospheric lighting.
   The art catalog and Workshop manifest were regenerated and verified, including
   2,411 candidate identities in Chromium. The code-health ratchet still reports
   the two existing Slice 1 findings.
+
+## Slice 4
+
+- **Fallen shooting stars** uses `collect, give`. The moon-badged Map offer
+  opens from 20:00 to 04:30. The shared grass planner places a stargazer,
+  three shards and a starlight stand after the park lamps and fireflies.
+  It looks closer to the sidewalk in crowded parks while keeping clearance
+  from earlier quest sites, furniture and the nursery's future tree.
+- The stationary pixel stars twinkle as they wait on the grass. During
+  collection, each remaining shard casts a soft 36-world-pixel light at
+  0.8 strength. Walking over one pops gold stars, plays the next note
+  and fills a tracker picture. The final pickup puts a cluster of glowing
+  stars over the player's head and a gold question mark leads back.
+- Any co-op player can use **Give** (E, controller Y, or tap). A shower
+  of starlight rises over the stargazer with hearts, five gems and
+  "Make a wish! Thank you!" The offer leaves the Map. The starlight
+  stand stays beside the stargazer and casts a 64-world-pixel light at
+  0.9 strength each night, restored from saved progress. Partial
+  collection and the handoff stay playable through dawn and reopening.
+
+### Slice 4 validation
+
+- All 246 sampled towns across seeds 7, 42, 2026 and 9001 fit the quest.
+  Their earlier plans match the Slice 3 baseline. In the standard 54
+  towns, tests check grass, terrain collision, prop and quest clearance,
+  actor additions and the moon-badged Map entry. Terrain and prop checks
+  also passed for the five sites that needed the closer-to-sidewalk search.
+- The seven focused Node files passed 816 tests. The server case checks
+  daylight refusal, automatic co-op pickups,
+  partial reopening, a daylight handoff, the single five-gem reward and
+  the stand's restored night light.
+- Bundled Chromium played **Mapleford · Fallen shooting stars** on seed
+  2026. Captures show the twinkling shards, the overhead cluster, the
+  handoff shower and the stand still glowing. The runner checks the
+  spoken lines, pickup and stand lights, and Map removal. Run it with
+  `node scripts/quests/capture.mjs --quest=stars`. The firefly capture
+  also passed through the shared journey.
+- All four TypeScript configurations, changed-file Biome and
+  `git diff --check` passed. The art catalog and Workshop manifest were
+  regenerated and Chromium verified 2,411 candidate identities. The
+  code-health ratchet reports the two existing Slice 1 findings.

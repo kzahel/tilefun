@@ -46,7 +46,10 @@ import { faunaProfile } from "../wildlife/Fauna.js";
 const THANKS_SECONDS = 5;
 const OFFER_REPEAT_SECONDS = 8;
 /** A pop of stars where something has just been done. */
-const burstSeconds = (effect: QuestBurst["effect"]) => (effect === "spray" ? 1.15 : 0.7);
+const burstSeconds = (effect: QuestBurst["effect"]) => {
+  if (effect === "starlight") return 1.35;
+  return effect === "spray" ? 1.15 : 0.7;
+};
 const WOBBLE_SECONDS = 0.6;
 const RETRY_HEARING_RANGE = 192;
 /** The standing animal within a fauna frame, as fractions of it: the side view
@@ -157,6 +160,21 @@ function completionSpots(quest: QuestView, step: QuestView["steps"][number] | un
   return questBitSpots(step, quest.spread);
 }
 
+function chimePops(
+  gc: GameContext,
+  quest: QuestView,
+  step: QuestView["steps"][number] | undefined,
+  had: number,
+  moved: boolean,
+  count: number,
+  added: number,
+) {
+  if (step?.do === "collect" && (!moved || questStepNow(quest)?.do === "give")) {
+    const pitches = Array.from({ length: added }, (_, i) => CHIMES.one[count + i] ?? 2);
+    chime(gc, pitches);
+  } else if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
+}
+
 /**
  * Play's quest presentation: sounds and a spoken line when a quest moves on, the
  * lost pet's calls, and each view's markers and tracker chip.
@@ -242,7 +260,7 @@ class QuestPlay {
       const moved = quest.progress > before;
       if (quest.feedback?.quiet) quietNotes(gc, quest, before, had);
       else this.pop(gc, quest, before, had, moved);
-      if (moved) this.stepStarted(gc, quest);
+      if (moved) this.stepStarted(gc, quest, before);
       this.retry(gc, quest, true);
     }
   }
@@ -321,12 +339,13 @@ class QuestPlay {
     );
   }
 
-  private stepStarted(gc: GameContext, quest: QuestView): void {
+  private stepStarted(gc: GameContext, quest: QuestView, before: number): void {
     const step = questStepNow(quest);
     const looking =
       step?.do === "take" || step?.do === "call" || step?.do === "collect" || step?.do === "match";
     const finishedGateRun = !step && quest.steps.at(-1)?.gateRun;
-    if (!quest.feedback?.quiet && !finishedGateRun)
+    const finishedCollect = quest.steps[before - 1]?.do === "collect" && step?.do === "give";
+    if (!quest.feedback?.quiet && !finishedGateRun && !finishedCollect)
       chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
     // A found pet has just been called; every other step says its line.
     if (step && (step.do !== "home" || quest.followers)) speakQuestLine(step.line, step.voice);
@@ -340,19 +359,19 @@ class QuestPlay {
     const step = quest.steps[before - 1];
     const things = completionSpots(quest, step);
     let count = 0;
-    let popped = false;
+    let added = 0;
     for (const [i, at] of things.entries()) {
       if ((had >> i) & 1) count++;
       else if (moved || questGot(quest, i)) {
         this.bursts.push({ at, from: gc.time.elapsed, effect: step?.effect });
-        popped = true;
+        added++;
       }
     }
-    if ((popped || (moved && step?.result)) && step?.effect === "sand") {
+    if ((added || (moved && step?.result)) && step?.effect === "sand") {
       const buffer = gc.audioManager.getBuffer("sand_002");
       if (buffer) gc.audioManager.playOneShot({ buffer, volume: 0.5, pitch: 0.85 });
     }
-    if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
+    chimePops(gc, quest, step, had, moved, count, added);
     if (moved && step) this.popStepResult(gc, quest, step);
     const picked = moved && step?.match?.options.find(({ item }) => item === step.item);
     if (picked) this.bursts.push({ at: picked.at, from: gc.time.elapsed });
@@ -371,7 +390,9 @@ class QuestPlay {
     const from = gc.time.elapsed;
     if (step.do === "deliver") this.bursts.push({ at: step.at, from });
     if (step.passengers) chime(gc, [CHIMES.one[step.passengers.length - 1] ?? 2]);
-    if (step.result && !step.things && !step.gateRun?.landing)
+    if (step.effect === "starlight")
+      this.bursts.push({ at: step.at, from, effect: step.effect, height: 28 });
+    else if (step.result && !step.things && !step.gateRun?.landing)
       this.bursts.push({
         at: step.result.at ?? step.at,
         from,

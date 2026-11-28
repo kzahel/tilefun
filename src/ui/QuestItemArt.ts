@@ -7,6 +7,7 @@ import { PARK_LIGHT_ART } from "./QuestLampArt.js";
 import { GATE_PICTURES } from "./QuestRacePictures.js";
 import { SCHOOL_ART } from "./QuestSchoolArt.js";
 import { SPRAY_ART } from "./QuestSprayArt.js";
+import { STAR_ART } from "./QuestStarArt.js";
 import { TOW_ART } from "./QuestTowArt.js";
 
 type Ctx = CanvasRenderingContext2D;
@@ -419,7 +420,6 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
     ctx.rotate(-0.56);
     to.oval(0.23, -0.28, 0.26, 0.13, "#83c55d");
   },
-  // A young tree with a slim trunk and an upright crown.
   "young-tree"(_ctx, to) {
     to.oval(0, 0.46, 0.23, 0.06, "#726142");
     to.path(
@@ -445,6 +445,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
     lantern(ctx, to, true);
   },
   ...PARK_LIGHT_ART,
+  ...STAR_ART,
   "torn-teddy"(ctx, to) {
     teddy(ctx, to, false);
   },

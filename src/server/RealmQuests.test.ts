@@ -3075,23 +3075,58 @@ describe("Light the park lamps", () => {
   }, 120_000);
 });
 
-describe("Catch fireflies", () => {
-  it("shares automatic pickups, finishes after dawn and restores the jar's night light", async () => {
+describe.each([
+  {
+    title: "Catch fireflies",
+    questKind: "fireflies",
+    pickup: "firefly",
+    offerPicture: "firefly-jar",
+    carried: "firefly-jar",
+    keepsake: "firefly-jar",
+    offer: "Help me catch fireflies!",
+    collectLine: "Catch the fireflies!",
+    returnLine: "Bring the jar back!",
+    thanks: "Look how they glow! Thank you!",
+    pickupGlow: { radius: 32, strength: 0.75 },
+    lastingGlow: { radius: 56, strength: 0.85 },
+    effect: undefined,
+  },
+  {
+    title: "Fallen shooting stars",
+    questKind: "shooting-stars",
+    pickup: "star-shard",
+    offerPicture: "star-shard",
+    carried: "gathered-stars",
+    keepsake: "starlight-stand",
+    offer: "I saw falling stars!",
+    collectLine: "Find the falling stars!",
+    returnLine: "Bring the stars back!",
+    thanks: "Make a wish! Thank you!",
+    pickupGlow: { radius: 36, strength: 0.8 },
+    lastingGlow: { radius: 64, strength: 0.9 },
+    effect: "starlight",
+  },
+] as const)("$title", (scenario) => {
+  it("shares automatic pickups, finishes after dawn and restores the keepsake's night light", async () => {
     const seed = 2026;
     const setup = await openWorld(seed);
     const { districts } = createGenerator(setup.generation).terrain as NaturalStrategy;
     const plans = planQuests(required(districts.owner(0, 0)), seed);
-    const plan = required(plans.find(({ kind }) => kind === "fireflies"));
+    const plan = required(plans.find(({ kind }) => kind === scenario.questKind));
     const { id, kind, giver } = plan;
-    const flies = required(stepOf(plan, 0).things);
-    const [first, second, last] = [required(flies[0]), required(flies[1]), required(flies[2])];
-    const jar = required(stepOf(plan, 1).result?.at);
+    const pickups = required(stepOf(plan, 0).things);
+    const [first, second, last] = [
+      required(pickups[0]),
+      required(pickups[1]),
+      required(pickups[2]),
+    ];
+    const keepsakeAt = required(stepOf(plan, 1).result?.at);
     const arrival = { x: giver.wx / 16 - 1, y: giver.wy / 16 + 2 };
     const camera = { x: giver.wx, y: giver.wy, zoom: 1, viewportWidth: 1200, viewportHeight: 940 };
     const things = (quest?: QuestView) => collectQuestThings(camera, quest ? [quest] : []);
-    const firefly = { item: "firefly", done: false };
-    const placed = { item: "firefly-jar", done: true };
-    const flyLight = (at: PositionComponent) => ({ ...at, radius: 32, strength: 0.75 });
+    const uncollected = { item: scenario.pickup, done: false };
+    const placed = { item: scenario.keepsake, done: true };
+    const pickupLight = (at: PositionComponent) => ({ ...at, ...scenario.pickupGlow });
     const viewLights = (server: GameServer, quest: QuestView) =>
       playAtmosphere(required(server.skyOf(server.getLocalSession())), {
         entities: [],
@@ -3122,22 +3157,22 @@ describe("Catch fireflies", () => {
       expect(quest()).toMatchObject({ progress: 0, timeWindow: "night" });
       expect(questChoice(session.player, server.entityManager.entities, [quest()])).toMatchObject({
         label: "Help",
-        picture: { item: "firefly-jar", mark: "?" },
-        status: "Help me catch fireflies!",
+        picture: { item: scenario.offerPicture, mark: "?" },
+        status: scenario.offer,
       });
       expect(questNightLights([quest()])).toEqual([]);
       expect(await request(setup, "quest-accept", id)).toBeUndefined();
-      expect(quest()).toMatchObject({ progress: 1, steps: [{ line: "Catch the fireflies!" }, {}] });
-      expect(things(quest())).toMatchObject([firefly, firefly, firefly]);
+      expect(quest()).toMatchObject({ progress: 1, steps: [{ line: scenario.collectLine }, {}] });
+      expect(things(quest())).toMatchObject([uncollected, uncollected, uncollected]);
       expect(questCarried(quest())).toBeUndefined();
-      expect(questNightLights([quest()])).toEqual(flies.map(flyLight));
+      expect(questNightLights([quest()])).toEqual(pickups.map(pickupLight));
       expect(viewLights(server, quest())).toHaveLength(3);
 
       setBodyPose(session.player, second);
       await wait(server, 16);
       expect(quest()).toMatchObject({ progress: 1, got: 2 });
-      expect(things(quest())).toMatchObject([firefly, firefly]);
-      expect(questNightLights([quest()])).toEqual([flyLight(first), flyLight(last)]);
+      expect(things(quest())).toMatchObject([uncollected, uncollected]);
+      expect(questNightLights([quest()])).toEqual([pickupLight(first), pickupLight(last)]);
     } finally {
       await setup.server.destroy();
     }
@@ -3158,28 +3193,32 @@ describe("Catch fireflies", () => {
       await wait(server, 16);
       expect(quest()).toMatchObject({ progress: 1, got: 6 });
       expect(questCarried(quest())).toBeUndefined();
-      expect(questNightLights([quest()])).toEqual([flyLight(first)]);
+      expect(questNightLights([quest()])).toEqual([pickupLight(first)]);
 
       const clock = required(server.skyOf(session));
       clock.time = DAY_SECONDS + (8 * DAY_SECONDS) / 24;
       await wait(server, 2);
       expect(viewLights(server, quest())).toHaveLength(0);
-      expect(things(quest())).toMatchObject([firefly]);
+      expect(things(quest())).toMatchObject([uncollected]);
       setBodyPose(session.player, first);
       await wait(server, 16);
       expect(quest()).toMatchObject({ progress: 2, holderId: session.player.id });
-      expect(quest().steps[1]?.line).toBe("Bring the jar back!");
-      expect(questCarried(quest())).toBe("firefly-jar");
+      expect(quest().steps[1]).toMatchObject({ line: scenario.returnLine });
+      expect(quest().steps[1]?.effect).toBe(scenario.effect);
+      expect(questCarried(quest())).toBe(scenario.carried);
       expect(collectQuestHeld(camera, [quest()], [session.player], 1)).toMatchObject([
-        { item: "firefly-jar" },
+        { item: scenario.carried },
       ]);
       expect(things(quest())).toEqual([]);
       expect(questNightLights([quest()])).toEqual([]);
+      expect(
+        collectQuestMarkers(camera, [quest()], server.entityManager.entities, giver, 1),
+      ).toContainEqual(expect.objectContaining({ glyph: "?", tone: "gold" }));
 
       setBodyPose(guest.player, { wx: giver.wx, wy: giver.wy + 16 });
       expect(questChoice(guest.player, server.entityManager.entities, [quest()])).toMatchObject({
         label: "Give",
-        picture: { item: "firefly-jar", mark: "heart" },
+        picture: { item: scenario.carried, mark: "heart" },
         request: { action: "quest-step", questId: id },
       });
       const nearbyGems = gemsNear(server, giver);
@@ -3189,7 +3228,7 @@ describe("Catch fireflies", () => {
       expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
       expect(quest()).toMatchObject({
         progress: 3,
-        feedback: { thanks: "Look how they glow! Thank you!" },
+        feedback: { thanks: scenario.thanks },
       });
       expect(questCarried(quest())).toBeUndefined();
       expect(things(quest())).toMatchObject([placed]);
@@ -3208,9 +3247,13 @@ describe("Catch fireflies", () => {
       const saved = required(reopened.quest(id, kind));
       expect(saved.progress).toBe(3);
       expect(things(saved)).toMatchObject([placed]);
-      expect(questNightLights([saved])).toEqual([{ ...jar, radius: 56, strength: 0.85 }]);
+      expect(questNightLights([saved])).toEqual([{ ...keepsakeAt, ...scenario.lastingGlow }]);
       expect(viewLights(server, saved)).toEqual([
-        { x: 600 + jar.wx - giver.wx, y: 470 + jar.wy - giver.wy, radius: 56, strength: 0.85 },
+        {
+          x: 600 + keepsakeAt.wx - giver.wx,
+          y: 470 + keepsakeAt.wy - giver.wy,
+          ...scenario.lastingGlow,
+        },
       ]);
       expect(await request(reopened, "quest-accept", id)).toBeDefined();
     } finally {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { TerrainId } from "../../autotile/TerrainId.js";
 import { CONSTRUCTION_PALLET } from "../../entities/ConstructionCargo.js";
@@ -1528,24 +1529,27 @@ describe("Light the park lamps", () => {
   });
 });
 
-describe("Catch fireflies", () => {
+describe.each([
+  { title: "Catch fireflies", kind: "fireflies" },
+  { title: "Fallen shooting stars", kind: "shooting-stars" },
+] as const)("$title", ({ title, kind }) => {
   it.each([
     [2026, 38],
     [42, 16],
-  ])("seed %i fits a clear firefly patch in all %i sampled towns", (seed, count) => {
+  ])("seed %i fits a clear collection patch in all %i sampled towns", (seed, count) => {
     const sampled = TOWNS.filter(([worldSeed]) => worldSeed === seed);
     expect(sampled).toHaveLength(count);
     for (const [, name, { generator, plan, quests }] of sampled) {
-      const quest = required(quests.find(({ kind }) => kind === "fireflies"));
-      expect(quests.at(-1)).toBe(quest);
+      const quest = required(quests.find((candidate) => candidate.kind === kind));
+      expect(quests.at(kind === "fireflies" ? -2 : -1)).toBe(quest);
       const { giver } = quest;
-      const flies = required(step(quest, 0).things);
-      const jar = required(step(quest, 1).result?.at);
+      const pickups = required(step(quest, 0).things);
+      const keepsake = required(step(quest, 1).result?.at);
       const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
       expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["collect", "give"]);
-      expect(flies).toHaveLength(3);
-      expect(gap(jar, giver)).toBe(32);
-      const targets = [...flies, giver, jar];
+      expect(pickups).toHaveLength(3);
+      expect(gap(keepsake, giver)).toBe(32);
+      const targets = [...pickups, giver, keepsake];
       expect(
         plan.blocks.some(
           ({ kind, bounds }) =>
@@ -1596,11 +1600,11 @@ describe("Catch fireflies", () => {
             Math.max(Math.abs(at.wx - planting.at.wx), Math.abs(at.wy - planting.at.wy)),
           ).toBeGreaterThanOrEqual(PLANT_TREE_CLEARANCE);
       }
-      for (const [i, fly] of flies.entries()) {
-        expect(gap(fly, arrival)).toBeGreaterThan(QUEST_PICKUP_REACH);
-        expect(flies.slice(i + 1).every((other) => gap(fly, other) > 2 * QUEST_PICKUP_REACH)).toBe(
-          true,
-        );
+      for (const [i, pickup] of pickups.entries()) {
+        expect(gap(pickup, arrival)).toBeGreaterThan(QUEST_PICKUP_REACH);
+        expect(
+          pickups.slice(i + 1).every((other) => gap(pickup, other) > 2 * QUEST_PICKUP_REACH),
+        ).toBe(true);
       }
       const cx = Math.floor(giver.wx / 256);
       const cy = Math.floor(giver.wy / 256);
@@ -1615,7 +1619,7 @@ describe("Catch fireflies", () => {
 
   it("shows the moon-badged Map entry only at night and hides it once finished", () => {
     const [seed, name, { plan, quests }] = required(TOWNS[0]);
-    const quest = required(quests.find(({ kind }) => kind === "fireflies"));
+    const quest = required(quests.find((candidate) => candidate.kind === kind));
     const overview = overviewSteps(regionalWorld(seed), {
       bounds: plan.bounds,
       detail: "region",
@@ -1637,16 +1641,40 @@ describe("Catch fireflies", () => {
     expect(night.outings?.find(hasOffer)).toEqual({
       id: quest.id,
       kind: "quest",
-      name: `${name} · Catch fireflies`,
+      name: `${name} · ${title}`,
       timeWindow: "night",
       arrival,
     });
     const button = vi.fn<Parameters<typeof venueButtons>[1]>();
     venueButtons(night, button);
-    expect(button).toHaveBeenCalledWith(`❗🌙 ${name} · Catch fireflies`, arrival, true, {
+    expect(button).toHaveBeenCalledWith(`❗🌙 ${name} · ${title}`, arrival, true, {
       testid: "world-map-outing",
       outingId: quest.id,
     });
+  });
+});
+
+describe("Fallen shooting stars with the earlier town plans", () => {
+  // Recorded against Slice 3 (353dad19), before adding the stargazer.
+  it.each([
+    [7, 54, "3a8b6838ba4121dbdc0ff143483646d9d8891e5568d7452a5dd2da73320223ff"],
+    [42, 52, "9038dd3185509c85663832642b2adcf717a9659d0ac929d32d68425911583ccc"],
+    [2026, 78, "4803e61087600f50b775dda78bd9e36a5ac16c260bfe515654bf226ec7d36951"],
+    [9001, 62, "294af0ac06e96d2594ae6083770bc587cca9af3f028aff26bb1070eaa4723744"],
+  ])("seed %i adds stars in %i towns and preserves every earlier plan", (seed, count, digest) => {
+    const generator = createGenerator(createDescriptor("regional", seed));
+    const { districts } = generator.terrain as NaturalStrategy;
+    const previousPlans: QuestPlan[][] = [];
+    for (let oy = -5; oy <= 5; oy++)
+      for (let ox = -5; ox <= 5; ox++) {
+        const town = districts.owner(ox, oy);
+        if (!town) continue;
+        const quests = planQuests(town, seed);
+        expect(quests.at(-1)?.kind, town.settlementId).toBe("shooting-stars");
+        previousPlans.push(quests.slice(0, -1));
+      }
+    expect(previousPlans).toHaveLength(count);
+    expect(createHash("sha256").update(JSON.stringify(previousPlans)).digest("hex")).toBe(digest);
   });
 });
 
@@ -1977,6 +2005,7 @@ describe("a town's whole set of quests", () => {
               "light-lanterns",
               "light-park-lamps",
               "fireflies",
+              "shooting-stars",
               "teddy-clinic",
               "mail-round",
               "sort-pallet",

@@ -69,6 +69,7 @@ export type QuestKind =
   | "light-lanterns"
   | "light-park-lamps"
   | "fireflies"
+  | "shooting-stars"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"
@@ -170,8 +171,8 @@ export interface QuestStepPlan {
   readonly result?: QuestResult;
   /** For a multi-place use, one result per action in completion order. */
   readonly resultsInOrder?: readonly QuestResult[];
-  /** Replaces the ordinary star pop for this step's completed things. */
-  readonly effect?: "sand" | "spray";
+  /** Replaces the ordinary star pop for this step's completion. */
+  readonly effect?: "sand" | "spray" | "starlight";
   /** The tracker and edge picture for a `give` destination other than home. */
   readonly destination?: QuestItem;
   /** The prompt's one word, where the verb's own does not say it ("Water"). */

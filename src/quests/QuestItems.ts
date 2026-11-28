@@ -37,6 +37,9 @@ export const QUEST_ITEMS = {
   "lit-park-lamp": { name: "A lit park lamp" },
   firefly: { name: "A firefly" },
   "firefly-jar": { name: "A firefly jar" },
+  "star-shard": { name: "A fallen star shard" },
+  "gathered-stars": { name: "Gathered stars" },
+  "starlight-stand": { name: "A starlight stand" },
   "torn-teddy": { name: "A torn teddy" },
   "bandaged-teddy": { name: "A bandaged teddy" },
   clinic: { name: "A clinic" },
@@ -84,6 +87,7 @@ export const QUEST_HELD_SIZES: Partial<Record<QuestItem, number>> = {
   sapling: 18,
   suitcase: 18,
   "firefly-jar": 18,
+  "gathered-stars": 22,
 };
 
 /** Hotbar tools a `use` step can ask for; every player carries them. */

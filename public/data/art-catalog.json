@@ -13105,7 +13105,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:387"
+          "source": "src/generation/regional/TownQuests.ts:390"
         },
         {
           "system": "Gameplay",
@@ -31755,7 +31755,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:225"
+          "source": "src/generation/regional/TownQuests.ts:228"
         },
         {
           "system": "Interiors",
@@ -40325,7 +40325,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/quests/Quest.ts:75"
+          "source": "src/quests/Quest.ts:76"
         },
         {
           "system": "Gameplay",
@@ -41861,7 +41861,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:387"
+          "source": "src/generation/regional/TownQuests.ts:390"
         },
         {
           "system": "Gameplay",

@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -19,7 +19,8 @@ import { createServer } from "vite";
 
 const option = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const wanted = option("quest", "pet");
+const requested = option("quest", "pet");
+const wanted = requested === "stars" ? "shooting-stars" : requested;
 const present = wanted === "deliver";
 const fetching = wanted === "fetch";
 const rescue = wanted === "tree";
@@ -36,7 +37,8 @@ const planting = wanted === "plant-tree";
 const lanterns = wanted === "light-lanterns";
 const parkLamps = wanted === "light-park-lamps";
 const fireflies = wanted === "fireflies";
-const nightQuest = parkLamps || fireflies;
+const stars = wanted === "shooting-stars";
+const nightQuest = parkLamps || fireflies || stars;
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -313,6 +315,7 @@ try {
           parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
           ...(kind === "fireflies" ? { jar: quest?.steps[1]?.result?.at } : {}),
+          ...(kind === "shooting-stars" ? { keepsake: quest?.steps[1]?.result?.at } : {}),
           ...(kind === "right-flower"
             ? {
                 options: quest?.steps[0]?.match?.options ?? [],
@@ -351,6 +354,7 @@ try {
     "light-lanterns": "Light the lanterns",
     "light-park-lamps": "Light the park lamps",
     fireflies: "Catch fireflies",
+    "shooting-stars": "Fallen shooting stars",
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -1111,7 +1115,11 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
-  if (fireflies) {
+  if (fireflies || stars) {
+    const carriedItem = stars ? "gathered-stars" : "firefly-jar";
+    const initialRadius = stars ? 36 : 32;
+    const lastingRadius = stars ? 64 : 56;
+    const keepsake = stars ? quest.keepsake : quest.jar;
     const beside = { wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 };
     const readQuest = () =>
       page.evaluate(async (id) => {
@@ -1122,50 +1130,69 @@ try {
       }, questId);
     await stage(1);
     report.collectLights = (await readQuest()).lights;
-    if (report.collectLights.length !== 3) throw new Error("Missing firefly lights");
-    await shoot("3-three-glowing-fireflies");
+    if (
+      report.collectLights.length !== 3 ||
+      report.collectLights.some(({ radius }) => radius !== initialRadius)
+    )
+      throw new Error("Missing the three pickup lights");
+    await shoot(stars ? "3-three-glowing-star-shards" : "3-three-glowing-fireflies");
+    if (stars) await shoot("3b-star-shards-twinkle", 500);
     for (const [i, at] of quest.things.entries()) {
       await walkTo(at, 10);
       if (i < quest.things.length - 1) {
         await got((1 << (i + 1)) - 1);
-        await shoot(`4-caught-${i + 1}`, 120);
+        await shoot(`4-${stars ? "collected" : "caught"}-${i + 1}`, 120);
       }
     }
     await stage(2);
     const carried = await readQuest();
-    if (carried.carried !== "firefly-jar" || carried.lights.length)
-      throw new Error("Expected the carried jar and no firefly lights");
-    await shoot("5-glowing-jar-overhead");
+    if (carried.carried !== carriedItem || carried.lights.length)
+      throw new Error(`Expected ${carriedItem} overhead and no remaining pickup lights`);
+    await shoot(stars ? "5-gathered-stars-overhead" : "5-glowing-jar-overhead");
     await walkTo(beside);
-    if (!(await state()).prompt.includes("Give")) throw new Error("Missing jar Give prompt");
-    await shoot("6-jar-give-prompt");
+    if (!(await state()).prompt.includes("Give")) throw new Error("Missing Give prompt");
+    await shoot(stars ? "6-stars-give-prompt" : "6-jar-give-prompt");
     await page.keyboard.press("KeyE");
     await stage(3);
-    await shoot("7-thanks-hearts-and-gems", 120);
-    await walkTo(
-      quest.things.reduce((far, at) => {
-        const distance = ({ wx, wy }) => Math.hypot(wx - quest.jar.wx, wy - quest.jar.wy);
-        return distance(at) > distance(far) ? at : far;
-      }),
-    );
-    await shoot("8-placed-jar-still-glowing", 6000);
+    if (stars) {
+      await shoot("7-starlight-shower-hearts-and-gems", 320);
+      await walkTo(quest.things[0]);
+      await shoot("8-starlight-stand-still-glowing", 5500);
+    } else {
+      await shoot("7-thanks-hearts-and-gems", 120);
+      await walkTo(
+        quest.things.reduce((far, at) => {
+          const distance = ({ wx, wy }) => Math.hypot(wx - keepsake.wx, wy - keepsake.wy);
+          return distance(at) > distance(far) ? at : far;
+        }),
+      );
+      await shoot("8-placed-jar-still-glowing", 6000);
+    }
     const finished = await readQuest();
-    report.jarLights = finished.lights;
+    report[stars ? "keepsakeLights" : "jarLights"] = finished.lights;
     if (
       finished.carried ||
       finished.lights.length !== 1 ||
-      finished.lights[0].wx !== quest.jar.wx ||
-      finished.lights[0].wy !== quest.jar.wy ||
-      finished.lights[0].radius !== 56
+      finished.lights[0].wx !== keepsake.wx ||
+      finished.lights[0].wy !== keepsake.wy ||
+      finished.lights[0].radius !== lastingRadius
     )
-      throw new Error("Missing the placed jar's lasting light");
+      throw new Error("Missing the keepsake's lasting light");
     report.speech = await page.evaluate(() => window.questSpeech);
-    for (const line of [
-      "Help me catch fireflies!",
-      "Catch the fireflies!",
-      "Bring the jar back!",
-      "Look how they glow! Thank you!",
-    ])
+    const expectedSpeech = stars
+      ? [
+          "I saw falling stars!",
+          "Find the falling stars!",
+          "Bring the stars back!",
+          "Make a wish! Thank you!",
+        ]
+      : [
+          "Help me catch fireflies!",
+          "Catch the fireflies!",
+          "Bring the jar back!",
+          "Look how they glow! Thank you!",
+        ];
+    for (const line of expectedSpeech)
       if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
     await page.getByTestId("open-world-map").click();
     await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();

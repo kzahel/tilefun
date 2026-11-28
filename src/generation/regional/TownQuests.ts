@@ -20,6 +20,7 @@ import { corners, frontPathTrail, KERB, parkSideTrail } from "./QuestWalks.js";
 import { type Bounds, intersects, type Point } from "./RegionalPlanner.js";
 import { schoolBusQuest } from "./SchoolBusQuest.js";
 import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
+import { shootingStarsQuest } from "./ShootingStarsQuest.js";
 import { smokeQuest } from "./SmokeQuest.js";
 import { sortPalletQuest } from "./SortPalletQuest.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
@@ -37,7 +38,7 @@ type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
  * clinic and available front paths can also mend a teddy. Postal sites
  * offer a short mail round where they can fit three blue mailboxes. A clear
  * park edge can fit a lamplighter and three lamps, and an open patch can
- * fit a neighbour and three fireflies for the night. */
+ * fit a neighbour and three fireflies or fallen stars for the night. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -69,6 +70,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (lamps) quests.push(lamps);
   const fireflies = fireflyQuest(plan, seed, quests);
   if (fireflies) quests.push(fireflies);
+  const stars = shootingStarsQuest(plan, seed, quests);
+  if (stars) quests.push(stars);
   return quests;
 }
 

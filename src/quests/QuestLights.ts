@@ -15,6 +15,8 @@ const GLOW: Partial<Record<QuestItem, Pick<WorldLight, "radius" | "strength">>> 
   "lit-fire-circle": { radius: 100 },
   firefly: { radius: 32, strength: 0.75 },
   "firefly-jar": { radius: 56, strength: 0.85 },
+  "star-shard": { radius: 36, strength: 0.8 },
+  "starlight-stand": { radius: 64, strength: 0.9 },
 };
 
 export function questNightLights(quests: readonly QuestView[]): WorldLight[] {
@@ -35,7 +37,7 @@ function emitStepLights(quest: QuestView, step: QuestStepView, number: number, e
   const past = quest.progress > number;
   switch (step.do) {
     case "collect":
-      if (past || step.item !== "firefly" || !step.things) return;
+      if (past || !step.item || !GLOW[step.item] || !step.things) return;
       for (const [thing, at] of step.things.entries())
         if (!questGot(quest, thing)) emit(step.item, at);
       return;

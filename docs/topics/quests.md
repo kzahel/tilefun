@@ -25,6 +25,7 @@ lanterns (26 of 54 sampled towns, including all 26 with a memorial garden).
 Light the park lamps is planned in all 54 sampled towns, including those
 with memorial gardens, and is offered after dark.
 Catch fireflies is planned on clear park grass in all 54 sampled towns.
+Fallen shooting stars fits in all 246 towns sampled across four seeds.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -308,6 +309,29 @@ Accepted progress survives dawn and reopening, including partial catches.
 The planner picks a park grass pocket after the other town quests.
 It leaves the lamplighter, lamps and nursery tree clearing their room
 and checks sidewalk access and clear walks between the firefly spots.
+
+## Fallen shooting stars
+
+From 8 PM to 4:30 AM, look for **❗🌙 Town · Fallen shooting stars** on the
+Map. The stargazer says "I saw falling stars!" when you approach. Choose
+**Help** to hear "Find the falling stars!" and start a tracker with three
+star shards.
+
+Walk over the three twinkling shards in any order. Each casts a soft
+light on the grass until collected, then pops gold stars, chimes and fills
+a tracker picture. Any co-op player can pick one up. The last pickup puts
+the gathered stars over that player's head. "Bring the stars back!"
+and a gold question mark lead you to the stargazer.
+
+Use **Give** (E, controller Y, or tap) beside the stargazer. Any co-op
+player can finish. A shower of sparks rises overhead with hearts, five
+gems and "Make a wish! Thank you!" The offer leaves the Map and the
+starlight stand beside the stargazer glows each night after reopening.
+Accepted progress, including individual shards, survives dawn and reloads.
+
+The planner fits the stargazer and shards on clear park grass after the
+lamps, fireflies and every other town quest. It checks routes between
+the shards, from the Map arrival and to the sidewalk.
 
 ## Teddy clinic
 
