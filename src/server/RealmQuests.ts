@@ -2,10 +2,13 @@ import { CHUNK_SIZE_PX } from "../config/constants.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import type { EntityManager } from "../entities/EntityManager.js";
 import { canReachFarmTarget } from "../farming/FarmInteraction.js";
+import { heldItem, type ItemId } from "../inventory/Inventory.js";
 import {
   QUEST_HOME_REACH,
+  QUEST_PICKUP_REACH,
   QUEST_REACH,
   QUEST_REWARD_GEMS,
+  QUEST_TOOLS,
   type QuestAction,
   type QuestPlan,
   type QuestStepPlan,
@@ -14,6 +17,7 @@ import {
   questCarried,
   questPlaceReach,
   questStepNow,
+  questThingNear,
   type SavedQuest,
 } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
@@ -30,6 +34,7 @@ const GEM_OFFSET = 10;
 
 const TOO_FAR = "Move closer to use this.";
 const CHANGED = "This has already changed.";
+const NO_TOOL = "Hold the right tool for this.";
 
 /** Chunks around each player whose givers are known: past the range an offer
  * points itself out from (`OFFER_RANGE` in the markers). */
@@ -57,6 +62,8 @@ interface QuestHost {
 interface Tracked {
   readonly plan: QuestPlan;
   progress: number;
+  /** The current step's things done so far, one bit each. */
+  got: number;
   giver?: Entity | undefined;
   /** Each step's person while resident; the giver, the pet and places are held apart. */
   people: (Entity | undefined)[];
@@ -109,17 +116,20 @@ export class RealmQuests {
       if (!Number.isSafeInteger(quest.cx) || !Number.isSafeInteger(quest.cy)) continue;
       if (!Number.isSafeInteger(quest.progress) || quest.progress < 1) continue;
       const plan = this.plansAt(quest.cx, quest.cy).find((p) => p.id === id);
-      if (plan) this.track(plan, Math.min(quest.progress, plan.steps.length + 1));
+      if (!plan) continue;
+      const got = Number.isSafeInteger(quest.got) && quest.progress <= plan.steps.length;
+      this.track(plan, Math.min(quest.progress, plan.steps.length + 1), got ? (quest.got ?? 0) : 0);
     }
   }
 
   /** The world meta's share: quests that are no longer just on offer. */
   saved(): { quests?: Record<string, SavedQuest> } {
     const saved: Record<string, SavedQuest> = {};
-    for (const { plan, progress } of this.quests.values())
+    for (const { plan, progress, got } of this.quests.values())
       if (progress > 0)
         saved[plan.id] = {
           progress,
+          ...(got ? { got } : {}),
           cx: Math.floor(plan.giver.wx / CHUNK_SIZE_PX),
           cy: Math.floor(plan.giver.wy / CHUNK_SIZE_PX),
         };
@@ -128,15 +138,17 @@ export class RealmQuests {
 
   views(): QuestView[] {
     return [...this.quests.values()].map((quest) => {
-      const { plan, progress, giver, pet, petAt, holderId } = quest;
+      const { plan, progress, got, giver, pet, petAt, holderId } = quest;
       const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
       const treed = plan.pet?.tree && this.role(plan.pet.featureId, quest)?.part === "treed";
       return {
         id: plan.id,
         kind: plan.kind,
         offer: plan.offer,
+        ...(plan.word ? { word: plan.word } : {}),
         picture: plan.picture,
         progress,
+        ...(got ? { got } : {}),
         giver: at(plan.giver),
         ...(giver ? { giverId: giver.id } : {}),
         ...(plan.handed ? { handed: plan.handed } : {}),
@@ -169,6 +181,9 @@ export class RealmQuests {
     };
     if (actor) view.actorId = actor.id;
     if (step.item) view.item = step.item;
+    if (step.things) view.things = step.things.map((p) => ({ wx: p.wx, wy: p.wy }));
+    if (step.tool) view.tool = step.tool;
+    if (step.word) view.word = step.word;
     return view;
   }
 
@@ -253,9 +268,17 @@ export class RealmQuests {
       quest.holderId = players[0].id;
       this.revision++;
     }
+    const step = questStepNow(this.state(quest));
+    // Things to collect are picked up by whoever walks over them.
+    if (step?.do === "collect" && step.things)
+      for (const player of players) {
+        const thing = questThingNear(player, step.things, quest.got, QUEST_PICKUP_REACH);
+        if (thing < 0) continue;
+        quest.holderId = player.id;
+        if (this.got(quest, step, thing)) return;
+      }
     // People wait in place; only a pet moves and comes home by itself.
     if (!pet) return;
-    const step = questStepNow(this.state(quest));
     if (step?.do === "home" && gap(pet.position, plan.giver) <= QUEST_HOME_REACH) {
       this.complete(quest, pet);
       return;
@@ -283,8 +306,32 @@ export class RealmQuests {
     )
       throw new Error(TOO_FAR);
     if (action === "quest-accept") this.accept(quest, session.player);
-    else this.doStep(quest, session.player);
+    else if (!this.doStep(quest, session.player, heldItem(session.gameplaySession.inventory)))
+      return;
+    this.advance(quest);
+  }
+
+  /** The use button with a tool in hand: a quest's thing within reach that wants
+   * that tool is done. False when there is none. */
+  toolUsed(session: PlayerSession, item: ItemId): boolean {
+    for (const quest of this.quests.values()) {
+      const step = questStepNow(this.state(quest));
+      if (!step?.tool || QUEST_TOOLS[step.tool].item !== item || !step.things) continue;
+      if (questThingNear(session.player, step.things, quest.got, QUEST_REACH) < 0) continue;
+      try {
+        this.perform(session, "quest-step", quest.plan.id);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /** On to the next step, or done. */
+  private advance(quest: Tracked): void {
     quest.progress++;
+    quest.got = 0;
     if (quest.progress > quest.plan.steps.length) {
       this.complete(quest);
       return;
@@ -292,6 +339,18 @@ export class RealmQuests {
     if (!questCarried(this.state(quest))) quest.holderId = undefined;
     this.revision++;
     this.host.saveManager?.markMetaDirty();
+  }
+
+  /** One of a step's things is done; true once that was the last and the quest has moved on. */
+  private got(quest: Tracked, step: QuestStepPlan, thing: number): boolean {
+    quest.got |= 1 << thing;
+    if (quest.got === (1 << (step.things?.length ?? 0)) - 1) {
+      this.advance(quest);
+      return true;
+    }
+    this.revision++;
+    this.host.saveManager?.markMetaDirty();
+    return false;
   }
 
   /** The resident actor of that identity, if the player is within reach of them. */
@@ -308,18 +367,27 @@ export class RealmQuests {
     if (quest.plan.handed) quest.holderId = player.id;
   }
 
-  /** The current step, done where it belongs. A walk home has no button: it
-   * finishes when the pet arrives. */
-  private doStep(quest: Tracked, player: Entity): void {
+  /** The current step, done where it belongs; false while a step with several
+   * things has more to do. A walk home and things to collect have no button. */
+  private doStep(quest: Tracked, player: Entity, held: ItemId | undefined): boolean {
     const { plan } = quest;
     const step = questStepNow(this.state(quest));
-    if (!step || step.do === "home") throw new Error(CHANGED);
+    if (!step || step.do === "home" || step.do === "collect") throw new Error(CHANGED);
+    if (step.things) {
+      const thing = questThingNear(player, step.things, quest.got, QUEST_REACH);
+      if (thing < 0) throw new Error(TOO_FAR);
+      if (step.tool && QUEST_TOOLS[step.tool].item !== held) throw new Error(NO_TOOL);
+      // The last thing moves the quest on by itself.
+      this.got(quest, step, thing);
+      return false;
+    }
     if (step.spot.who === "place") {
       if (!questPlaceReach(player, step.spot.at)) throw new Error(TOO_FAR);
     } else this.meet(quest, player, step, quest.progress - 1);
     if (step.do === "take") quest.holderId = player.id;
     // The ladder is up: the pet may come down.
     if (step.do === "use" && plan.pet?.tree) this.descending.add(plan.pet.featureId);
+    return true;
   }
 
   /** The giver, pet or person a step is asked of, within reach and remembered. */
@@ -341,9 +409,9 @@ export class RealmQuests {
     }
   }
 
-  private track(plan: QuestPlan, progress = 0): void {
+  private track(plan: QuestPlan, progress = 0, got = 0): void {
     const { wx, wy } = plan.pet?.home ?? plan.giver;
-    this.quests.set(plan.id, { plan, progress, people: [], petAt: { wx, wy } });
+    this.quests.set(plan.id, { plan, progress, got, people: [], petAt: { wx, wy } });
     this.revision++;
   }
 
@@ -358,6 +426,7 @@ export class RealmQuests {
   private complete(quest: Tracked, pet?: Entity): void {
     const { plan } = quest;
     quest.progress = plan.steps.length + 1;
+    quest.got = 0;
     quest.holderId = undefined;
     // The reward appears where the quest ends: beside the friend, or the giver.
     const last = plan.steps.at(-1)?.spot;

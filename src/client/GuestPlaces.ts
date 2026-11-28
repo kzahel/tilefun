@@ -140,7 +140,7 @@ class GuestPlace {
       !host.storagePaused &&
       !view.editorEnabled &&
       !view.interior
-        ? (questChoice(view.playerEntity, view.entities, replica.quests) ??
+        ? (questChoice(view.playerEntity, view.entities, replica.quests, inventory) ??
           postalChoice(view.playerEntity, view.props, inventory) ??
           farmGateChoice(view.playerEntity, view.props) ??
           farmChoice(view.playerEntity, view.entities, inventory))

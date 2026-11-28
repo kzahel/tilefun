@@ -13101,7 +13101,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:426"
+          "source": "src/generation/regional/TownQuests.ts:405"
         },
         {
           "system": "Gameplay",
@@ -31595,7 +31595,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:265"
+          "source": "src/generation/regional/TownQuests.ts:244"
         },
         {
           "system": "Interiors",
@@ -39413,7 +39413,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/ItemUse.ts:103"
+          "source": "src/server/ItemUse.ts:105"
         },
         {
           "system": "Gameplay",
@@ -39425,7 +39425,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmCommands.ts:236"
+          "source": "src/server/RealmCommands.ts:237"
         },
         {
           "system": "Gameplay",
@@ -40605,11 +40605,11 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/ItemUse.ts:120"
+          "source": "src/server/ItemUse.ts:122"
         },
         {
           "system": "Gameplay",
-          "source": "src/server/ItemUse.ts:214"
+          "source": "src/server/ItemUse.ts:216"
         },
         {
           "system": "Gameplay",
@@ -41665,7 +41665,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:426"
+          "source": "src/generation/regional/TownQuests.ts:405"
         },
         {
           "system": "Gameplay",

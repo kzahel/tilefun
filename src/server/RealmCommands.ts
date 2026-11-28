@@ -26,6 +26,7 @@ export interface RealmCommandContext {
     | "entityManager"
     | "physicsScene"
     | "ownedBalls"
+    | "quests"
     | "terrainEditor"
     | "saveManager"
     | "propManager"

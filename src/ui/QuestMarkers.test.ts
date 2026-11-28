@@ -7,6 +7,7 @@ import {
   collectQuestHeld,
   collectQuestMarkers,
   collectQuestPaws,
+  collectQuestThings,
   questTrackers,
 } from "./QuestMarkers.js";
 
@@ -324,6 +325,82 @@ describe("a cat in a tree", () => {
     expect(collectQuestMarkers(view(0, 0), [done], [owner, cat], TREE, 1, done.id)).toEqual([
       expect.objectContaining({ glyph: "heart" }),
       expect.objectContaining({ glyph: "heart" }),
+    ]);
+  });
+});
+
+describe("several things in sight", () => {
+  const owner: Entity = { ...createPerson1(0, 0), id: 2 };
+  const holder: Entity = { ...createPerson1(40, 20), id: 9 };
+  const things = [32, 56, 80].map((wx) => ({ wx, wy: 10 }));
+  const quest = (item: "apple" | "flower" | "branch", progress: number, got = 0): QuestView => ({
+    id: `quest:${item}:town`,
+    kind: item === "apple" ? "collect" : item === "flower" ? "tend" : "clear",
+    offer: "",
+    picture: item,
+    progress,
+    got,
+    giver: { ...owner.position },
+    giverId: owner.id,
+    holderId: holder.id,
+    ...(item === "flower" ? { handed: "watering-can" as const } : {}),
+    steps: [
+      {
+        do: item === "apple" ? "collect" : "use",
+        spot: "place",
+        at: { wx: 56, wy: 10 },
+        item,
+        things,
+        ...(item === "branch" ? { tool: "axe" as const } : {}),
+        trail: [],
+        line: "",
+      },
+      ...(item === "apple"
+        ? [{ do: "give" as const, spot: "giver" as const, at: owner.position, trail: [], line: "" }]
+        : []),
+    ],
+  });
+  const shown = (q: QuestView) =>
+    collectQuestThings(view(0, 0), [q]).map((thing) => (thing.done ? "done" : "todo"));
+
+  it("lie where they are from the offer on, and go as each is picked up or cleared", () => {
+    for (const item of ["apple", "branch"] as const) {
+      expect(shown(quest(item, 0))).toEqual(["todo", "todo", "todo"]);
+      expect(shown(quest(item, 1, 0b010))).toEqual(["todo", "todo"]);
+      expect(shown(quest(item, 2))).toEqual([]);
+    }
+    const [first] = collectQuestThings(view(0, 0), [quest("apple", 1)]);
+    expect(first).toMatchObject({ item: "apple", x: 400 + 32 * 3, done: false });
+    expect(collectQuestThings(view(2000, 0), [quest("apple", 1)])).toEqual([]);
+  });
+
+  it("stay in bloom once watered, for good", () => {
+    expect(shown(quest("flower", 1, 0b001))).toEqual(["done", "todo", "todo"]);
+    expect(shown(quest("flower", 2))).toEqual(["done", "done", "done"]);
+  });
+
+  it("mark themselves: nothing over them in view, a picture at the edge from away", () => {
+    const here = collectQuestMarkers(view(0, 0), [quest("apple", 1)], [owner], owner.position, 1);
+    expect(here).toEqual([expect.objectContaining({ glyph: "?", tone: "grey" })]);
+    const away = collectQuestMarkers(view(900, 0), [quest("branch", 1)], [], { wx: 900, wy: 0 }, 1);
+    expect(away).toEqual([expect.objectContaining({ picture: "branch", offscreen: true })]);
+    expect(
+      collectQuestMarkers(view(0, 0), [quest("branch", 1)], [owner], owner.position, 1),
+    ).toEqual([]);
+  });
+
+  it("show what is in hand: the can while watering, the apples once all are picked up", () => {
+    const held = (q: QuestView) =>
+      collectQuestHeld(view(0, 0), [q], [holder], 1).map((h) => h.item);
+    expect(held(quest("flower", 1))).toEqual(["watering-can"]);
+    // Nothing stands at the flowers afterwards, as a ladder would.
+    expect(
+      collectQuestHeld(view(0, 0), [quest("flower", 2)], [holder], 1, "quest:flower:town"),
+    ).toEqual([]);
+    expect(held(quest("apple", 1))).toEqual([]);
+    expect(held(quest("apple", 2))).toEqual(["apple"]);
+    expect(questTrackers([quest("apple", 1), quest("apple", 2)]).map((q) => q.progress)).toEqual([
+      2, 1,
     ]);
   });
 });

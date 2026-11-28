@@ -12,6 +12,7 @@ Several early plans contain original unchecked lists superseded by later work.
 
 | Plan | Recorded state / continuing owner |
 | --- | --- |
+| [274 Easy quests in the park](274-easy-park-quests.md) | Training quests on park plots with everything in sight: a high five (one press), dropped things to walk over and hand back, flowers to water one press each, and branches or litter to clear with the axe or stick. Steps gained several `things` and a `collect` verb. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [273 Quest steps and the cat in a tree](273-quest-steps-and-tree-rescue.md) | Quests are lists of steps (`take`, `call`, `give`, `use`, `home`), and most towns gain a cat in a tree: fetch a ladder, carry it back, use it at the oak and the cat climbs down. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [272 Quest variety](272-quest-variety.md) | Four or five quests per town: the lost pet is a dog or a cat, deliveries carry what the shop has, and one or two fetches bring something back from a keeper. Nine drawn items. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [271 Present delivery quest](271-present-delivery-quest.md) | The second quest in every town: a neighbour's present carried to a friend along a dotted sidewalk trail, for gems. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |

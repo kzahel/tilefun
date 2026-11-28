@@ -155,7 +155,7 @@ export class PlaceControls {
         !doorPrompt &&
         !view.editorEnabled &&
         !view.interior
-        ? (questChoice(view.playerEntity, view.entities, view.quests) ??
+        ? (questChoice(view.playerEntity, view.entities, view.quests, view.inventory) ??
             postalChoice(view.playerEntity, view.props, view.inventory) ??
             farmGateChoice(view.playerEntity, view.props) ??
             farmChoice(view.playerEntity, view.entities, view.inventory))

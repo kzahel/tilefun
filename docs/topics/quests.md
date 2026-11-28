@@ -1,19 +1,21 @@
 # Quests
 
 Topic: quests
-Status: four to six quests in every town in Play (a lost dog or cat, a delivery, one or two fetches, and in most towns a cat in a tree); owner play review pending.
+Status: five to ten quests in every town in Play: the errands (a lost dog or cat, a delivery, one or two fetches, and in most towns a cat in a tree) and up to four easy ones in a park (a high five, things to pick up, flowers to water, a mess to clear with a tool); owner play review pending.
 Updated: 2026-11-28.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
 overhead needs help, and a `?` marks where to finish. The player is about six and
 still learning to read, so pictures carry the meaning. Tacticals
 [270](../tactical/270-lost-dog-quest.md), [271](../tactical/271-present-delivery-quest.md),
-[272](../tactical/272-quest-variety.md) and [273](../tactical/273-quest-steps-and-tree-rescue.md)
-record the slices.
+[272](../tactical/272-quest-variety.md), [273](../tactical/273-quest-steps-and-tree-rescue.md)
+and [274](../tactical/274-easy-park-quests.md) record the slices.
 
 Every town in a regional world has a lost pet, a delivery and one or two
 fetches, each with its own neighbour. A town whose park has a cat the lost-pet
-quest has not taken (33 of 54 sampled) also has a cat in a tree.
+quest has not taken (33 of 54 sampled) also has a cat in a tree. Every town
+also has easy quests in a park, for learning the buttons: always a high five,
+and in over four towns in five all four of them.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -114,6 +116,30 @@ crown from the start, calling.
    you!" is read aloud. The cat goes back to its life in the park; the ladder is
    gone when the thanks are over.
 
+## Easy quests in the park
+
+Training quests: each has its own plot of a park, with everything in sight of
+whoever asks and nothing to find. They are planned in this order, as many as
+the town's parks have room for.
+
+| Quest | What the player does | Buttons |
+| --- | --- | --- |
+| **High five** | Walks up to the neighbour and presses once: `🖐️❓ High five`. Stars pop, hearts and gems. | the action button once |
+| **Pick up apples** (or books, or letters) | Accepts ("I dropped my apples!"), walks over the three lying beside the neighbour, then `🍎💛 Give`. | walking, the action button twice |
+| **Water the flowers** | Accepts and is handed a watering can; `💧💛 Water` beside each of three wilted flowers, which bloom and stay in bloom. | the action button four times |
+| **Chop the branches** or **Clean up litter** (one or the other per town) | Accepts, picks the axe (branches) or the stick (litter) on the hotbar, and uses it beside each of three. | the hotbar and the use button |
+
+- Things lie on the ground from the moment the quest is known, each on a
+  pulsing gold ring until it is done. Picked-up and cleared things are gone;
+  watered flowers stay.
+- The tracker chip shows one picture per thing, faint until it is done.
+- Each thing done pops gold stars and plays a note one step higher.
+- Without the right tool in hand the prompt is a hint: `🪓 Hold the axe!`.
+  With it, the prompt names the use button; the action button and a tap on the
+  prompt do the same. Every player always carries the axe and the stick.
+- Things to pick up need no button: whoever walks within 24 world pixels has
+  it. All three are then shown over that player's head as one.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each quest happens once per town, and
@@ -145,13 +171,27 @@ have two people with different quests.
   | `give` | what is carried goes to a person | gold `?` over them |
   | `use` | what is carried is used at a place | gold `?` at the place |
   | `home` | the pet is walked to the giver; no button | gold `?` over the giver |
+  | `collect` | several things are walked over; no button | each thing on a gold ring |
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
-  over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`.
+  over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
+  dropped things are `collect, give`; watering and clearing are one `use`; a
+  high five has no steps and is done by accepting it.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
-  (`lost-pet`, `delivery`, `fetch`, `tree-rescue`) only labels the formula a
+  (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
+  `clear`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
+- **A step can have several things.** `collect`, and a `use` with `things`, is
+  done once at each of up to a few places; `got` holds one bit per thing done
+  and is saved with the quest (`{ progress, got, cx, cy }`). The last thing
+  moves the quest on by itself. A `use` step with a `tool` (`axe` or `stick`)
+  wants that hotbar item in hand instead of something carried; the use button
+  reaches it through `RealmQuests.toolUsed`, before the axe looks for a
+  woodlot tree. A step may carry its own prompt word ("Water", "Chop"), and a
+  plan its own offer word ("High five").
+- **Things on the ground are quest state, not entities.** They are drawn from
+  the quest's view, cannot be pushed or lost, and are shared like the rest.
 - **Words come with the plan.** The generator writes the offer line, each
   step's line and the Map name; nothing downstream words a quest from its kind.
 - **A spot is the giver, the pet, another generated person, or a place.** A
@@ -201,7 +241,8 @@ have two people with different quests.
 - `quests/Quest.ts`: verbs, the plan and view shapes, progress helpers
   (`questStepNow`, `questCarried`, `questWants`) and `questChoice`.
 - `generation/regional/TownQuests.ts`: a town's plans and their words
-  (`lostPetQuest`: home, park pet, sidewalk trail, front yard; `deliveryQuest`:
+  (`ParkQuests.ts`: the easy quests and their park plots; `QuestPeople.ts`: a
+  waiting neighbour and a quest's actors; `lostPetQuest`: home, park pet, sidewalk trail, front yard; `deliveryQuest`:
   two front paths and the sidewalk trail between them; `fetchQuests`: a shop's
   keeper and a neighbour; `treeRescueQuest`: a park's oak and spare cat, the
   owner under it and the ladder's keeper; `SHOP_ITEMS`: what each building has). `generation/OverviewVenues.ts` lists them for
@@ -215,7 +256,8 @@ have two people with different quests.
   `ui/QuestMarkerArt.ts` (drawing); `scenes/questPlay.ts` (sounds, speech,
   per-view overlays).
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
-  browser and photographs each step (`--quest=pet`, `deliver`, `fetch` or `tree`).
+  browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
+  `greet`, `collect`, `tend` or `clear`).
 
 ## Validation
 
@@ -228,14 +270,38 @@ have two people with different quests.
   7 and 4): the cat up in the crown before anyone helps and after the whole
   errand, the tree refusing without the ladder and from too far, the climb down,
   one reward, and no cat put back up after reopening.
+  The easy quests (seeds 1 and 42, all four in one world): the high five
+  rewarded once; nothing picked up before accepting, each thing picked up by
+  walking over it, then handed in; a flower refused from too far and never
+  watered twice; the mess refused with the wrong tool in hand, then cleared by
+  the prompt and by the use button; and after reopening, the finished ones
+  finished and two flowers still watered.
 - `wildlife/PetLead.test.ts`, `wildlife/TreedPet.test.ts`,
   `generation/regional/TownQuests.test.ts` (every town in two regions, every
   quest: clear ground, sidewalk-only trails, nobody standing on anybody else, at
-  least one fetch, the tree rescue's oak, cat, owner and ladder door, Map
-  listing), `quests/Quest.test.ts`, `ui/QuestMarkers.test.ts`, and a prompt case
+  least one fetch, the tree rescue's oak, cat, owner and ladder door, the easy
+  quests' people and things inside a park, in sight, on clear ground and clear
+  of every other quest, Map listing), `quests/Quest.test.ts`, `ui/QuestMarkers.test.ts`, and a prompt case
   in `client/PlaceControls.test.ts`.
 
+- Browser (`scripts/quests/capture.mjs`, 2026-11-28): each easy quest played
+  from the Map to its reward by keyboard with no page errors (seed 1; the high
+  five and the pick-up also on seed 42), including a chop with the use button.
+
 ## Gaps and next work
+
+- **Helping someone who fell down** was asked for and is not built: people have
+  no lying or sitting pose, so a fallen neighbour cannot be shown. The high
+  five is the one-press quest in its place.
+- **Things on the ground are drawn over the scene**, like the other marks: not
+  in first person or a headset, and a tree or a player does not hide them.
+- **Things can lie on a park's paved path or court**; nothing checks the ground
+  under them beyond prop walls.
+- **Easy quests give the same five gems** as the long errands.
+- **Picking the tool is the hard part of the clearing quest.** The hint names
+  the tool but nothing points at the hotbar.
+- **The pops and notes were seen in screenshots only**; sound was not heard.
+- **A village with one small or furnished park** has fewer than four easy quests.
 
 - **Owner and child play review** of the whole loop, including the spoken lines
   on the child's device. Speech is English only.
@@ -272,9 +338,10 @@ have two people with different quests.
 - **A new world must begin near a quest.** New worlds start at a railway
   station; the fresh-start test covers two seeds.
 - **More quests.** With the step list, a new quest is a new list of steps.
-  Candidates that reuse `take` and `use`: a watering can on wilted flowers, a
-  wrench on a broken-down car. Candidates with a new verb: rounding up chicks
-  (several things to gather), a ride for a neighbour (a passenger). A rescue
+  Candidates that reuse `take` and `use`: a wrench on a broken-down car.
+  Candidates with a new verb: rounding up chicks (several followers to
+  gather), a ride for a neighbour (a passenger). More one-press spots (feed
+  the ducks, ring a bell) fit `use` with one thing. A rescue
   that ends with a walk home (`take, use, home`) is already expressible and is
   not planned by the generator.
 - **A town finale.** Proposed: finishing a town's quests unlocks one gathering

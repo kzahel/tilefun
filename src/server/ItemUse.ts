@@ -75,10 +75,12 @@ export function useItem(ctx: RealmCommandContext, session: PlayerSession, msg: U
   switch (item) {
     case STICK:
       swing(ctx, player, aim, msg.force, true);
+      realm.quests.toolUsed(session, STICK);
       break;
     case AXE:
       swing(ctx, player, aim, msg.force, false);
-      farmUse(ctx, session, "chop", aim, now);
+      // A quest's fallen branch within reach is chopped before a woodlot tree.
+      if (!realm.quests.toolUsed(session, AXE)) farmUse(ctx, session, "chop", aim, now);
       break;
     case CORN:
       // Scattering needs hens nearby; without them the hand stays still.

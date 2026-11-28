@@ -6,15 +6,15 @@ import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock, DistrictLot } from "./DistrictPlan.js";
 import { inActorChunk } from "./OutingRealization.js";
+import { parkQuests } from "./ParkQuests.js";
+import { neighbour, questActors } from "./QuestPeople.js";
 import type { Point } from "./RegionalPlanner.js";
 import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
 
-const PEOPLE = 20;
-
 /** A town's quests: a lost pet where there is a home and a park pet, something
  * to deliver where two more buildings have front paths, up to two things to
- * fetch from the shops that have them, and a cat to get down from a park's tree
- * where a park has a cat to spare. */
+ * fetch from the shops that have them, a cat to get down from a park's tree
+ * where a park has a cat to spare, and the easy ones in its parks. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -24,15 +24,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
     ...fetchQuests(plan, seed, delivery?.handed),
   ];
   const rescue = treeRescueQuest(plan, seed, quests);
-  return rescue ? [...quests, rescue] : quests;
-}
-
-/** The people a quest adds to its town: its giver and whoever its steps are asked of. */
-export function questActors(quest: QuestPlan): ActorPlacement[] {
-  return [
-    quest.giver,
-    ...quest.steps.flatMap(({ spot }) => (spot.who === "person" ? [spot.actor] : [])),
-  ];
+  const errands = rescue ? [...quests, rescue] : quests;
+  return [...errands, ...parkQuests(plan, seed, errands)];
 }
 
 /** Every town's quests by the chunk their giver stands in, and the actors they
@@ -188,20 +181,6 @@ function frontYard(plan: DenseDistrictPlan, { block, lot }: FrontPath) {
     minY: (lot.anchor.y + 1) * 16,
     maxX: (block.bounds.maxX - 1) * 16,
     maxY: (block.bounds.maxY + sidewalk) * 16,
-  };
-}
-
-function neighbour(featureId: string, stand: Point, seed: number): ActorPlacement {
-  const wx = stand.x * 16,
-    wy = stand.y * 16;
-  const person = 1 + Math.floor(edgeHash(Math.floor(wx), Math.floor(wy), seed + 51803) * PEOPLE);
-  return {
-    featureId,
-    type: `person${Math.min(PEOPLE, person)}`,
-    wx,
-    wy,
-    // A one-point route keeps the neighbour waiting in place.
-    route: [{ wx, wy, waitSeconds: 30 }],
   };
 }
 
@@ -485,3 +464,5 @@ export function treeRescueQuest(
   }
   return undefined;
 }
+
+export { parkQuests, questActors };

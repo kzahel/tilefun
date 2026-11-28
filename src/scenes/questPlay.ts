@@ -1,18 +1,23 @@
+import { PIXEL_SCALE } from "../config/constants.js";
 import type { GameContext } from "../core/GameScene.js";
-import { Direction } from "../entities/Entity.js";
+import { Direction, type PositionComponent } from "../entities/Entity.js";
 import {
   QUEST_THANKS,
   type QuestView,
   questChoice,
   questDone,
+  questGot,
   questStepNow,
 } from "../quests/Quest.js";
+import { projectWorld } from "../rendering/Projection.js";
 import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import {
   type DrawPet,
+  drawQuestBursts,
   drawQuestHeld,
   drawQuestMarkers,
+  drawQuestThings,
   drawQuestTracker,
   PET_ASPECT,
   TRACKER_WIDTH,
@@ -21,12 +26,15 @@ import {
   collectQuestHeld,
   collectQuestMarkers,
   collectQuestPaws,
+  collectQuestThings,
   questTrackers,
 } from "../ui/QuestMarkers.js";
 import { faunaProfile } from "../wildlife/Fauna.js";
 
 const THANKS_SECONDS = 5;
 const OFFER_REPEAT_SECONDS = 8;
+/** A pop of stars where something has just been done. */
+const BURST_SECONDS = 0.7;
 /** The standing animal within a fauna frame, as fractions of it: the side view
  * reads as the animal, and it stands low between wide margins. */
 const PET_CROP = { x: 0.19, y: 0.4, width: 0.62, height: 0.62 * PET_ASPECT };
@@ -57,7 +65,13 @@ function petPicture(gc: GameContext, petType: string, to: Parameters<DrawPet>[1]
 }
 /** Rising notes on the pickup chime: one to set off looking, two for something
  * in hand or at heel, a run for the reward. */
-const CHIMES = { look: [0.84], have: [1.12, 1.5], done: [1, 1.26, 1.5, 2] } as const;
+const CHIMES = {
+  look: [0.84],
+  have: [1.12, 1.5],
+  done: [1, 1.26, 1.5, 2],
+  /** One of several things: a note higher for each one done. */
+  one: [1.12, 1.26, 1.5, 1.68],
+} as const;
 
 function chime(gc: GameContext, pitches: readonly number[]): void {
   const buffer = gc.audioManager.getBuffer("gem_pickup");
@@ -83,6 +97,8 @@ function speak(text: string): void {
  */
 class QuestPlay {
   private readonly progress = new Map<string, number>();
+  private readonly got = new Map<string, number>();
+  private bursts: { at: PositionComponent; from: number }[] = [];
   private thanks: { quest: QuestView; until: number } | undefined;
   /** The offer already read aloud on this approach. */
   private heard: string | undefined;
@@ -117,17 +133,41 @@ class QuestPlay {
   private announce(gc: GameContext, quests: readonly QuestView[]): void {
     // A new realm's quests are met without fanfare.
     if (!quests.length) this.progress.clear();
+    this.bursts = this.bursts.filter(({ from }) => gc.time.elapsed < from + BURST_SECONDS);
     for (const quest of quests) {
       const before = this.progress.get(quest.id);
+      const had = this.got.get(quest.id) ?? 0;
       this.progress.set(quest.id, quest.progress);
-      if (before === undefined || quest.progress <= before) continue;
+      this.got.set(quest.id, quest.got ?? 0);
+      if (before === undefined) continue;
+      const moved = quest.progress > before;
+      this.pop(gc, quest, before, had, moved);
+      if (!moved) continue;
       const step = questStepNow(quest);
-      const looking = step?.do === "take" || step?.do === "call";
+      const looking = step?.do === "take" || step?.do === "call" || step?.do === "collect";
       chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
       // A found pet has just been called; every other step says its line.
       if (step?.do !== "home") speak(step?.line ?? QUEST_THANKS);
       if (!step) this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
     }
+  }
+
+  /** A pop of stars for each thing just done: those of the step that was under
+   * way, all of them once the quest has moved past it. */
+  private pop(gc: GameContext, quest: QuestView, before: number, had: number, moved: boolean) {
+    const things = quest.steps[before - 1]?.things ?? [];
+    let count = 0;
+    for (const [i, at] of things.entries()) {
+      if ((had >> i) & 1) count++;
+      else if (moved || questGot(quest, i)) this.bursts.push({ at, from: gc.time.elapsed });
+    }
+    if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
+    // A quest with no steps is done on the spot: the pop is beside its giver.
+    if (moved && !quest.steps.length)
+      this.bursts.push({
+        at: { wx: quest.giver.wx, wy: quest.giver.wy - 20 },
+        from: gc.time.elapsed,
+      });
   }
 
   /** One view's quest overlays, drawn inside its region: world markers in a
@@ -144,6 +184,7 @@ class QuestPlay {
     // Markers are placed through the fixed camera, as player markers are.
     if (!view.drawn3d) {
       const thanked = this.thanks?.quest.id;
+      drawQuestThings(ctx, collectQuestThings(view.camera, quests), gc.time.elapsed);
       drawQuestHeld(
         ctx,
         collectQuestHeld(view.camera, quests, stateView.entities, alpha, thanked),
@@ -162,6 +203,14 @@ class QuestPlay {
         drawPet,
         gc.time.elapsed,
         view.camera.zoom,
+      );
+      drawQuestBursts(
+        ctx,
+        this.bursts.map(({ at, from }) => {
+          const { sx: x, sy: y } = projectWorld(view.camera, at.wx, at.wy, 6);
+          const age = (gc.time.elapsed - from) / BURST_SECONDS;
+          return { x, y, age, scale: PIXEL_SCALE * view.camera.zoom };
+        }),
       );
     }
     // As many chips as the view has room for between its corner buttons.

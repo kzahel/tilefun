@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Entity } from "../entities/Entity.js";
 import { createPerson1 } from "../entities/Person.js";
 import { createPlayer } from "../entities/Player.js";
+import { AXE, EMPTY_INVENTORY, type ItemId, STICK } from "../inventory/Inventory.js";
 import { createFauna } from "../wildlife/Fauna.js";
 import {
   type QuestStepView,
@@ -9,6 +10,7 @@ import {
   questCarried,
   questChoice,
   questDone,
+  questGot,
   questOffered,
   questStepNow,
   questWants,
@@ -88,6 +90,66 @@ const rescue = (progress: number): QuestView => ({
     step("take", "person", "Get a ladder!", { item: "ladder" }),
     step("use", "place", "Put it by the tree!"),
   ],
+});
+
+/** Three things in a row east of the tree, 24 apart. */
+const THINGS = [0, 24, 48].map((dx) => ({ wx: TREE.wx + dx, wy: TREE.wy }));
+const highFive = (progress: number): QuestView => ({
+  ...base,
+  id: "quest:greet:town",
+  kind: "greet",
+  offer: "High five!",
+  word: "High five",
+  picture: "hand",
+  progress,
+  steps: [],
+});
+const dropped = (progress: number, got = 0): QuestView => ({
+  ...base,
+  id: "quest:collect:town",
+  kind: "collect",
+  offer: "I dropped my apples!",
+  picture: "apple",
+  progress,
+  got,
+  steps: [
+    step("collect", "place", "Pick them up!", { item: "apple", things: THINGS }),
+    step("give", "giver", "Bring them back!"),
+  ],
+});
+const thirsty = (progress: number, got = 0): QuestView => ({
+  ...base,
+  id: "quest:tend:town",
+  kind: "tend",
+  offer: "My flowers are thirsty!",
+  picture: "flower",
+  handed: "watering-can",
+  progress,
+  got,
+  steps: [
+    step("use", "place", "Water the flowers!", { item: "flower", things: THINGS, word: "Water" }),
+  ],
+});
+const mess = (progress: number, got = 0): QuestView => ({
+  ...base,
+  id: "quest:clear:town",
+  kind: "clear",
+  offer: "Branches fell down!",
+  picture: "branch",
+  progress,
+  got,
+  steps: [
+    step("use", "place", "Chop them up!", {
+      item: "branch",
+      things: THINGS,
+      tool: "axe",
+      word: "Chop",
+    }),
+  ],
+});
+const holding = (item: ItemId) => ({
+  slots: [{ item, count: 1 }, ...EMPTY_INVENTORY.slots.slice(1)],
+  selected: 0,
 });
 
 const choice = (quest: QuestView, wx = 100) => {
@@ -188,6 +250,46 @@ describe("quest prompts", () => {
     expect(choice(rescue(2), TREE.wx - 60)).toBeUndefined();
     const riding = { ...at(player(), TREE.wx), parentId: 9 };
     expect(questChoice(riding, entities(riding), [rescue(2)])).toBeUndefined();
+  });
+
+  it("offers a quest with no steps under its own word", () => {
+    expect(choice(highFive(0))).toMatchObject({ label: "🖐️❓ High five", status: "High five!" });
+    expect(questDone(highFive(1))).toBe(true);
+    expect(choice(highFive(1))).toBeUndefined();
+  });
+
+  it("has no button for things to collect: they are walked over, then handed in", () => {
+    expect(questWants(dropped(1))).toBe("apple");
+    expect(choice(dropped(1), THINGS[0]?.wx)).toBeUndefined();
+    expect(choice(dropped(1))).toEqual({ request: null, label: "🍎 Pick them up!" });
+    expect(questGot(dropped(1, 0b101), 0)).toBe(true);
+    expect(questGot(dropped(1, 0b101), 1)).toBe(false);
+    expect(questCarried(dropped(2))).toBe("apple");
+    expect(choice(dropped(2))).toEqual({ request: stepRequest(dropped(2)), label: "🍎💛 Give" });
+  });
+
+  it("waters each flower with one press beside it, until none is left in reach", () => {
+    expect(questCarried(thirsty(1))).toBe("watering-can");
+    const water = { request: stepRequest(thirsty(1)), label: "💧💛 Water" };
+    expect(choice(thirsty(1), TREE.wx)).toEqual(water);
+    expect(choice(thirsty(1), TREE.wx - 60)).toBeUndefined();
+    // The first two are done: only the third, 48 away, is left.
+    expect(choice(thirsty(1, 0b011), TREE.wx + 20)).toEqual(water);
+    expect(choice(thirsty(1, 0b011), TREE.wx - 10)).toBeUndefined();
+  });
+
+  it("clears a mess with the tool it wants in hand, and says so otherwise", () => {
+    const me = at(player(), TREE.wx);
+    const ask = (inventory?: Parameters<typeof questChoice>[3]) =>
+      questChoice(me, entities(me), [mess(1)], inventory);
+    expect(questWants(mess(1))).toBe("branch");
+    expect(ask()).toEqual({ request: null, label: "🪓 Hold the axe!" });
+    expect(ask(holding(STICK))).toEqual({ request: null, label: "🪓 Hold the axe!" });
+    expect(ask(holding(AXE))).toEqual({
+      request: stepRequest(mess(1)),
+      label: "🪓💛 Chop",
+      use: true,
+    });
   });
 
   it("says nothing once done", () => {

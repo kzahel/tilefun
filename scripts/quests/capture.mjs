@@ -3,7 +3,8 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree] [--out=DIR] [--seed=N]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear]
+//     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
 // `--quest` chooses a lost pet (the default), a delivery, a fetch or a cat in a tree;
@@ -21,7 +22,23 @@ const wanted = option("quest", "pet");
 const present = wanted === "deliver";
 const fetching = wanted === "fetch";
 const rescue = wanted === "tree";
-const kind = present ? "delivery" : fetching ? "fetch" : rescue ? "tree-rescue" : "lost-pet";
+/** The easy ones in a park: everything is in sight of whoever asks. */
+const EASY = {
+  greet: "High five",
+  collect: "Pick up",
+  tend: "Water the flowers",
+  clear: /Chop the branches|Clean up litter/,
+};
+const easy = wanted in EASY;
+const kind = easy
+  ? wanted
+  : present
+    ? "delivery"
+    : fetching
+      ? "fetch"
+      : rescue
+        ? "tree-rescue"
+        : "lost-pet";
 const temp = await mkdtemp(path.join(os.tmpdir(), "tilefun-quest-"));
 const output = path.resolve(option("out", path.join(os.tmpdir(), "tilefun-quest-captures")));
 await mkdir(output, { recursive: true });
@@ -99,14 +116,18 @@ try {
           friend: quest?.steps.find((step) => step.spot === "person")?.at ?? null,
           place: quest?.steps.find((step) => step.spot === "place")?.at ?? null,
           holder: quest?.holderId ?? null,
+          got: quest?.got ?? 0,
+          things: quest?.steps[0]?.things ?? [],
+          tool: quest?.steps[0]?.tool ?? null,
+          hand: g.stateView.inventory?.slots[g.stateView.inventory.selected ?? -1]?.item ?? null,
           picture: quest?.picture,
           prompt: document.querySelector(".farm-control:not([hidden])")?.textContent ?? "",
         };
       },
       [questId, kind],
     );
-  const shoot = async (name) => {
-    await page.waitForTimeout(700);
+  const shoot = async (name, settle = 700) => {
+    await page.waitForTimeout(settle);
     const file = path.join(output, `${name}.png`);
     await page.screenshot({ path: file });
     const { trail: _, ...rest } = await state();
@@ -118,7 +139,15 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText: present ? "Deliver" : fetching ? "Fetch" : rescue ? "Cat in a tree" : "Lost",
+    hasText: easy
+      ? EASY[wanted]
+      : present
+        ? "Deliver"
+        : fetching
+          ? "Fetch"
+          : rescue
+            ? "Cat in a tree"
+            : "Lost",
   });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
@@ -179,6 +208,75 @@ try {
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  if (easy) {
+    const got = (bits) =>
+      page.waitForFunction(
+        ([id, bits]) => {
+          const q = document
+            .querySelector("#game")
+            .__game.stateView.quests.find((q) => q.id === id);
+          return (q?.got ?? 0) === bits || q?.progress !== 1;
+        },
+        [questId, bits],
+        { timeout: 15_000 },
+      );
+    const { things } = quest;
+    const beside = (thing) => walkTo({ wx: thing.wx - 12, wy: thing.wy + 14 });
+    if (wanted === "greet") {
+      await stage(1);
+      await shoot("3-high-five-pop", 120);
+      await shoot("4-thank-you-and-gems");
+    } else if (wanted === "collect") {
+      await stage(1);
+      await shoot("3-asked-things-lying-about");
+      await walkTo(things[0], 8);
+      await got(1);
+      await shoot("4-first-one-picked-up");
+      await walkTo(things[1], 8);
+      await walkTo(things[2], 8);
+      await stage(2);
+      await shoot("5-all-in-hand");
+      await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
+      await shoot("6-back-and-give-prompt");
+      await page.keyboard.press("KeyE");
+      await stage(3);
+      await shoot("7-thank-you-and-gems");
+    } else {
+      await stage(1);
+      await shoot("3-asked");
+      await beside(things[0]);
+      if (quest.tool) {
+        await shoot("4-wrong-tool-hint");
+        // Step along the hotbar until the tool it wants is in hand.
+        const tools = { axe: 5, stick: 4 };
+        for (let i = 0; i < 8 && (await state()).hand !== tools[quest.tool]; i++) {
+          await page.keyboard.press("BracketRight");
+          await page.waitForTimeout(250);
+        }
+      }
+      await shoot("5-beside-the-first-with-prompt");
+      // The use button for a tool; the action button otherwise.
+      if (quest.tool) {
+        // Held for a moment, as a thumb does: a use is read from the held button.
+        await page.keyboard.down("KeyB");
+        await page.waitForTimeout(150);
+        await page.keyboard.up("KeyB");
+      } else await page.keyboard.press("KeyE");
+      await got(1);
+      await shoot("6-first-done-pop", 120);
+      await beside(things[1]);
+      await page.keyboard.press("KeyE");
+      await got(3);
+      await shoot("7-two-done");
+      await beside(things[2]);
+      await page.keyboard.press("KeyE");
+      await stage(2);
+      await shoot("8-thank-you-and-gems");
+    }
+    await page.waitForTimeout(6000);
+    await shoot("9-afterwards");
+    throw "finished";
+  }
   const [, ...trail] = quest.trail;
   if (rescue) {
     // The trail runs from the ladder's keeper to the tree.

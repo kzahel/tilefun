@@ -15,6 +15,7 @@ import {
   deliveryQuest,
   fetchQuests,
   lostPetQuest,
+  parkQuests,
   planQuests,
   questActors,
   treeRescueQuest,
@@ -29,6 +30,7 @@ type Town = {
   delivery: QuestPlan;
   fetches: QuestPlan[];
   rescue: QuestPlan | undefined;
+  easy: QuestPlan[];
   quests: QuestPlan[];
 };
 
@@ -97,6 +99,8 @@ function towns(seed: number): Town[] {
         const quest = required(lostPetQuest(plan, seed)),
           delivery = required(deliveryQuest(plan, seed)),
           fetches = fetchQuests(plan, seed);
+        const rescue = treeRescueQuest(plan, seed, [quest, delivery, ...fetches]);
+        const errands = [quest, delivery, ...fetches, ...(rescue ? [rescue] : [])];
         found.push({
           name: town.name,
           generator,
@@ -104,7 +108,8 @@ function towns(seed: number): Town[] {
           quest,
           delivery,
           fetches,
-          rescue: treeRescueQuest(plan, seed, [quest, delivery, ...fetches]),
+          rescue,
+          easy: parkQuests(plan, seed, errands),
           quests: planQuests(plan, seed),
         });
       }
@@ -202,7 +207,7 @@ describe("a lost-pet quest in every town", () => {
 
   it("are listed first on the map, at the sidewalk in front of the neighbour", () => {
     const seed = SEEDS[0] ?? 0;
-    for (const { name, plan, quest, delivery, fetches, rescue } of towns(seed).slice(0, 6)) {
+    for (const { name, plan, quest, delivery, quests: all } of towns(seed).slice(0, 6)) {
       const map = overviewSteps(regionalWorld(seed), {
         bounds: plan.bounds,
         detail: "region",
@@ -224,7 +229,7 @@ describe("a lost-pet quest in every town", () => {
         name: `${name} · ${delivery.name}`,
         arrival: { x: delivery.giver.wx / 16 - 1, y: delivery.giver.wy / 16 + 2 },
       });
-      expect(quests).toHaveLength(2 + fetches.length + (rescue ? 1 : 0));
+      expect(quests?.map((place) => place.id)).toEqual(all.map((q) => q.id));
       expect(step.value.outings?.slice(0, quests?.length)).toEqual(quests);
     }
   });
@@ -261,6 +266,7 @@ describe("a town's whole set of quests", () => {
         town.delivery,
         ...town.fetches,
         ...(town.rescue ? [town.rescue] : []),
+        ...town.easy,
       ]);
       expect(new Set(town.quests.map((quest) => quest.id)).size).toBe(town.quests.length);
       expect(new Set(town.fetches.map((quest) => quest.picture)).size).toBe(town.fetches.length);
@@ -411,4 +417,87 @@ describe("a cat in a tree", () => {
     expect(walk(trail)).toBeGreaterThan(100);
     expect(walk(trail)).toBeLessThan(3200);
   });
+});
+
+describe("easy quests in the park", () => {
+  const EASY = TOWNS.flatMap(([seed, name, town]) =>
+    town.easy.map((quest) => [seed, name, quest.kind, town, quest] as const),
+  );
+
+  it("gives every town a high five, and most towns all four, with both kinds of clearing", () => {
+    for (const [, name, town] of TOWNS)
+      expect(town.easy.map((quest) => quest.kind).slice(0, 1), name).toEqual(["greet"]);
+    const full = TOWNS.filter(([, , town]) => town.easy.length === 4);
+    expect(full.length).toBeGreaterThan(TOWNS.length * 0.8);
+    for (const [, , town] of full)
+      expect(town.easy.map((quest) => quest.kind)).toEqual(["greet", "collect", "tend", "clear"]);
+    const of = (kind: string) => EASY.filter((row) => row[2] === kind).map((row) => row[4]);
+    expect(new Set(of("clear").map((quest) => step(quest, 0).tool))).toEqual(
+      new Set(["axe", "stick"]),
+    );
+    expect(new Set(of("collect").map((quest) => quest.picture)).size).toBeGreaterThan(1);
+  });
+
+  it("words each one and lists its steps", () => {
+    const shape = (quest: QuestPlan) =>
+      quest.steps.map((s) => [s.do, s.spot.who, s.item, s.tool, s.word, s.things?.length]);
+    for (const [, , kind, , quest] of EASY) {
+      expect(quest.offer.length).toBeLessThan(26);
+      for (const s of quest.steps) expect(s.trail).toEqual([]);
+      if (kind === "greet") {
+        expect(quest).toMatchObject({ name: "High five", word: "High five", picture: "hand" });
+        expect(quest.steps).toEqual([]);
+      } else if (kind === "collect")
+        expect(shape(quest)).toEqual([
+          ["collect", "place", quest.picture, undefined, undefined, 3],
+          ["give", "giver", undefined, undefined, undefined, undefined],
+        ]);
+      else if (kind === "tend") {
+        expect(quest.handed).toBe("watering-can");
+        expect(shape(quest)).toEqual([["use", "place", "flower", undefined, "Water", 3]]);
+      } else {
+        const tool = step(quest, 0).tool;
+        expect(shape(quest)).toEqual([
+          tool === "axe"
+            ? ["use", "place", "branch", "axe", "Chop", 3]
+            : ["use", "place", "litter", "stick", "Pick up", 3],
+        ]);
+      }
+    }
+  });
+
+  it.each(EASY)(
+    "seed %i, %s, %s: everything is in sight, inside a park and on clear ground",
+    (...row) => {
+      const { generator, plan, quests } = row[3];
+      const quest = row[4];
+      const { giver } = quest;
+      const park = required(
+        plan.blocks.find(
+          ({ kind, bounds }) =>
+            kind === "park" &&
+            giver.wx > bounds.minX * 16 &&
+            giver.wx < bounds.maxX * 16 &&
+            giver.wy > bounds.minY * 16 &&
+            giver.wy < bounds.maxY * 16,
+        ),
+      );
+      const things = quest.steps.flatMap((s) => s.things ?? []);
+      for (const thing of things) {
+        // A few steps from whoever asks, never behind them.
+        expect(thing.wx - giver.wx).toBeGreaterThan(24);
+        expect(Math.hypot(thing.wx - giver.wx, thing.wy - giver.wy)).toBeLessThan(6 * 16);
+        expect(thing.wx).toBeLessThan((park.bounds.maxX - 2) * 16);
+        expectClearGround(generator, { ...giver, wx: thing.wx, wy: thing.wy });
+      }
+      // Clear of every other quest's people and things.
+      for (const other of quests) {
+        if (other.id === quest.id) continue;
+        const theirs = [...questActors(other), ...other.steps.flatMap((s) => s.things ?? [])];
+        for (const mine of [giver, ...things])
+          for (const point of theirs)
+            expect(Math.hypot(point.wx - mine.wx, point.wy - mine.wy)).toBeGreaterThan(40);
+      }
+    },
+  );
 });

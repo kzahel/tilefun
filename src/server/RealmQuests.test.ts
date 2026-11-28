@@ -3,6 +3,7 @@ import { createTestSetup, TestTransport } from "../../tests-support/RealmBrowser
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { createDescriptor } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
+import { ITEMS } from "../inventory/Inventory.js";
 import { setBodyPose } from "../physics/PhysicalEdits.js";
 import {
   QUEST_REWARD_GEMS,
@@ -13,6 +14,7 @@ import {
   type QuestView,
 } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
+import { required } from "../shared/required.js";
 import { GameServer } from "./GameServer.js";
 
 type Setup = Awaited<ReturnType<typeof createTestSetup>>;
@@ -526,5 +528,150 @@ describe("the cat in a tree of the town a new world starts in", () => {
       }
     },
     120_000,
+  );
+});
+
+describe("the easy quests in a park of the town a new world starts in", () => {
+  it.each([1, 42])(
+    "seed %i: a high five, things to pick up, flowers to water and a mess to clear with a tool",
+    async (seed) => {
+      const setup = await openWorld(seed);
+      const { server, transport } = setup;
+      const plans: Partial<Record<QuestKind, QuestPlan>> = {};
+      try {
+        await wait(server, 90);
+        for (const kind of ["greet", "collect", "tend", "clear"] as const) {
+          const offered = setup.quest(undefined, kind);
+          if (!offered) throw new Error(`No ${kind} quest is offered near the start`);
+          expect(offered.progress).toBe(0);
+          plans[kind] = planOf(seed, offered);
+        }
+        const plan = (kind: QuestKind) => required(plans[kind]);
+        const quest = (kind: QuestKind) => setup.quest(plan(kind).id, kind);
+        const things = (kind: QuestKind) => required(stepOf(plan(kind), 0).things);
+        const session = server.getLocalSession();
+        /** Arrive beside a quest's giver, as the Map does. */
+        const visit = async (kind: QuestKind) => {
+          const { giver } = plan(kind);
+          await server.loadWorld(setup.meta.id, {
+            x: giver.wx / 16 - 1,
+            y: giver.wy / 16 + 2,
+            generation: setup.generation,
+          });
+          await wait(server, 30);
+          const actor = featured(server, giver.featureId);
+          if (!actor) throw new Error("The giver must be resident");
+          const beside = () =>
+            setBodyPose(session.player, { wx: actor.position.wx - 14, wy: actor.position.wy + 12 });
+          beside();
+          return beside;
+        };
+        const stand = (at: PositionComponent) =>
+          setBodyPose(session.player, { wx: at.wx, wy: at.wy + 10 });
+        const ask = (kind: QuestKind, action: QuestAction = "quest-step") =>
+          request(setup, action, plan(kind).id);
+        const rewarded = async (kind: QuestKind, done: () => Promise<void>) => {
+          const gems = gemsNear(server, plan(kind).giver);
+          const before = gems();
+          await done();
+          await wait(server, 60);
+          expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+        };
+
+        // A high five is done by accepting it, once.
+        await visit("greet");
+        expect(quest("greet")).toMatchObject({ word: "High five", steps: [] });
+        await ask("greet");
+        expect(quest("greet")?.progress).toBe(0);
+        await rewarded("greet", () => ask("greet", "quest-accept"));
+        expect(quest("greet")?.progress).toBe(1);
+        const pocket = gemsNear(server, plan("greet").giver)();
+        await ask("greet", "quest-accept");
+        await wait(server, 60);
+        expect(gemsNear(server, plan("greet").giver)()).toBe(pocket);
+
+        // Dropped things lie in sight; nothing is picked up before the quest is
+        // accepted, and then walking over each one picks it up.
+        const back = await visit("collect");
+        stand(things("collect")[0] as PositionComponent);
+        await wait(server, 30);
+        expect(quest("collect")).toMatchObject({ progress: 0 });
+        expect(quest("collect")?.got).toBeUndefined();
+        back();
+        await ask("collect", "quest-accept");
+        // No button picks them up, and there is nothing to hand in yet.
+        await ask("collect");
+        expect(quest("collect")?.progress).toBe(1);
+        for (const [i, thing] of things("collect").entries()) {
+          await walk(server, session.player, thing, 96);
+          await wait(server, 20);
+          if (i < 2) expect(quest("collect")).toMatchObject({ progress: 1, got: (2 << i) - 1 });
+        }
+        expect(quest("collect")).toMatchObject({ progress: 2, holderId: session.player.id });
+        expect(quest("collect")?.got).toBeUndefined();
+        back();
+        await rewarded("collect", () => ask("collect"));
+        expect(quest("collect")?.progress).toBe(3);
+
+        // The watering can is handed over; each flower takes one press beside it.
+        const giver = await visit("tend");
+        await ask("tend", "quest-accept");
+        expect(quest("tend")).toMatchObject({ progress: 1, holderId: session.player.id });
+        // Too far from any flower.
+        setBodyPose(session.player, { wx: plan("tend").giver.wx - 30, wy: plan("tend").giver.wy });
+        await ask("tend");
+        expect(quest("tend")?.got).toBeUndefined();
+        stand(things("tend")[1] as PositionComponent);
+        await ask("tend");
+        expect(quest("tend")).toMatchObject({ progress: 1, got: 2 });
+        // The same flower is not watered twice: the next nearest is.
+        await ask("tend");
+        expect(quest("tend")?.got === 3 || quest("tend")?.got === 6).toBe(true);
+        giver();
+
+        // A mess is cleared with the tool it wants, by the prompt or the use button.
+        await visit("clear");
+        const { tool } = stepOf(plan("clear"), 0);
+        const hold = (label: string) => {
+          const inventory = required(session.gameplaySession.inventory);
+          const selected = inventory.slots.findIndex(
+            (stack) => stack && ITEMS[stack.item].label.toLowerCase() === label,
+          );
+          session.gameplaySession.inventory = { ...inventory, selected };
+        };
+        await ask("clear", "quest-accept");
+        hold("ball");
+        stand(things("clear")[0] as PositionComponent);
+        await ask("clear");
+        expect(quest("clear")?.got).toBeUndefined();
+        hold(required(tool));
+        await ask("clear");
+        expect(quest("clear")).toMatchObject({ progress: 1, got: 1 });
+        stand(things("clear")[1] as PositionComponent);
+        transport.clientSend("local", { type: "use-item", dirX: 1, dirY: 0, force: 0 });
+        await wait(server, 16);
+        expect(quest("clear")).toMatchObject({ progress: 1, got: 3 });
+        stand(things("clear")[2] as PositionComponent);
+        await rewarded("clear", () => ask("clear"));
+        expect(quest("clear")?.progress).toBe(2);
+      } finally {
+        await server.destroy();
+      }
+
+      // Saved: the finished ones stay finished, and the flowers already watered stay watered.
+      const again = await openWorld(seed, setup);
+      try {
+        await wait(again.server, 30);
+        const saved = (kind: QuestKind) => again.quest(plans[kind]?.id, kind);
+        expect(saved("greet")?.progress).toBe(1);
+        expect(saved("collect")?.progress).toBe(3);
+        expect(saved("clear")?.progress).toBe(2);
+        expect(saved("tend")?.progress).toBe(1);
+        expect([3, 6]).toContain(saved("tend")?.got);
+      } finally {
+        await again.server.destroy();
+      }
+    },
+    180_000,
   );
 });

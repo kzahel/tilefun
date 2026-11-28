@@ -2,9 +2,11 @@ import { PIXEL_SCALE } from "../config/constants.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import {
   type QuestItem,
+  type QuestStepView,
   type QuestView,
   questCarried,
   questDone,
+  questGot,
   questOffered,
   questStepNow,
   questWants,
@@ -61,11 +63,12 @@ function head(entity: Entity, height: number, alpha: number) {
 
 type Anchor = { wx: number; wy: number; z: number };
 type Mark = Pick<QuestMarker, "glyph" | "tone" | "picture" | "bubble">;
-/** A mark, where it belongs, and whether it shows at the edge while that is off screen. */
-type Placed = readonly [Anchor, Mark, boolean];
+/** A mark, where it belongs, whether it shows at the edge while that is off
+ * screen, and whether it shows only there (things in sight mark themselves). */
+type Placed = readonly [Anchor, Mark, boolean, boolean?];
 
 /** The mark at its anchor, or on the view's inset edge toward an off-screen one. */
-function place(view: RenderView, [target, mark, edge]: Placed): QuestMarker | undefined {
+function place(view: RenderView, [target, mark, edge, away]: Placed): QuestMarker | undefined {
   const { viewportWidth: width, viewportHeight: height } = view;
   const screen = projectWorld(view, target.wx, target.wy, target.z);
   const margin = INSET.side / 2;
@@ -74,7 +77,10 @@ function place(view: RenderView, [target, mark, edge]: Placed): QuestMarker | un
     screen.sx > width - margin ||
     screen.sy < margin ||
     screen.sy > height - margin;
-  if (!offscreen) return { ...mark, x: screen.sx, y: screen.sy, angle: Math.PI / 2, offscreen };
+  if (!offscreen)
+    return away
+      ? undefined
+      : { ...mark, x: screen.sx, y: screen.sy, angle: Math.PI / 2, offscreen };
   if (!edge) return undefined;
   const dx = screen.sx - width / 2,
     dy = screen.sy - height / 2;
@@ -132,21 +138,40 @@ function questMarks(
   }
   const height = step.spot === "pet" ? PET_HEAD : step.spot === "place" ? PLACE_HEAD : GIVER_HEAD;
   const spot = step.spot === "giver" ? giver : over(find(step.actorId), step.at, height);
+  const waiting: Placed[] = giverEntity ? [[giver, { glyph: "?", tone: "grey" }, false]] : [];
+  return stepMarks(quest, step, spot, giver, waiting, hearted(petEntity, PET_HEAD));
+}
+
+/** The marks of a step under way: `waiting` is the grey ? over a giver in view,
+ * `heart` the one that rides with a found pet. */
+function stepMarks(
+  quest: QuestView,
+  step: QuestStepView,
+  spot: Anchor,
+  giver: Anchor,
+  waiting: Placed[],
+  heart: Placed[],
+): Placed[] {
+  // Several things in sight show themselves; a mark only points the way back to them.
+  if (step.things)
+    return [
+      ...(step.do === "collect" ? waiting : []),
+      [spot, { glyph: "!", tone: "gold", picture: questWants(quest) }, true, true],
+    ];
   switch (step.do) {
+    case "collect":
+      return waiting;
     case "take":
     case "call":
       // On screen the pet or keeper is marked itself; off screen the picture shows the way.
-      return [
-        ...(giverEntity ? [[giver, { glyph: "?", tone: "grey" }, false] as const] : []),
-        [spot, { glyph: "!", tone: "gold", picture: questWants(quest) }, true],
-      ];
+      return [...waiting, [spot, { glyph: "!", tone: "gold", picture: questWants(quest) }, true]];
     case "give":
     case "use":
       // What is carried goes to the friend, back to the giver, or to its place.
       return [[spot, { glyph: "?", tone: "gold" }, true]];
     case "home":
       // A found pet goes home with a heart overhead.
-      return [[giver, { glyph: "?", tone: "gold" }, true], ...hearted(petEntity, PET_HEAD)];
+      return [[giver, { glyph: "?", tone: "gold" }, true], ...heart];
   }
 }
 
@@ -229,6 +254,16 @@ export function collectQuestPaws(view: RenderView, quests: readonly QuestView[])
   });
 }
 
+/** What the last step done stood up at its place, if it did: a ladder by its
+ * tree. A step with several things leaves nothing standing. */
+function standing(quest: QuestView): { item: QuestItem; at: PositionComponent } | undefined {
+  const used = questOffered(quest) ? -1 : Math.min(quest.progress, quest.steps.length + 1) - 2;
+  const step = quest.steps[used];
+  if (step?.do !== "use" || step.things) return undefined;
+  const item = questCarried({ ...quest, progress: used + 1 });
+  return item && { item, at: step.at };
+}
+
 /** A carried or used thing drawn in the world: `size` is its height on screen. */
 export interface QuestHeld {
   item: QuestItem;
@@ -261,16 +296,49 @@ export function collectQuestHeld(
       const { sx, sy } = projectWorld(view, ...xyz(head(holder, heldHeight(holder), alpha)));
       held.push({ item, x: sx, y: sy, size: (item === "ladder" ? 22 : 12) * scale });
     }
-    if (questDone(quest) && quest.id !== thanked) continue;
-    // The last step done, if it stood something up at its place.
-    const used = questOffered(quest) ? -1 : Math.min(quest.progress, quest.steps.length + 1) - 2;
-    const step = quest.steps[used];
-    const stood = step?.do === "use" ? questCarried({ ...quest, progress: used + 1 }) : undefined;
-    if (!step || !stood) continue;
-    const { sx, sy } = projectWorld(view, step.at.wx + STOOD.dx, step.at.wy + STOOD.dy, STOOD.z);
-    held.push({ item: stood, x: sx, y: sy, size: STOOD.z * 2 * scale, standing: true });
+    const stood = questDone(quest) && quest.id !== thanked ? undefined : standing(quest);
+    if (!stood) continue;
+    const { sx, sy } = projectWorld(view, stood.at.wx + STOOD.dx, stood.at.wy + STOOD.dy, STOOD.z);
+    held.push({ item: stood.item, x: sx, y: sy, size: STOOD.z * 2 * scale, standing: true });
   }
   return held;
+}
+
+/** One of a step's things on the ground: still to do, or done and staying (a watered flower). */
+export interface QuestThing {
+  item: QuestItem;
+  x: number;
+  y: number;
+  size: number;
+  done: boolean;
+}
+
+/** Done things that stay where they are; the rest are gone once done. */
+const STAYS: ReadonlySet<QuestItem> = new Set(["flower"]);
+
+/**
+ * The things of steps that have several: each one lying where it is until it is
+ * done, from the moment its quest is on offer, so what is asked for is in
+ * sight. Watered flowers stay in bloom for good.
+ */
+export function collectQuestThings(view: RenderView, quests: readonly QuestView[]): QuestThing[] {
+  const size = 12 * PIXEL_SCALE * view.zoom;
+  const inView = (at: number, extent: number) => at >= -size && at <= extent + size;
+  return quests.flatMap((quest) =>
+    quest.steps.flatMap((step, i) => {
+      const { item } = step;
+      if (!step.things || !item) return [];
+      // Steps before the current one are done whole; later ones not at all.
+      const past = quest.progress > i + 1,
+        now = quest.progress === i + 1;
+      return step.things.flatMap((at, n): QuestThing[] => {
+        const done = past || (now && questGot(quest, n));
+        const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, 0);
+        const shown = (!done || STAYS.has(item)) && inView(x, view.viewportWidth);
+        return shown && inView(y, view.viewportHeight) ? [{ item, x, y, size, done }] : [];
+      });
+    }),
+  );
 }
 
 const xyz = ({ wx, wy, z }: Anchor) => [wx, wy, z] as const;
@@ -282,7 +350,7 @@ const finder = (entities: readonly Entity[]) => (id: number | undefined) =>
 export function questTrackers(quests: readonly QuestView[]): QuestView[] {
   const bringing = (quest: QuestView) => {
     const step = questStepNow(quest);
-    return step && step.do !== "take" && step.do !== "call";
+    return step && step.do !== "take" && step.do !== "call" && step.do !== "collect";
   };
   return [
     ...quests.filter((quest) => bringing(quest)),
