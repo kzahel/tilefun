@@ -25,7 +25,6 @@ import {
 import {
   collectQuestHeld,
   collectQuestMarkers,
-  collectQuestPaws,
   collectQuestThings,
   questTrackers,
 } from "../ui/QuestMarkers.js";
@@ -93,7 +92,7 @@ function speak(text: string): void {
 
 /**
  * Play's quest presentation: sounds and a spoken line when a quest moves on, the
- * lost pet's calls, and each view's markers, paw prints and tracker chip.
+ * lost pet's calls, and each view's markers and tracker chip.
  */
 class QuestPlay {
   private readonly progress = new Map<string, number>();
@@ -199,10 +198,8 @@ class QuestPlay {
       drawQuestMarkers(
         ctx,
         collectQuestMarkers(view.camera, quests, stateView.entities, viewer, alpha, thanked),
-        collectQuestPaws(view.camera, quests),
         drawPet,
         gc.time.elapsed,
-        view.camera.zoom,
       );
       drawQuestBursts(
         ctx,

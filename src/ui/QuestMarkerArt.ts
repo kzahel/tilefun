@@ -1,4 +1,3 @@
-import { PIXEL_SCALE } from "../config/constants.js";
 import {
   isQuestItem,
   type QuestItem,
@@ -7,12 +6,12 @@ import {
   questStepNow,
   questWants,
 } from "../quests/Quest.js";
-import type { QuestHeld, QuestMarker, QuestPaw, QuestThing } from "./QuestMarkers.js";
+import type { QuestHeld, QuestMarker, QuestThing } from "./QuestMarkers.js";
 
 /**
  * Quest marks on the UI canvas: the ! and ? over actors, edge arrows toward
- * off-screen targets, paw prints, trail dots, carried and used items and the tracker chip. Shapes are drawn rather
- * than taken from an emoji font, so every device shows the same picture.
+ * off-screen targets, carried and used items and the tracker chip. Shapes are drawn
+ * rather than taken from an emoji font, so every device shows the same picture.
  */
 
 type Ctx = CanvasRenderingContext2D;
@@ -392,42 +391,6 @@ export function drawQuestHeld(ctx: Ctx, held: readonly QuestHeld[], time: number
   }
 }
 
-/** A trail dot where something is carried: gold, small enough to read as a path. */
-function dot(ctx: Ctx, { x, y }: QuestPaw, scale: number) {
-  ctx.beginPath();
-  ctx.arc(x, y, 2.2 * scale, 0, Math.PI * 2);
-  ctx.lineWidth = 1.2 * scale;
-  ctx.strokeStyle = INK;
-  ctx.stroke();
-  ctx.fillStyle = GOLD;
-  ctx.fill();
-}
-
-function paw(ctx: Ctx, { x, y, angle }: QuestPaw, scale: number) {
-  ctx.save();
-  ctx.translate(x, y);
-  // Drawn pointing up; travel direction is clockwise from right.
-  ctx.rotate(angle + Math.PI / 2);
-  ctx.scale(scale, scale);
-  ctx.beginPath();
-  ctx.ellipse(0, 1.6, 2.6, 2.1, 0, 0, Math.PI * 2);
-  for (const [tx, ty] of [
-    [-2.9, -1.2],
-    [-1, -2.9],
-    [1, -2.9],
-    [2.9, -1.2],
-  ] as const) {
-    ctx.moveTo(tx + 1.05, ty);
-    ctx.arc(tx, ty, 1.05, 0, Math.PI * 2);
-  }
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = "#fff6dc";
-  ctx.stroke();
-  ctx.fillStyle = "#4a2f1b";
-  ctx.fill();
-  ctx.restore();
-}
-
 /** A quest's picture centred on (x, y) in a space `width` wide: a carried item, or the
  * pet's own sprite. Pixel art wants whole multiples of its 40 source pixels. */
 function icon(ctx: Ctx, drawPet: DrawPet, type: string, x: number, y: number, width: number) {
@@ -486,17 +449,14 @@ function bubble(ctx: Ctx, marker: QuestMarker, picture: string, color: string, d
   glyph(ctx, marker.glyph, marker.x + 44, y + 1, 38, color);
 }
 
-/** `time` (seconds) drives the bounce; `zoom` scales the paw prints with the world. */
+/** `time` (seconds) drives the bounce. */
 export function drawQuestMarkers(
   ctx: Ctx,
   markers: readonly QuestMarker[],
-  paws: readonly QuestPaw[],
   drawPet: DrawPet,
   time: number,
-  zoom: number,
 ): void {
   ctx.save();
-  for (const print of paws) (print.dot ? dot : paw)(ctx, print, PIXEL_SCALE * zoom * 0.7);
   const bounce = Math.sin(time * 5) * 3;
   for (const marker of markers) {
     const color = marker.tone === "gold" ? GOLD : GREY;

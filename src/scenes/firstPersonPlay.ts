@@ -422,6 +422,7 @@ function drawSeen(
       groundNearest: control.groundNearest || !!grid,
       grass,
       effects,
+      quests: outdoorQuestTrails(state, topDown, interior),
       // The fixed view's cutaway: the view's body and its own slab fades, so
       // switching renderers keeps a fade where it was.
       cutaway: source.observer && {
@@ -459,6 +460,14 @@ function drawSeen(
   else if (topDown) control.markTopDown(view);
   else if (drawn) control.markDrawn(view);
   return drawn || !!headset;
+}
+
+function outdoorQuestTrails(
+  state: RemoteStateView,
+  topDown: Seen["topDown"],
+  interior: FirstPersonInterior | undefined,
+) {
+  return topDown && !interior && !state.editorEnabled ? state.quests : undefined;
 }
 
 /**

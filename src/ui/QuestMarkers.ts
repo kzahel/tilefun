@@ -23,7 +23,6 @@ const INSET = { side: 34, top: 100, bottom: 132 } as const;
 const OFFER_RANGE = 3200;
 /** Close to a giver, the ! opens into a picture of what is lost. */
 const BUBBLE_RANGE = 110;
-const PAW_SPACING = 26;
 const GIVER_HEAD = 36;
 const PET_HEAD = 24;
 /** A place's mark sits low: at a tree's trunk, under whoever is up in its crown. */
@@ -47,13 +46,6 @@ export interface QuestMarker {
   /** The quest's picture beside the glyph: an off-screen pet, or a nearby offer's bubble. */
   picture?: string;
   bubble?: true;
-}
-/** One mark of a trail: a paw print toward a lost pet, or a dot toward a friend. */
-export interface QuestPaw {
-  x: number;
-  y: number;
-  angle: number;
-  dot?: true;
 }
 
 function head(entity: Entity, height: number, alpha: number) {
@@ -209,49 +201,6 @@ export function collectQuestMarkers(
   }
   if (offer) markers.push(offer.marker);
   return markers;
-}
-
-/** One trail's marks at even spacing along its corners, where the view shows them. */
-function trailMarks(view: RenderView, trail: readonly PositionComponent[], dot: boolean) {
-  const marks: QuestPaw[] = [];
-  const margin = 16;
-  let carried = PAW_SPACING / 2,
-    step = 0;
-  for (let i = 1; i < trail.length; i++) {
-    const a = trail[i - 1],
-      b = trail[i];
-    const length = a && b ? gap(a, b) : 0;
-    if (!a || !b || length < 0.001) continue;
-    const ux = (b.wx - a.wx) / length,
-      uy = (b.wy - a.wy) / length;
-    for (; carried <= length; carried += PAW_SPACING, step++) {
-      // Left and right feet fall either side of the line; dots sit on it.
-      const side = dot ? 0 : step % 2 ? 3.5 : -3.5;
-      const { sx: x, sy: y } = projectWorld(
-        view,
-        a.wx + ux * carried - uy * side,
-        a.wy + uy * carried + ux * side,
-      );
-      if (
-        x >= -margin &&
-        x <= view.viewportWidth + margin &&
-        y >= -margin &&
-        y <= view.viewportHeight + margin
-      )
-        marks.push({ x, y, angle: Math.atan2(uy, ux), ...(dot ? { dot } : {}) });
-    }
-    carried -= length;
-  }
-  return marks;
-}
-
-/** Trail marks for each quest's current step: paw prints toward a pet being
- * called, dots along the way something is fetched, carried or used. */
-export function collectQuestPaws(view: RenderView, quests: readonly QuestView[]): QuestPaw[] {
-  return quests.flatMap((quest) => {
-    const step = questStepNow(quest);
-    return step ? trailMarks(view, step.trail, step.do !== "call") : [];
-  });
 }
 
 /** What the last step done stood up at its place, if it did: a ladder by its

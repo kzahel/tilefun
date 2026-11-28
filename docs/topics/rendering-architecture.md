@@ -407,6 +407,11 @@ same world-aligned chunk culling, bounded residency and content/source/lifecycle
 invalidation. Bake layers sharing ground order into existing chunks where possible;
 do not allocate a whole-world image or rebuild on camera movement.
 
+Active quest trails use a two-stamp texture and one depth-tested batch
+per top-down view. The stamps are clipped to tile tops and batched from cached
+parts for the rendered terrain chunks. Camera motion within those chunks and
+quest syncs with the same routes reuse the existing buffers.
+
 Elevated slabs retain their per-surface painter placement. [184](../tactical/184-ground-rendering-and-moving-racetrack.md)
 coalesces adjacent actor/shadow runs between slabs. Its GPU backend rasterizes
 rect/line surface commands into local images, preserving Canvas raster phase and

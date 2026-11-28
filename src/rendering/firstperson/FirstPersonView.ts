@@ -5,6 +5,7 @@ import type { Spritesheet } from "../../assets/Spritesheet.js";
 import { CHUNK_SIZE_PX, VIEW_BACKDROP_CSS } from "../../config/constants.js";
 import type { Entity } from "../../entities/Entity.js";
 import type { Prop } from "../../entities/Prop.js";
+import type { QuestView } from "../../quests/Quest.js";
 import type { Atmosphere } from "../../sky/Atmosphere.js";
 import type { World } from "../../world/World.js";
 import { observerInsideRoom, roomObserver } from "../collectScene.js";
@@ -52,6 +53,7 @@ import {
   texturedMesh,
 } from "./FirstPersonPropMeshes.js";
 import { type PropSurface, surfaceUnder } from "./FirstPersonProps.js";
+import { FirstPersonQuestTrails } from "./FirstPersonQuestTrails.js";
 import { FirstPersonRoomScene } from "./FirstPersonRoomScene.js";
 import { BlobShadows, DynamicShadows, plainShadow, SunShadows } from "./FirstPersonShadows.js";
 import {
@@ -130,6 +132,8 @@ export interface FirstPersonFrame {
   readonly underlay?: readonly OverlayDraw[] | undefined;
   /** Play's particles and surface marks for this frame (`EffectQuads`). */
   readonly effects?: readonly EffectItem[] | undefined;
+  /** Outdoor top-down quest trails. */
+  readonly quests?: readonly QuestView[] | undefined;
   /** The sky over the view: night's tint, rain and lightning. None is a clear day. */
   readonly atmosphere?: Atmosphere | undefined;
   /**
@@ -143,13 +147,11 @@ export interface FirstPersonFrame {
 const SKY = 0x9fd3f0;
 const CHUNK_PX = CHUNK_SIZE_PX;
 const CHUNK_BUILDS_PER_FRAME = 3;
-/** Top-down residency beyond the ground on screen: props reach sideways out of
- * their chunk, and tall ones south of the bottom edge stand up into the view. */
+/** Top-down residency for props that extend beyond the ground on screen. */
 const TOP_DOWN_SIDE = 128;
 const TOP_DOWN_BELOW = 512;
 
-/** Chunks a side of the areas that flat-coloured faces (cliff walls, plain prop
- * faces) are merged over: one mesh per area, rebuilt when one of its chunks changes. */
+/** Side length in chunks of a merged cliff or plain prop mesh. */
 const FACE_AREA_CHUNKS = 4;
 const NO_PLANES: THREE.Plane[] = [];
 
@@ -258,6 +260,7 @@ export class FirstPersonView {
     SunShadows.cast,
   );
   private readonly faces = new MergedFaces();
+  private readonly questTrails = new FirstPersonQuestTrails(this.groundRoot);
   /** The frame's pages as cards ask for them. */
   private readonly cardPages = new RecentPages();
   private readonly billboards: MovingCards;
@@ -375,8 +378,6 @@ export class FirstPersonView {
     return shadeMaterial(material, { sun: { uniforms: this.sun.uniforms, receiver } });
   }
 
-  /** Draw one frame into `target`: the host's renderer, bound to this view's region,
-   * and the host's shared vehicle meshes. */
   wildlifeModelDrawn(sheetKey: string): boolean {
     return this.wildlife.drewSheet(sheetKey);
   }
@@ -436,6 +437,7 @@ export class FirstPersonView {
     this.stats.meshes = this.faces.count + this.ground.meshes + cards.meshes;
     // A diagnostic fixture without terrain shows its plain background instead.
     this.groundRoot.visible = frame.background === undefined;
+    this.questTrails.update(frame.quests, this.chunks);
     // Outdoor fog follows the selected distance, independently of chunk arrival.
     // Without fog nothing hides far casters: the sun map's own reach decides.
     const fogEnd = fog ? frame.drawRadius : Infinity;
@@ -477,7 +479,6 @@ export class FirstPersonView {
       this.stats.grass = this.grass.count;
       this.effects.fill(frame.effects || [], this.cardRight.value, this.lamps);
       this.stats.effects = this.effects.count;
-      // Read after the frame's page requests: the atlas is replaced when it grows.
       this.atlas.value = pages.atlas;
       if (this.propMeshes.buildings.show(!!topDown)) this.sun.invalidate();
       this.swapRoomViews(frame);
@@ -918,6 +919,7 @@ export class FirstPersonView {
     this.dynamic.dispose();
     this.cards.dispose();
     this.ground.dispose();
+    this.questTrails.dispose();
     this.faces.dispose();
     this.blobs.dispose();
     this.effects.dispose();

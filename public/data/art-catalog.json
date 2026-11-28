@@ -42357,7 +42357,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/rendering/firstperson/FirstPersonView.ts:474"
+          "source": "src/rendering/firstperson/FirstPersonView.ts:476"
         },
         {
           "system": "Editor",

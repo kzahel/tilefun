@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { Entity } from "../entities/Entity.js";
 import { createPerson1 } from "../entities/Person.js";
 import type { QuestView } from "../quests/Quest.js";
+import { questTrails, trailMarks } from "../quests/QuestTrail.js";
 import { createFauna } from "../wildlife/Fauna.js";
 import {
   collectQuestHeld,
   collectQuestMarkers,
-  collectQuestPaws,
   collectQuestThings,
   questTrackers,
 } from "./QuestMarkers.js";
+
+const marks = (quests: readonly QuestView[]) => questTrails(quests).flatMap(trailMarks);
 
 /** An 800×600 view at zoom 1 shows about 267×200 world pixels. */
 const view = (x: number, y: number) => ({
@@ -98,7 +100,7 @@ describe("quest markers", () => {
   it("a finished quest draws nothing and leaves the tracker", () => {
     const { giver, pet, quest } = scene(DONE);
     expect(collectQuestMarkers(view(0, 0), [quest], [giver, pet], { wx: 0, wy: 0 }, 1)).toEqual([]);
-    expect(collectQuestPaws(view(0, 0), [quest])).toEqual([]);
+    expect(marks([quest])).toEqual([]);
     expect(questTrackers([quest])).toEqual([]);
     // One chip for each quest under way: what is in hand first, then what is looked for.
     const looking = scene(SEARCH).quest,
@@ -108,20 +110,14 @@ describe("quest markers", () => {
 });
 
 describe("paw prints", () => {
-  it("follow the trail's corners, alternate feet and only draw in view", () => {
+  it("keeps even spacing around corners and alternates feet along the route", () => {
     const { quest } = scene(SEARCH);
-    const all = collectQuestPaws({ ...view(450, 26), zoom: 0.25 }, [quest]);
-    // 52 + 900 + 52 world pixels at 26 pixel spacing.
-    expect(all.length).toBeGreaterThanOrEqual(37);
-    expect(all.length).toBeLessThanOrEqual(39);
-    const along = all.filter((p) => Math.abs(p.angle) < 0.01);
-    expect(along.length).toBeGreaterThan(30);
-    // Left and right feet sit either side of the line.
-    expect(new Set(along.map((p) => Math.round(p.y))).size).toBe(2);
-    const some = collectQuestPaws(view(450, 52), [quest]);
-    expect(some.length).toBeGreaterThan(5);
-    expect(some.length).toBeLessThan(all.length);
-    expect(collectQuestPaws(view(450, 52), [scene(RETURN).quest])).toEqual([]);
+    const all = marks([quest]);
+    const along = all.filter((p) => p.angle === 0);
+    expect(all).toHaveLength(39);
+    expect(along.at(0)).toMatchObject({ wx: 13, wy: 48.5 });
+    expect(along.at(1)).toMatchObject({ wx: 39, wy: 55.5 });
+    expect(marks([scene(RETURN).quest])).toEqual([]);
   });
 });
 
@@ -158,7 +154,7 @@ describe("a present to deliver", () => {
     expect(collectQuestMarkers(view(900, 0), [offer], [friend], { wx: 5000, wy: 0 }, 1)).toEqual(
       [],
     );
-    expect(collectQuestPaws(view(450, 52), [offer])).toEqual([]);
+    expect(marks([offer])).toEqual([]);
   });
 
   it("while carried: a gold ? leads to the friend along a dotted trail", () => {
@@ -170,11 +166,13 @@ describe("a present to deliver", () => {
     expect(collectQuestMarkers(view(900, 0), [carried], [friend], { wx: 880, wy: 0 }, 1)).toEqual([
       expect.objectContaining({ glyph: "?", tone: "gold", offscreen: false }),
     ]);
-    const dots = collectQuestPaws(view(450, 52), [carried]);
+    const dots = marks([carried]);
     expect(dots.length).toBeGreaterThan(5);
     expect(dots.every((mark) => mark.dot)).toBe(true);
     // Dots sit on the line itself; only paws step from side to side.
-    expect(new Set(dots.map((mark) => Math.round(mark.y))).size).toBe(1);
+    expect(new Set(dots.filter((mark) => mark.angle === 0).map((mark) => mark.wy))).toEqual(
+      new Set([52]),
+    );
     expect(questTrackers([carried])).toEqual([carried]);
   });
 
@@ -244,7 +242,7 @@ describe("something to fetch", () => {
     expect(collectQuestMarkers(view(900, 0), [looking], [keeper], { wx: 880, wy: 0 }, 1)).toEqual([
       expect.objectContaining({ glyph: "!", tone: "gold", offscreen: false }),
     ]);
-    expect(collectQuestPaws(view(450, 52), [looking]).every((mark) => mark.dot)).toBe(true);
+    expect(marks([looking]).every((mark) => mark.dot)).toBe(true);
   });
 
   it("on the way back: a gold ? leads to the giver, with dots and no heart on the keeper", () => {
@@ -252,7 +250,7 @@ describe("something to fetch", () => {
     expect(collectQuestMarkers(view(900, 0), [carrying], [keeper], { wx: 880, wy: 0 }, 1)).toEqual([
       expect.objectContaining({ glyph: "?", tone: "gold", offscreen: true }),
     ]);
-    expect(collectQuestPaws(view(450, 52), [carrying]).length).toBeGreaterThan(5);
+    expect(marks([carrying]).length).toBeGreaterThan(5);
   });
 });
 
@@ -306,7 +304,7 @@ describe("a cat in a tree", () => {
     expect(there).toEqual([
       expect.objectContaining({ glyph: "?", tone: "gold", offscreen: false }),
     ]);
-    expect(collectQuestPaws(view(450, 52), [rescue(2)]).every((mark) => mark.dot)).toBe(true);
+    expect(marks([rescue(2)]).every((mark) => mark.dot)).toBe(true);
     expect(collectQuestHeld(view(0, 0), [rescue(2)], [holder], 1)).toEqual([
       expect.objectContaining({ item: "ladder" }),
     ]);

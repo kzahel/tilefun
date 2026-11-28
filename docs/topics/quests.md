@@ -24,6 +24,10 @@ the Map. In the world, the nearest quest on offer that is off screen points
 itself out from the screen edge within about 3,200 world pixels, including from
 where a new world starts.
 
+In outdoor top-down play, paw prints and gold dots sit on the terrain. People,
+vehicles, trees and roofs can cover them. The trail follows the height of each
+ground tile, while the arrow at the edge of the screen stays visible.
+
 ## The lost pet
 
 A neighbour waits on the front path of a home; one of the town park's pets is
@@ -255,12 +259,19 @@ have two people with different quests.
 - `ui/QuestMarkers.ts` (what to mark and what is held, pure) and
   `ui/QuestMarkerArt.ts` (drawing); `scenes/questPlay.ts` (sounds, speech,
   per-view overlays).
+- `quests/QuestTrail.ts` spaces the trail marks. `FirstPersonQuestTrails.ts`
+  batches them in the world scene, caching tile geometry until the trail or its
+  rendered terrain changes.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend` or `clear`).
 
 ## Validation
 
+- `rendering/firstperson/FirstPersonQuestTrails.test.ts` covers tile heights,
+  chunk eviction, progress and geometry reuse. A Chromium pixel check confirmed
+  that the trail sits beneath an actor and roof, with one extra draw call while
+  the trail is visible.
 - `server/RealmQuests.test.ts`: a real server and regional world, from where a
   new world starts. The pet (two cat towns and a dog town): the offer in range,
   Map travel, reach check, accept, the calm pet, find, the walk home, reward,
@@ -307,8 +318,6 @@ have two people with different quests.
   on the child's device. Speech is English only.
 - **First person and headset views** draw the tracker chip and prompts but not
   the world marks; they use the fixed camera's projection, as player markers do.
-- **Paw prints and marks draw over the scene**, so a tree or roof does not hide
-  them.
 - **A led dog walks with its ordinary walk clip** at a faster pace; the two
   newer dog coats were authored for a very slow walk, so their feet slide.
 - **Deleting the giver or the dog in Edit** leaves the quest unfinishable.
