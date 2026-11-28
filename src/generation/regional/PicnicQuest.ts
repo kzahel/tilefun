@@ -99,7 +99,13 @@ export function picnicQuest(
           },
         ],
       },
-      { do: "give", spot: { who: "giver" }, trail: [], line: "Come and sit down!" },
+      {
+        do: "give",
+        spot: { who: "giver" },
+        trail: [],
+        line: "Come and sit down!",
+        speaker: "giver",
+      },
     ],
   };
 }

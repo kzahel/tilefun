@@ -10,6 +10,7 @@ import {
   questSpotAt,
   type SavedQuest,
 } from "../quests/Quest.js";
+import { fnv1a32 } from "../shared/Determinism.js";
 
 export interface TrackedQuest {
   readonly plan: QuestPlan;
@@ -59,6 +60,10 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
   const { plan, progress, got, thingOrder, led, giver, pet, petAt, holderId, matchMiss } = quest;
   const done = progress > plan.steps.length;
   const returning = plan.steps[progress - 1]?.do === "home";
+  const finalStep = plan.steps.at(-1);
+  const giverVoice = fnv1a32(plan.giver.featureId);
+  const thanksVoice =
+    finalStep?.spot.who === "person" ? fnv1a32(finalStep.spot.actor.featureId) : giverVoice;
   const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
   return {
     id: plan.id,
@@ -73,6 +78,9 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
     ...(led ? { led } : {}),
     ...(plan.spread ? { spread: at(plan.spread) } : {}),
     giver: at(plan.giver),
+    giverVoice,
+    // The race and jump finish lines are announcements.
+    ...(finalStep?.do === "gates" ? {} : { thanksVoice }),
     ...(giver ? { giverId: giver.id } : {}),
     ...questWitnesses(quest, done),
     ...(quest.effectFrom ? { effectFrom: at(quest.effectFrom) } : {}),
@@ -119,7 +127,16 @@ function questWitnesses(quest: TrackedQuest, done: boolean): Pick<QuestView, "wi
 }
 
 function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
-  const { spot, parts, things, trail, passengers, delivery: _delivery, ...presentation } = step;
+  const {
+    spot,
+    parts,
+    things,
+    trail,
+    passengers,
+    speaker,
+    delivery: _delivery,
+    ...presentation
+  } = step;
   const { who } = spot;
   const actor =
     who === "giver" ? quest.giver : who === "pet" ? quest.pet : questPerson(quest, step);
@@ -134,6 +151,8 @@ function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
     at: { wx, wy },
     trail: trail.map((p) => ({ wx: p.wx, wy: p.wy })),
   };
+  if (speaker === "giver") view.voice = fnv1a32(quest.plan.giver.featureId);
+  if (speaker === "person" && spot.who === "person") view.voice = fnv1a32(spot.actor.featureId);
   if (step.delivery && quest.delivery && quest.plan.steps[Math.max(0, quest.progress - 1)] === step)
     view.delivery = quest.delivery;
   if (passengers)
@@ -151,6 +170,9 @@ function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
         do: part.do,
         at: { wx, wy },
         ...(person ? { actorId: person.id } : {}),
+        ...(part.do === "bring" && part.spot.who === "person"
+          ? { voice: fnv1a32(part.spot.actor.featureId) }
+          : {}),
         item: part.item,
         ...(part.things ? { things: part.things.map((p) => ({ wx: p.wx, wy: p.wy })) } : {}),
       };

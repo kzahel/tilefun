@@ -39,6 +39,7 @@ export function towHomeQuest(depot: VehicleDepot, seed: number): QuestPlan | und
         destination: "drop-square",
         trail: [],
         line: "Tow it back here!",
+        speaker: "giver",
       },
     ],
   };

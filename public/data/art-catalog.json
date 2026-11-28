@@ -13069,7 +13069,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/PicnicQuest.ts:120"
+          "source": "src/generation/regional/PicnicQuest.ts:126"
         },
         {
           "system": "World generation",
@@ -13105,7 +13105,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:378"
+          "source": "src/generation/regional/TownQuests.ts:379"
         },
         {
           "system": "Gameplay",
@@ -41813,7 +41813,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/PicnicQuest.ts:120"
+          "source": "src/generation/regional/PicnicQuest.ts:126"
         },
         {
           "system": "World generation",
@@ -41849,7 +41849,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:378"
+          "source": "src/generation/regional/TownQuests.ts:379"
         },
         {
           "system": "Gameplay",

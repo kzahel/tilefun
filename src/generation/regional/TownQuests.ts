@@ -288,6 +288,7 @@ export function deliveryQuest(
         spot: { who: "person", actor: neighbour(`${id}:friend`, to.stand, seed) },
         trail: frontPathTrail(from, to),
         line: "Take it to my friend!",
+        speaker: "giver",
       },
     ],
   };

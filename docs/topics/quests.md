@@ -861,6 +861,11 @@ have two people with different quests.
   the quest's view, cannot be pushed or lost, and are shared like the rest.
 - **Words come with the plan.** The generator writes the offer line, each
   step's line and the Map name; nothing downstream words a quest from its kind.
+- **NPC voices follow the speaker.** The giver reads the offer. The person
+  receiving the final handoff, or the giver for other ordinary quests, says
+  thanks. A step can name its speaker for dialogue such as the doctor's handoff.
+  Guidance and race announcements use the default browser voice. The game
+  chooses an available English voice and a stable pitch and pace for each NPC.
 - **A spot is the giver, the pet, another generated person, or a place.** A
   place has no body. Ordinary place actions use on-foot reach. A delivery
   checks its subject at the square, and a driver use checks the rig at the fixture.

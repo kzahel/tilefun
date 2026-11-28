@@ -176,6 +176,8 @@ export interface QuestStepPlan {
   readonly trail: readonly PositionComponent[];
   /** One short line, shown and read aloud when this step begins. */
   readonly line: string;
+  /** Omit for guidance in the default voice. "Person" is this step's named person. */
+  readonly speaker?: "giver" | "person";
 }
 
 /** An existing generated pet that a quest is about. */
@@ -270,6 +272,7 @@ export interface QuestPartView {
   at: PositionComponent;
   /** Its person while resident on authority. */
   actorId?: number;
+  voice?: number;
   item: QuestItem;
   things?: PositionComponent[];
 }
@@ -302,6 +305,7 @@ export interface QuestStepView {
   word?: string;
   trail: PositionComponent[];
   line: string;
+  voice?: number;
 }
 /** What a replica needs to mark, prompt and guide one quest. */
 export interface QuestView {
@@ -323,6 +327,9 @@ export interface QuestView {
   led?: number;
   spread?: PositionComponent;
   giver: PositionComponent;
+  /** Stable voice seeds derived from the speaking actors' feature ids. */
+  giverVoice?: number;
+  thanksVoice?: number;
   /** Runtime entity ids while the actors are resident on authority. */
   giverId?: number;
   witnessIds?: number[];

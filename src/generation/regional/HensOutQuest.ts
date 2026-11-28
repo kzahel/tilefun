@@ -50,7 +50,14 @@ export function hensOutQuest(farm: Farmstead, world: RegionalWorld): QuestPlan |
     giver,
     followers,
     steps: [
-      { do: "call", spot: { who: "pet" }, word: "Call", trail: [], line: "Call my three hens!" },
+      {
+        do: "call",
+        spot: { who: "pet" },
+        word: "Call",
+        trail: [],
+        line: "Call my three hens!",
+        speaker: "giver",
+      },
       {
         do: "home",
         spot: { who: "place", at },

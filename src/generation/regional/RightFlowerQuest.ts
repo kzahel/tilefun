@@ -69,6 +69,7 @@ export function rightFlowerQuest(place: LeisurePlace, seed: number): QuestPlan |
         do: "give",
         spot: { who: "giver" },
         line: "Bring it to me!",
+        speaker: "giver",
         trail: [],
         destination: wanted.pot,
         result: { item: wanted.pot, at: pixels(pot), size: 23 },

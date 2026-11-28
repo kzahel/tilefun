@@ -104,7 +104,14 @@ function teddyPlan(settlementId: string, seed: number, child: Door, doctor: Door
     feedback: { thanks: "Teddy feels better! Thank you!" },
     steps: [
       { do: "give", spot, trail, destination: "clinic", line: "Take Teddy to the doctor!" },
-      { do: "take", spot, item: "bandaged-teddy", trail: [], line: "All better! Take Teddy!" },
+      {
+        do: "take",
+        spot,
+        item: "bandaged-teddy",
+        trail: [],
+        line: "All better! Take Teddy!",
+        speaker: "person",
+      },
       {
         do: "give",
         spot: { who: "giver" },

@@ -52,6 +52,7 @@ import type { QuestGate } from "../quests/QuestGates.js";
 import { questTrails } from "../quests/QuestTrail.js";
 import { railAlignment } from "../railway/RailPath.js";
 import { RailwayPlanner } from "../railway/RailwayPlanner.js";
+import { fnv1a32 } from "../shared/Determinism.js";
 import { gap } from "../shared/gap.js";
 import type { Movement } from "../shared/Movement.js";
 import { required } from "../shared/required.js";
@@ -2249,6 +2250,10 @@ describe("the delivery of the town a new world starts in", () => {
         plan = planOf(seed, offered);
         const recipient = personOf(plan, 0);
         const quest = () => setup.quest(plan.id, "delivery");
+        const giverVoice = fnv1a32(plan.giver.featureId);
+        const thanksVoice = fnv1a32(recipient.featureId);
+        expect(offered).toMatchObject({ giverVoice, thanksVoice });
+        expect(offered.steps[0]?.voice).toBe(giverVoice);
 
         // The Map's "Present" travel: to the sidewalk in front of the neighbour.
         await server.loadWorld(setup.meta.id, {
@@ -2307,7 +2312,11 @@ describe("the delivery of the town a new world starts in", () => {
       const again = await openWorld(seed, setup);
       try {
         await wait(again.server, 30);
-        expect(again.quest(plan.id, "delivery")?.progress).toBe(2);
+        expect(again.quest(plan.id, "delivery")).toMatchObject({
+          progress: 2,
+          giverVoice: fnv1a32(plan.giver.featureId),
+          thanksVoice: fnv1a32(personOf(plan, 0).featureId),
+        });
       } finally {
         await again.server.destroy();
       }
@@ -3049,6 +3058,7 @@ describe("Teddy clinic", () => {
       expect(await request(setup, "quest-step", id)).toBeDefined();
       expect(await request(setup, "quest-accept", id)).toBeUndefined();
       expect(quest()).toMatchObject({ progress: 1, holderId: player.id });
+      expect(quest().steps[0]?.voice).toBeUndefined();
       expect(questCarried(quest())).toBe("torn-teddy");
       expect(await request(setup, "quest-accept", id)).toBeDefined();
       expect(await request(setup, "quest-step", id)).toBeDefined();
@@ -3065,6 +3075,7 @@ describe("Teddy clinic", () => {
       const giveOrTake = () => request(setup, "quest-step", id, 1);
       expect(await giveOrTake()).toBeUndefined();
       expect(quest().progress).toBe(2);
+      expect(quest().steps[1]?.voice).toBe(fnv1a32(doctor.featureId));
       expect(quest().holderId).toBeUndefined();
       expect(questCarried(quest())).toBeUndefined();
       expect(await request(setup, "quest-step", id)).toBeDefined();

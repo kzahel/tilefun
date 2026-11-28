@@ -1,4 +1,5 @@
 import { playQuestCheer } from "../audio/QuestCheerAudio.js";
+import { speakQuestLine } from "../audio/QuestSpeech.js";
 import { playQuestSpray } from "../audio/QuestSprayAudio.js";
 import { PIXEL_SCALE } from "../config/constants.js";
 import type { GameContext } from "../core/GameScene.js";
@@ -150,17 +151,6 @@ function quietNotes(gc: GameContext, quest: QuestView, before: number, had: numb
   }
 }
 
-/** The one short line is also read aloud, for players who are still learning to read. */
-function speak(text: string): void {
-  if (typeof speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined")
-    return;
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "en-US";
-  utterance.rate = 0.9;
-  speechSynthesis.speak(utterance);
-}
-
 function completionSpots(quest: QuestView, step: QuestView["steps"][number] | undefined) {
   if (!step || step.gateRun?.landing) return [];
   if (step.do === "home" && quest.followers) return quest.followers.map(({ at }) => at);
@@ -195,19 +185,22 @@ class QuestPlay {
   update(gc: GameContext): void {
     const { quests } = gc.stateView;
     // Walking up to an offer reads its one line aloud, once per approach.
-    const prompt = questChoice(gc.stateView.playerEntity, gc.stateView.entities, quests);
-    const offered = prompt?.request?.action === "quest-accept" ? prompt.status : undefined;
+    const request = questChoice(gc.stateView.playerEntity, gc.stateView.entities, quests)?.request;
+    const offered =
+      request?.action === "quest-accept"
+        ? quests.find(({ id }) => id === request.questId)
+        : undefined;
     if (
       offered &&
-      offered !== this.heard &&
+      offered.id !== this.heard &&
       !gc.stateView.editorEnabled &&
       gc.time.elapsed >= this.quietUntil
     ) {
-      speak(offered);
+      speakQuestLine(offered.offer, offered.giverVoice);
       // Stepping in and out of reach does not repeat it straight away.
       this.quietUntil = gc.time.elapsed + OFFER_REPEAT_SECONDS;
     }
-    this.heard = offered;
+    this.heard = offered?.id;
     this.announce(gc, quests);
     if (this.thanks && gc.time.elapsed >= this.thanks.until) this.thanks = undefined;
     // A pet that is still lost, or stuck up a tree, calls as often as its voice allows.
@@ -277,7 +270,7 @@ class QuestPlay {
       chime(gc, CHIMES.have);
     } else {
       const line = questStepNow(quest)?.gateRun?.landing?.retryLine;
-      if (line) speak(line);
+      if (line) speakQuestLine(line);
     }
   }
 
@@ -292,7 +285,8 @@ class QuestPlay {
       chime(gc, [CHIMES.one[calls - 1] ?? 1.5]);
     if (called) {
       if (!quest.feedback?.quiet) chime(gc, CHIMES.have);
-      speak("I'm coming!");
+      const friend = questStepNow(quest)?.parts?.find((_, i) => called & (1 << i));
+      speakQuestLine("I'm coming!", friend?.voice);
     }
   }
 
@@ -313,7 +307,7 @@ class QuestPlay {
     if (!at || !known) return;
     if (this.nearSeat(gc, at)) {
       boing(gc);
-      speak(match.retry);
+      speakQuestLine(match.retry);
     }
   }
 
@@ -335,8 +329,8 @@ class QuestPlay {
     if (!quest.feedback?.quiet && !finishedGateRun)
       chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
     // A found pet has just been called; every other step says its line.
-    if (step?.do !== "home" || quest.followers)
-      speak(step?.line ?? quest.feedback?.thanks ?? QUEST_THANKS);
+    if (step && (step.do !== "home" || quest.followers)) speakQuestLine(step.line, step.voice);
+    if (!step) speakQuestLine(quest.feedback?.thanks ?? QUEST_THANKS, quest.thanksVoice);
     if (!step) this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
   }
 
