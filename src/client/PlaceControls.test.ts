@@ -243,27 +243,30 @@ describe("place controls characterization (pre-226 wiring)", () => {
     const quest: QuestView = {
       id: "quest:lost-pet:town",
       kind: "lost-pet",
-      stage: "offer",
+      offer: "Find my dog!",
+      picture: pet.type,
+      progress: 0,
       giver: giver.position,
-      petType: pet.type,
-      pet: pet.position,
-      trail: [],
       giverId: giver.id,
-      petId: pet.id,
+      pet: { type: pet.type, at: pet.position, id: pet.id },
+      steps: [
+        { do: "call", spot: "pet", at: pet.position, actorId: pet.id, trail: [], line: "" },
+        { do: "home", spot: "giver", at: giver.position, actorId: giver.id, trail: [], line: "" },
+      ],
     };
     h.view.entities = [h.player, giver, pet];
     h.view.quests = [quest];
     h.step();
     h.press("KeyE");
     await h.settle();
-    h.view.quests = [{ ...quest, stage: "search" }];
+    h.view.quests = [{ ...quest, progress: 1 }];
     h.player.position = { wx: 290, wy: 200 };
     h.step();
     h.press("KeyE");
     await h.settle();
     expect(h.requests).toEqual([
-      { type: "farm-action", action: "quest-accept", entityId: giver.id },
-      { type: "farm-action", action: "quest-find", entityId: pet.id },
+      { type: "farm-action", action: "quest-accept", questId: quest.id },
+      { type: "farm-action", action: "quest-step", questId: quest.id },
     ]);
   });
 

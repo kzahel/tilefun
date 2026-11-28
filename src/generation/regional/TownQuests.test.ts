@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aabbOverlapsPropWalls, getEntityAABB } from "../../entities/collision.js";
 import { ENTITY_FACTORIES } from "../../entities/EntityFactories.js";
 import { createProp } from "../../entities/PropFactories.js";
-import type { DeliveryPlan, FetchPlan, LostPetPlan, QuestPlan } from "../../quests/Quest.js";
-import { questName } from "../../quests/Quest.js";
+import type { QuestPlan, QuestStepPlan } from "../../quests/Quest.js";
 import { required } from "../../shared/required.js";
 import { createDescriptor } from "../GenerationDescriptor.js";
 import type { ActorPlacement } from "../Generator.js";
@@ -12,18 +11,43 @@ import { overviewSteps } from "../Overview.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
-import { deliveryQuest, fetchQuests, lostPetQuest, planQuests } from "./TownQuests.js";
+import {
+  deliveryQuest,
+  fetchQuests,
+  lostPetQuest,
+  planQuests,
+  questActors,
+  treeRescueQuest,
+} from "./TownQuests.js";
 import { regionalWorld } from "./WorldDescriptor.js";
 
 type Town = {
   name: string;
   generator: WorldGenerator;
   plan: DenseDistrictPlan;
-  quest: LostPetPlan;
-  delivery: DeliveryPlan;
-  fetches: FetchPlan[];
+  quest: QuestPlan;
+  delivery: QuestPlan;
+  fetches: QuestPlan[];
+  rescue: QuestPlan | undefined;
   quests: QuestPlan[];
 };
+
+const step = (quest: QuestPlan, index: number) => required(quest.steps[index]);
+/** The generated person a step is asked of. */
+function person(quest: QuestPlan, index: number): ActorPlacement {
+  const { spot } = step(quest, index);
+  if (spot.who !== "person") throw new Error(`Step ${index} of ${quest.id} is asked of nobody`);
+  return spot.actor;
+}
+function walk(trail: QuestStepPlan["trail"]) {
+  let length = 0;
+  for (let i = 1; i < trail.length; i++) {
+    const a = required(trail[i - 1]),
+      b = required(trail[i]);
+    length += Math.abs(b.wx - a.wx) + Math.abs(b.wy - a.wy);
+  }
+  return length;
+}
 
 /** No wall of a generated prop stands where the actor does. */
 function expectClearGround(generator: WorldGenerator, actor: ActorPlacement) {
@@ -42,7 +66,7 @@ function expectClearGround(generator: WorldGenerator, actor: ActorPlacement) {
 }
 
 /** Every leg runs along a street; between its first and last, none enters a block. */
-function expectSidewalkTrail(plan: DenseDistrictPlan, trail: LostPetPlan["trail"]) {
+function expectSidewalkTrail(plan: DenseDistrictPlan, trail: QuestStepPlan["trail"]) {
   for (let i = 1; i < trail.length; i++) {
     const a = required(trail[i - 1]),
       b = required(trail[i]);
@@ -69,16 +93,21 @@ function towns(seed: number): Town[] {
     for (let ox = -3; ox <= 3; ox++) {
       const town = settlementForOwner(world, ox, oy);
       const plan = town && districts.owner(ox, oy);
-      if (town && plan)
+      if (town && plan) {
+        const quest = required(lostPetQuest(plan, seed)),
+          delivery = required(deliveryQuest(plan, seed)),
+          fetches = fetchQuests(plan, seed);
         found.push({
           name: town.name,
           generator,
           plan,
-          quest: required(lostPetQuest(plan, seed)),
-          delivery: required(deliveryQuest(plan, seed)),
-          fetches: fetchQuests(plan, seed),
+          quest,
+          delivery,
+          fetches,
+          rescue: treeRescueQuest(plan, seed, [quest, delivery, ...fetches]),
           quests: planQuests(plan, seed),
         });
+      }
     }
   return found;
 }
@@ -93,9 +122,17 @@ describe("a lost-pet quest in every town", () => {
     );
     expect(new Set(TOWNS.map(([, , town]) => town.plan.blocks.length)).size).toBeGreaterThan(1);
     // Some towns have lost a dog and others a cat.
-    expect(new Set(TOWNS.map(([, , town]) => questName(town.quest)))).toEqual(
+    expect(new Set(TOWNS.map(([, , town]) => town.quest.name))).toEqual(
       new Set(["Lost dog", "Lost cat"]),
     );
+    for (const [, , { quest }] of TOWNS) {
+      const pet = quest.name === "Lost cat" ? "cat" : "dog";
+      expect(quest).toMatchObject({ offer: `Find my ${pet}!`, picture: quest.pet?.type });
+      expect(quest.steps.map((s) => [s.do, s.spot.who, s.line])).toEqual([
+        ["call", "pet", "Follow the paws!"],
+        ["home", "giver", `Bring the ${pet} home!`],
+      ]);
+    }
   });
 
   it.each(TOWNS)(
@@ -136,32 +173,36 @@ describe("a lost-pet quest in every town", () => {
       ),
     );
     // The dog's later yard is the front garden and its sidewalk, short of the road.
-    expect(quest.yard.minX).toBeGreaterThanOrEqual(block.bounds.minX * 16);
-    expect(quest.yard.maxX).toBeLessThanOrEqual(block.bounds.maxX * 16);
-    expect(quest.yard.maxY).toBe((block.bounds.maxY + 3) * 16);
-    expect(quest.giver.wy).toBeGreaterThan(quest.yard.minY);
-    expect(quest.giver.wy).toBeLessThan(quest.yard.maxY);
+    const yard = required(quest.pet?.yard);
+    expect(yard.minX).toBeGreaterThanOrEqual(block.bounds.minX * 16);
+    expect(yard.maxX).toBeLessThanOrEqual(block.bounds.maxX * 16);
+    expect(yard.maxY).toBe((block.bounds.maxY + 3) * 16);
+    expect(quest.giver.wy).toBeGreaterThan(yard.minY);
+    expect(quest.giver.wy).toBeLessThan(yard.maxY);
   });
 
   it.each(TOWNS)(
     "seed %i, %s: the lost pet is a park's own dog or cat, reached along sidewalks",
     (...row) => {
       const { generator, plan, quest } = row[2];
+      const lost = required(quest.pet);
+      const { trail } = step(quest, 0);
       const pet = generator
-        .actors?.(Math.floor(quest.petHome.wx / 256), Math.floor(quest.petHome.wy / 256))
-        .filter((a) => a.featureId === quest.petFeatureId);
-      expect(pet).toEqual([expect.objectContaining({ type: quest.petType, ...quest.petHome })]);
-      expect(quest.petType).toMatch(/^wildlife-(dog|cat)/);
-      expect(quest.petFeatureId).toMatch(quest.petType.includes("-cat") ? /:cat$/ : /:dog$/);
-      expect(quest.trail[0]).toEqual({ wx: quest.giver.wx, wy: quest.giver.wy });
-      expect(quest.trail.at(-1)).toEqual(quest.petHome);
-      expectSidewalkTrail(plan, quest.trail);
+        .actors?.(Math.floor(lost.home.wx / 256), Math.floor(lost.home.wy / 256))
+        .filter((a) => a.featureId === lost.featureId);
+      expect(pet).toEqual([expect.objectContaining({ type: lost.type, ...lost.home })]);
+      expect(lost.type).toMatch(/^wildlife-(dog|cat)/);
+      expect(lost.featureId).toMatch(lost.type.includes("-cat") ? /:cat$/ : /:dog$/);
+      expect(lost.tree).toBeUndefined();
+      expect(trail[0]).toEqual({ wx: quest.giver.wx, wy: quest.giver.wy });
+      expect(trail.at(-1)).toEqual(lost.home);
+      expectSidewalkTrail(plan, trail);
     },
   );
 
   it("are listed first on the map, at the sidewalk in front of the neighbour", () => {
     const seed = SEEDS[0] ?? 0;
-    for (const { name, plan, quest, delivery, fetches } of towns(seed).slice(0, 6)) {
+    for (const { name, plan, quest, delivery, fetches, rescue } of towns(seed).slice(0, 6)) {
       const map = overviewSteps(regionalWorld(seed), {
         bounds: plan.bounds,
         detail: "region",
@@ -174,16 +215,16 @@ describe("a lost-pet quest in every town", () => {
       expect(quests).toContainEqual({
         id: quest.id,
         kind: "quest",
-        name: `${name} · ${questName(quest)}`,
+        name: `${name} · ${quest.name}`,
         arrival: { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 },
       });
       expect(quests).toContainEqual({
         id: delivery.id,
         kind: "quest",
-        name: `${name} · ${questName(delivery)}`,
+        name: `${name} · ${delivery.name}`,
         arrival: { x: delivery.giver.wx / 16 - 1, y: delivery.giver.wy / 16 + 2 },
       });
-      expect(quests).toHaveLength(2 + fetches.length);
+      expect(quests).toHaveLength(2 + fetches.length + (rescue ? 1 : 0));
       expect(step.value.outings?.slice(0, quests?.length)).toEqual(quests);
     }
   });
@@ -192,40 +233,37 @@ describe("a lost-pet quest in every town", () => {
 describe("something to deliver in every town", () => {
   it.each(TOWNS)("seed %i, %s: the friend is a short walk away along sidewalks", (...row) => {
     const { plan, delivery } = row[2];
-    const { giver, recipient, trail } = delivery;
+    const { giver } = delivery;
+    const recipient = person(delivery, 0);
+    const { trail } = step(delivery, 0);
+    expect(delivery.steps.map((s) => s.do)).toEqual(["give"]);
+    expect(delivery.handed).toBe(delivery.picture);
     expect(trail[0]).toEqual({ wx: giver.wx, wy: giver.wy });
     expect(trail.at(-1)).toEqual({ wx: recipient.wx, wy: recipient.wy });
     expectSidewalkTrail(plan, trail);
-    let length = 0;
-    for (let i = 1; i < trail.length; i++) {
-      const a = required(trail[i - 1]),
-        b = required(trail[i]);
-      length += Math.abs(b.wx - a.wx) + Math.abs(b.wy - a.wy);
-    }
     // Far enough to be a walk, near enough for a small child.
-    expect(length).toBeGreaterThan(200);
-    expect(length).toBeLessThan(2400);
+    expect(walk(trail)).toBeGreaterThan(200);
+    expect(walk(trail)).toBeLessThan(2400);
   });
 });
-
-const peopleOf = (quest: QuestPlan) =>
-  quest.kind === "delivery"
-    ? [quest.giver, quest.recipient]
-    : quest.kind === "fetch"
-      ? [quest.giver, quest.keeper]
-      : [quest.giver];
 
 describe("a town's whole set of quests", () => {
   it("varies what is carried, and every town has something to fetch", () => {
     const carried = TOWNS.flatMap(([, , town]) => [town.delivery, ...town.fetches]);
-    expect(new Set(carried.map((quest) => quest.item)).size).toBeGreaterThanOrEqual(5);
-    expect(new Set(TOWNS.map(([, , town]) => town.delivery.item)).size).toBeGreaterThan(1);
+    expect(new Set(carried.map((quest) => quest.picture)).size).toBeGreaterThanOrEqual(5);
+    expect(new Set(TOWNS.map(([, , town]) => town.delivery.handed)).size).toBeGreaterThan(1);
+    expect(carried.map((quest) => quest.picture)).not.toContain("ladder");
     for (const [, name, town] of TOWNS) {
       expect(town.fetches.length, name).toBeGreaterThanOrEqual(1);
       expect(town.fetches.length, name).toBeLessThanOrEqual(2);
-      expect(town.quests).toEqual([town.quest, town.delivery, ...town.fetches]);
+      expect(town.quests).toEqual([
+        town.quest,
+        town.delivery,
+        ...town.fetches,
+        ...(town.rescue ? [town.rescue] : []),
+      ]);
       expect(new Set(town.quests.map((quest) => quest.id)).size).toBe(town.quests.length);
-      expect(new Set(town.fetches.map((quest) => quest.item)).size).toBe(town.fetches.length);
+      expect(new Set(town.fetches.map((quest) => quest.picture)).size).toBe(town.fetches.length);
     }
   });
 
@@ -233,7 +271,7 @@ describe("a town's whole set of quests", () => {
     "seed %i, %s: everyone waits on clear ground of their own, in their own chunk",
     (...row) => {
       const { generator, quests } = row[2];
-      const people = quests.flatMap(peopleOf);
+      const people = quests.flatMap(questActors);
       expect(new Set(people.map((a) => a.featureId)).size).toBe(people.length);
       for (const [i, actor] of people.entries()) {
         expectClearGround(generator, actor);
@@ -261,19 +299,116 @@ describe("a town's whole set of quests", () => {
 
   it.each(TOWNS)("seed %i, %s: each fetch is a short sidewalk walk to its shop", (...row) => {
     const { plan, fetches } = row[2];
-    for (const { giver, keeper, trail } of fetches) {
+    for (const fetch of fetches) {
+      const { giver } = fetch;
+      const keeper = person(fetch, 0);
+      const { trail } = step(fetch, 0);
+      expect(fetch.steps.map((s) => [s.do, s.spot.who])).toEqual([
+        ["take", "person"],
+        ["give", "giver"],
+      ]);
+      expect(step(fetch, 0).item).toBe(fetch.picture);
+      expect(step(fetch, 1).trail).toEqual(trail);
       expect(trail[0]).toEqual({ wx: giver.wx, wy: giver.wy });
       expect(trail.at(-1)).toEqual({ wx: keeper.wx, wy: keeper.wy });
       expectSidewalkTrail(plan, trail);
-      let length = 0;
-      for (let i = 1; i < trail.length; i++) {
-        const a = required(trail[i - 1]),
-          b = required(trail[i]);
-        length += Math.abs(b.wx - a.wx) + Math.abs(b.wy - a.wy);
-      }
       // Walked there and back.
-      expect(length).toBeGreaterThan(150);
-      expect(length).toBeLessThan(2000);
+      expect(walk(trail)).toBeGreaterThan(150);
+      expect(walk(trail)).toBeLessThan(2000);
     }
+  });
+});
+
+describe("a cat in a tree", () => {
+  const RESCUES = TOWNS.flatMap(([seed, name, town]) =>
+    town.rescue ? [[seed, name, town, town.rescue] as const] : [],
+  );
+
+  it("is in the towns whose park has a cat to spare, which is many of them", () => {
+    expect(RESCUES.length).toBeGreaterThan(TOWNS.length / 4);
+    for (const [, name, town] of TOWNS) {
+      const parks = town.plan.blocks.filter((block) => block.kind === "park").length;
+      const spare = parks - (town.quest.name === "Lost cat" ? 1 : 0);
+      expect(!!town.rescue, name).toBe(spare > 0);
+    }
+    // The ladder comes from a fire station wherever one has a free edge of its
+    // front path: the town's other quests may already have someone on both.
+    let atStation = 0;
+    for (const [, name, town, rescue] of RESCUES) {
+      const keeper = person(rescue, 0);
+      const others = town.quests.filter((quest) => quest.id !== rescue.id).flatMap(questActors);
+      const stations = town.plan.blocks
+        .flatMap((block) => block.lots)
+        .filter((lot) => lot.buildingType.includes("civic-fire"))
+        .flatMap((lot) => town.plan.entrancePaths?.filter((path) => path.lotId === lot.id) ?? []);
+      const edges = stations.flatMap(({ bounds, sidewalk }) =>
+        [bounds.minX + 0.4, bounds.maxX - 0.4].map((x) => ({
+          wx: x * 16,
+          wy: (sidewalk.y - 0.75) * 16,
+        })),
+      );
+      const free = edges.filter(
+        (edge) => !others.some((p) => p.wx === edge.wx && p.wy === edge.wy),
+      );
+      const here = edges.some((edge) => edge.wx === keeper.wx && edge.wy === keeper.wy);
+      expect(here, name).toBe(free.length > 0);
+      if (here) atStation++;
+    }
+    expect(atStation).toBeGreaterThan(RESCUES.length / 4);
+  });
+
+  it.each(RESCUES)(
+    "seed %i, %s: the owner waits under an oak with the park's other cat up in it",
+    (...row) => {
+      const { generator, plan, quest } = row[2];
+      const rescue = row[3];
+      const stuck = required(rescue.pet),
+        tree = required(stuck.tree);
+      expect(rescue).toMatchObject({
+        name: "Cat in a tree",
+        offer: "My cat is stuck!",
+        picture: stuck.type,
+      });
+      expect(stuck.featureId).toMatch(/:cat$/);
+      expect(stuck.featureId).not.toBe(quest.pet?.featureId);
+      expect(stuck.yard).toBeUndefined();
+      // The tree is one of the town's generated oaks, in the cat's own park.
+      const oak = generator
+        .placements(Math.floor(tree.wx / 256), Math.floor(tree.wy / 256), new Set())
+        .placements.filter((p) => p.wx === tree.wx && p.wy === tree.wy);
+      expect(oak.map((p) => p.propType)).toEqual(["prop-oak-tree"]);
+      const park = required(
+        plan.blocks.find((block) => stuck.featureId === `settlement-pet:${block.id}:cat`),
+      );
+      expect(tree.wx / 16).toBeGreaterThan(park.bounds.minX);
+      expect(tree.wx / 16).toBeLessThan(park.bounds.maxX);
+      // Beside the tree, clear of its trunk, and inside the park.
+      expect(Math.hypot(rescue.giver.wx - tree.wx, rescue.giver.wy - tree.wy)).toBeLessThan(48);
+      expect(rescue.giver.wx / 16).toBeGreaterThan(park.bounds.minX + 1);
+      expectClearGround(generator, rescue.giver);
+    },
+  );
+
+  it.each(RESCUES)("seed %i, %s: take a ladder, then use it at the tree", (...row) => {
+    const { plan } = row[2];
+    const rescue = row[3];
+    const tree = required(rescue.pet?.tree);
+    const keeper = person(rescue, 0);
+    expect(rescue.steps.map((s) => [s.do, s.spot.who, s.item, s.line])).toEqual([
+      ["take", "person", "ladder", "Get a ladder!"],
+      ["use", "place", undefined, "Put it by the tree!"],
+    ]);
+    expect(step(rescue, 1).spot).toEqual({ who: "place", at: tree });
+    const { trail } = step(rescue, 0);
+    expect(step(rescue, 1).trail).toEqual(trail);
+    expect(trail[0]).toEqual({ wx: keeper.wx, wy: keeper.wy });
+    // It ends at the foot of the tree, within reach of the trunk, having come in
+    // from the park's side along that row: not across the middle of the park.
+    expect(trail.at(-1)).toEqual({ wx: tree.wx, wy: tree.wy + 32 });
+    expect(trail.at(-2)?.wy).toBe(tree.wy + 32);
+    expect(Math.abs((trail.at(-2)?.wx ?? 0) - tree.wx)).toBeLessThan(10 * 16);
+    expectSidewalkTrail(plan, trail);
+    expect(walk(trail)).toBeGreaterThan(100);
+    expect(walk(trail)).toBeLessThan(3200);
   });
 });

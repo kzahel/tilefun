@@ -4,208 +4,204 @@ import { createPerson1 } from "../entities/Person.js";
 import { createPlayer } from "../entities/Player.js";
 import { createFauna } from "../wildlife/Fauna.js";
 import {
-  type QuestStage,
+  type QuestStepView,
   type QuestView,
+  questCarried,
   questChoice,
-  questLines,
-  questName,
-  questStep,
+  questDone,
+  questOffered,
+  questStepNow,
+  questWants,
 } from "./Quest.js";
 
-function scene(stage: QuestStage) {
-  const player: Entity = { ...createPlayer(100, 100), id: 1 };
-  const giver: Entity = { ...createPerson1(120, 100), id: 2 };
-  const pet: Entity = { ...createFauna("dog", 400, 100), id: 3 };
-  const quest: QuestView = {
-    id: "quest:lost-pet:town",
-    kind: "lost-pet",
-    stage,
-    giver: { ...giver.position },
-    petType: pet.type,
-    pet: { ...pet.position },
-    trail: [giver.position, pet.position],
-    giverId: giver.id,
-    petId: pet.id,
-  };
-  return { player, giver, pet, quest, entities: [player, giver, pet] };
-}
+const player = (): Entity => ({ ...createPlayer(100, 100), id: 1 });
+const giver: Entity = { ...createPerson1(120, 100), id: 2 };
+const other: Entity = { ...createPerson1(400, 100), id: 3 };
+const pet: Entity = { ...createFauna("dog", 400, 100), id: 4 };
+const TREE = { wx: 700, wy: 100 };
+const entities = (me: Entity) => [me, giver, other, pet];
+const at = (me: Entity, wx: number) => {
+  me.position.wx = wx;
+  return me;
+};
+
+const step = (
+  verb: QuestStepView["do"],
+  spot: QuestStepView["spot"],
+  line: string,
+  more: Partial<QuestStepView> = {},
+): QuestStepView => ({
+  do: verb,
+  spot,
+  at: { ...(spot === "giver" ? giver : spot === "place" ? { position: TREE } : other).position },
+  ...(spot === "place" ? {} : { actorId: spot === "giver" ? giver.id : other.id }),
+  trail: [],
+  line,
+  ...more,
+});
+
+const base = { giver: { ...giver.position }, giverId: giver.id };
+const lostPet = (progress: number): QuestView => ({
+  ...base,
+  id: "quest:lost-pet:town",
+  kind: "lost-pet",
+  offer: "Find my dog!",
+  picture: pet.type,
+  progress,
+  pet: { type: pet.type, at: { ...pet.position }, id: pet.id },
+  steps: [
+    step("call", "pet", "Follow the paws!", { actorId: pet.id }),
+    step("home", "giver", "Bring the dog home!"),
+  ],
+});
+const delivery = (progress: number): QuestView => ({
+  ...base,
+  id: "quest:delivery:town",
+  kind: "delivery",
+  offer: "A present for my friend!",
+  picture: "present",
+  progress,
+  handed: "present",
+  steps: [step("give", "person", "Take it to my friend!")],
+});
+const fetch = (progress: number): QuestView => ({
+  ...base,
+  id: "quest:fetch:town:ice-cream",
+  kind: "fetch",
+  offer: "Ice cream, please!",
+  picture: "ice-cream",
+  progress,
+  steps: [
+    step("take", "person", "Go and get it!", { item: "ice-cream" }),
+    step("give", "giver", "Bring it back!"),
+  ],
+});
+const rescue = (progress: number): QuestView => ({
+  ...base,
+  id: "quest:tree:town",
+  kind: "tree-rescue",
+  offer: "My cat is stuck!",
+  picture: "wildlife-cat-provisional-v1",
+  progress,
+  pet: { type: "wildlife-cat-provisional-v1", at: TREE, treed: true },
+  steps: [
+    step("take", "person", "Get a ladder!", { item: "ladder" }),
+    step("use", "place", "Put it by the tree!"),
+  ],
+});
+
+const choice = (quest: QuestView, wx = 100) => {
+  const me = at(player(), wx);
+  return questChoice(me, entities(me), [quest]);
+};
+const stepRequest = (quest: QuestView) => ({
+  type: "farm-action",
+  action: "quest-step",
+  questId: quest.id,
+});
+
+describe("quest progress", () => {
+  it("is on offer, then one step at a time, then done", () => {
+    expect(questOffered(fetch(0))).toBe(true);
+    expect(questStepNow(fetch(0))).toBeUndefined();
+    expect(questStepNow(fetch(1))?.do).toBe("take");
+    expect(questStepNow(fetch(2))?.do).toBe("give");
+    expect(questDone(fetch(2))).toBe(false);
+    expect(questDone(fetch(3))).toBe(true);
+    expect(questStepNow(fetch(3))).toBeUndefined();
+  });
+
+  it("carries what was handed over or taken until it is given or used", () => {
+    expect([0, 1, 2].map((p) => questCarried(delivery(p)))).toEqual([
+      undefined,
+      "present",
+      undefined,
+    ]);
+    expect([0, 1, 2, 3].map((p) => questCarried(fetch(p)))).toEqual([
+      undefined,
+      undefined,
+      "ice-cream",
+      undefined,
+    ]);
+    expect(questCarried(rescue(2))).toBe("ladder");
+  });
+
+  it("pictures what each step is about", () => {
+    expect([0, 1, 2].map((p) => questWants(lostPet(p)))).toEqual([pet.type, pet.type, pet.type]);
+    // The cat is what the quest is known by; the ladder is what its steps want.
+    expect([0, 1, 2, 3].map((p) => questWants(rescue(p)))).toEqual([
+      "wildlife-cat-provisional-v1",
+      "ladder",
+      "ladder",
+      "wildlife-cat-provisional-v1",
+    ]);
+  });
+});
 
 describe("quest prompts", () => {
   it("offers a quest beside its giver with one word, a picture and a line to read aloud", () => {
-    const { player, giver, entities, quest } = scene("offer");
-    expect(questChoice(player, entities, [quest])).toEqual({
-      request: { type: "farm-action", action: "quest-accept", entityId: giver.id },
+    expect(choice(lostPet(0))).toEqual({
+      request: { type: "farm-action", action: "quest-accept", questId: "quest:lost-pet:town" },
       label: "🐶❓ Help",
       status: "Find my dog!",
     });
-    player.position.wx = 20;
-    expect(questChoice(player, entities, [quest])).toBeUndefined();
+    expect(choice(delivery(0))?.label).toBe("🎁❓ Help");
+    expect(choice(rescue(0))).toMatchObject({ label: "🐱❓ Help", status: "My cat is stuck!" });
+    // Nothing away from the giver, or beside the others before it is accepted.
+    for (const quest of [lostPet(0), delivery(0), fetch(0), rescue(0)])
+      for (const wx of [20, 390, TREE.wx]) expect(choice(quest, wx)).toBeUndefined();
   });
 
-  it("calls the lost pet only once the quest has been accepted", () => {
-    const offered = scene("offer");
-    offered.player.position.wx = 390;
-    expect(questChoice(offered.player, offered.entities, [offered.quest])).toBeUndefined();
-    const { player, pet, entities, quest } = scene("search");
-    player.position.wx = 390;
-    expect(questChoice(player, entities, [quest])?.request).toEqual({
-      type: "farm-action",
-      action: "quest-find",
-      entityId: pet.id,
+  it("calls the lost pet once the quest has been accepted, and walks it home without a button", () => {
+    expect(choice(lostPet(1), 390)).toEqual({
+      request: stepRequest(lostPet(1)),
+      label: "🐶💛 Come",
     });
-  });
-
-  it("only hints beside the giver while the pet is away, and says nothing once done", () => {
-    for (const stage of ["search", "return"] as const) {
-      const { player, entities, quest } = scene(stage);
-      const choice = questChoice(player, entities, [quest]);
-      expect(choice?.request).toBeNull();
-      expect(choice?.label).toContain(questLines(quest)[stage]);
-    }
-    const done = scene("done");
-    expect(questChoice(done.player, done.entities, [done.quest])).toBeUndefined();
-  });
-
-  it("needs the actors in view and a player on foot at their level", () => {
-    const { player, giver, entities, quest } = scene("offer");
-    expect(questChoice(player, [player], [quest])).toBeUndefined();
-    expect(questChoice({ ...player, parentId: 9 }, entities, [quest])).toBeUndefined();
-    expect(questChoice({ ...player, wz: 40 }, entities, [quest])).toBeUndefined();
-    const { giverId: _, ...unresolved } = quest;
-    expect(questChoice(player, entities, [unresolved])).toBeUndefined();
-    expect(giver.id).toBe(quest.giverId);
-  });
-});
-
-describe("delivery prompts", () => {
-  function delivery(stage: QuestStage) {
-    const player: Entity = { ...createPlayer(100, 100), id: 1 };
-    const giver: Entity = { ...createPerson1(120, 100), id: 2 };
-    const friend: Entity = { ...createPerson1(400, 100), id: 3 };
-    const quest: QuestView = {
-      id: "quest:delivery:town",
-      kind: "delivery",
-      item: "present",
-      stage,
-      giver: { ...giver.position },
-      recipient: { ...friend.position },
-      trail: [giver.position, friend.position],
-      giverId: giver.id,
-      recipientId: friend.id,
-    };
-    return { player, giver, friend, quest, entities: [player, giver, friend] };
-  }
-
-  it("offers the present beside its giver and says nothing beside the friend yet", () => {
-    const { player, giver, entities, quest } = delivery("offer");
-    expect(questChoice(player, entities, [quest])).toEqual({
-      request: { type: "farm-action", action: "quest-accept", entityId: giver.id },
-      label: "🎁❓ Help",
-      status: "A present for my friend!",
-    });
-    player.position.wx = 390;
-    expect(questChoice(player, entities, [quest])).toBeUndefined();
+    expect(choice(lostPet(1))).toEqual({ request: null, label: "🐾 Follow the paws!" });
+    expect(choice(lostPet(2), 390)).toBeUndefined();
+    expect(choice(lostPet(2))).toEqual({ request: null, label: "🐶 Bring the dog home!" });
   });
 
   it("gives the carried present to the friend, and only hints beside the giver", () => {
-    const { player, friend, entities, quest } = delivery("return");
-    expect(questChoice(player, entities, [quest])).toEqual({
-      request: null,
-      label: "🎁 Take it to my friend!",
-    });
-    player.position.wx = 390;
-    expect(questChoice(player, entities, [quest])).toEqual({
-      request: { type: "farm-action", action: "quest-give", entityId: friend.id },
+    expect(choice(delivery(1))).toEqual({ request: null, label: "🎁 Take it to my friend!" });
+    expect(choice(delivery(1), 390)).toEqual({
+      request: stepRequest(delivery(1)),
       label: "🎁💛 Give",
     });
-    const done = delivery("done");
-    done.player.position.wx = 390;
-    expect(questChoice(done.player, done.entities, [done.quest])).toBeUndefined();
-  });
-});
-
-describe("fetch prompts", () => {
-  function fetch(stage: QuestStage) {
-    const player: Entity = { ...createPlayer(100, 100), id: 1 };
-    const giver: Entity = { ...createPerson1(120, 100), id: 2 };
-    const keeper: Entity = { ...createPerson1(400, 100), id: 3 };
-    const quest: QuestView = {
-      id: "quest:fetch:town:ice-cream",
-      kind: "fetch",
-      item: "ice-cream",
-      stage,
-      giver: { ...giver.position },
-      keeper: { ...keeper.position },
-      trail: [giver.position, keeper.position],
-      giverId: giver.id,
-      keeperId: keeper.id,
-    };
-    return { player, giver, keeper, quest, entities: [player, giver, keeper] };
-  }
-
-  it("asks for it beside the giver, and the keeper has nothing to say before that", () => {
-    const { player, giver, entities, quest } = fetch("offer");
-    expect(questChoice(player, entities, [quest])).toEqual({
-      request: { type: "farm-action", action: "quest-accept", entityId: giver.id },
-      label: "🍦❓ Help",
-      status: "Ice cream, please!",
-    });
-    player.position.wx = 390;
-    expect(questChoice(player, entities, [quest])).toBeUndefined();
   });
 
   it("takes it from the keeper, then gives it to the giver", () => {
-    const looking = fetch("search");
-    expect(questChoice(looking.player, looking.entities, [looking.quest])).toEqual({
-      request: null,
-      label: "🍦 Go and get it!",
-    });
-    looking.player.position.wx = 390;
-    expect(questChoice(looking.player, looking.entities, [looking.quest])).toEqual({
-      request: { type: "farm-action", action: "quest-find", entityId: looking.keeper.id },
-      label: "🍦💛 Take",
-    });
-    const carrying = fetch("return");
-    expect(questChoice(carrying.player, carrying.entities, [carrying.quest])).toEqual({
-      request: { type: "farm-action", action: "quest-give", entityId: carrying.giver.id },
-      label: "🍦💛 Give",
-    });
+    expect(choice(fetch(1))).toEqual({ request: null, label: "🍦 Go and get it!" });
+    expect(choice(fetch(1), 390)).toEqual({ request: stepRequest(fetch(1)), label: "🍦💛 Take" });
+    expect(choice(fetch(2))).toEqual({ request: stepRequest(fetch(2)), label: "🍦💛 Give" });
     // The keeper has already handed it over.
-    carrying.player.position.wx = 390;
-    expect(questChoice(carrying.player, carrying.entities, [carrying.quest])).toBeUndefined();
-  });
-});
-
-describe("what a quest is called and how it moves on", () => {
-  it("names each quest for the Map and words its lines for what it is about", () => {
-    const cat = { kind: "lost-pet", petType: "wildlife-cat-provisional-v1" } as const;
-    expect(questName(cat)).toBe("Lost cat");
-    expect(questLines(cat)).toMatchObject({ offer: "Find my cat!", return: "Bring the cat home!" });
-    expect(questName({ kind: "delivery", item: "flowers" })).toBe("Deliver flowers");
-    expect(questLines({ kind: "delivery", item: "letter" }).offer).toBe("A letter for my friend!");
-    expect(questName({ kind: "fetch", item: "book" })).toBe("Fetch a book");
-    expect(questLines({ kind: "fetch", item: "bread" }).offer).toBe("Bread, please!");
+    expect(choice(fetch(2), 390)).toBeUndefined();
   });
 
-  it("steps each kind through its own stages", () => {
-    expect(questStep("lost-pet", "quest-accept")).toEqual({
-      of: "giver",
-      from: "offer",
-      to: "search",
+  it("takes the ladder, then uses it at the tree, which is a place and not a body", () => {
+    expect(choice(rescue(1), 390)).toEqual({ request: stepRequest(rescue(1)), label: "🪜💛 Take" });
+    expect(choice(rescue(1), TREE.wx)).toBeUndefined();
+    expect(choice(rescue(2), TREE.wx - 30)).toEqual({
+      request: stepRequest(rescue(2)),
+      label: "🪜💛 Use",
     });
-    expect(questStep("lost-pet", "quest-give")).toBeUndefined();
-    expect(questStep("delivery", "quest-accept")?.to).toBe("return");
-    expect(questStep("delivery", "quest-find")).toBeUndefined();
-    expect(questStep("delivery", "quest-give")).toEqual({
-      of: "target",
-      from: "return",
-      to: "done",
-    });
-    expect(questStep("fetch", "quest-find")).toEqual({
-      of: "target",
-      from: "search",
-      to: "return",
-    });
-    expect(questStep("fetch", "quest-give")).toEqual({ of: "giver", from: "return", to: "done" });
+    expect(choice(rescue(2), TREE.wx - 60)).toBeUndefined();
+    const riding = { ...at(player(), TREE.wx), parentId: 9 };
+    expect(questChoice(riding, entities(riding), [rescue(2)])).toBeUndefined();
+  });
+
+  it("says nothing once done", () => {
+    for (const quest of [lostPet(3), delivery(2), fetch(3), rescue(3)])
+      for (const wx of [100, 390, TREE.wx]) expect(choice(quest, wx)).toBeUndefined();
+  });
+
+  it("needs the actors in view and a player on foot at their level", () => {
+    const me = player();
+    const quest = lostPet(0);
+    expect(questChoice(me, [me], [quest])).toBeUndefined();
+    expect(questChoice({ ...me, parentId: 9 }, entities(me), [quest])).toBeUndefined();
+    expect(questChoice({ ...me, wz: 40 }, entities(me), [quest])).toBeUndefined();
+    const { giverId: _, ...unresolved } = quest;
+    expect(questChoice(me, entities(me), [unresolved])).toBeUndefined();
   });
 });

@@ -92,11 +92,12 @@ export function createRealmWorkContext(
     // A quest pet being walked home follows its leader instead of working.
     animalWork: (animal, elapsed, planning) =>
       tendQuestPet(
-        realm.quests.role(animal),
+        realm.quests.petRole(animal),
         animal,
         walkers,
         wildlifeEnvironment,
         () => realm.animalWork.cancel(animal, 0),
+        () => realm.quests.landed(animal),
         elapsed,
       ) ||
       realm.animalWork.update(

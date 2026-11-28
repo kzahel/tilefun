@@ -12,6 +12,7 @@ Several early plans contain original unchecked lists superseded by later work.
 
 | Plan | Recorded state / continuing owner |
 | --- | --- |
+| [273 Quest steps and the cat in a tree](273-quest-steps-and-tree-rescue.md) | Quests are lists of steps (`take`, `call`, `give`, `use`, `home`), and most towns gain a cat in a tree: fetch a ladder, carry it back, use it at the oak and the cat climbs down. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [272 Quest variety](272-quest-variety.md) | Four or five quests per town: the lost pet is a dog or a cat, deliveries carry what the shop has, and one or two fetches bring something back from a keeper. Nine drawn items. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [271 Present delivery quest](271-present-delivery-quest.md) | The second quest in every town: a neighbour's present carried to a friend along a dotted sidewalk trail, for gems. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |
 | [270 Lost-dog quest](270-lost-dog-quest.md) | The first quest: a neighbour in every town with a `!` overhead and a Map entry, paw prints to the park dog, a walk home and a burst of gems. Pictures and one spoken line carry it. Owner and child play review pending. [Quests](../topics/quests.md) owns the contracts. |

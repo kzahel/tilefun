@@ -1,6 +1,6 @@
 import type { OverviewResult } from "../generation/Overview.js";
 import type { Point } from "../generation/regional/RegionalPlanner.js";
-import type { QuestView } from "../quests/Quest.js";
+import { type QuestView, questDone } from "../quests/Quest.js";
 
 /** A quest destination shares its quest's id: once that quest is done, the map
  * no longer sends anyone there. */
@@ -8,7 +8,7 @@ export function withoutFinishedQuests(
   result: OverviewResult,
   quests: readonly QuestView[] = [],
 ): OverviewResult {
-  const done = new Set(quests.filter((quest) => quest.stage === "done").map((quest) => quest.id));
+  const done = new Set(quests.filter(questDone).map((quest) => quest.id));
   if (!done.size || !result.outings) return result;
   return { ...result, outings: result.outings.filter((place) => !done.has(place.id)) };
 }

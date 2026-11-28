@@ -8,28 +8,28 @@ import {
   QUEST_REWARD_GEMS,
   type QuestAction,
   type QuestPlan,
-  type QuestStage,
+  type QuestStepPlan,
+  type QuestStepView,
   type QuestView,
-  questStep,
+  questCarried,
+  questPlaceReach,
+  questStepNow,
   type SavedQuest,
 } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
 import { releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
 
-/** Actors are looked for while a player is this close to either end of a quest. */
+/** Actors are looked for while a player is this close to any part of a quest. */
 const WATCH_RANGE = 2400;
-/** The actor a quest leads to: the lost pet, the friend an item is for, or the keeper who has it. */
-function target(plan: QuestPlan): { featureId: string; at: PositionComponent } {
-  if (plan.kind === "lost-pet") return { featureId: plan.petFeatureId, at: plan.petHome };
-  const actor = plan.kind === "delivery" ? plan.recipient : plan.keeper;
-  return { featureId: actor.featureId, at: actor };
-}
 
 /** A replica hears of the pet's place again once it has moved this far. */
 const PET_MOVED = 24;
 const GEM_SPEED = 70;
 const GEM_OFFSET = 10;
+
+const TOO_FAR = "Move closer to use this.";
+const CHANGED = "This has already changed.";
 
 /** Chunks around each player whose givers are known: past the range an offer
  * points itself out from (`OFFER_RANGE` in the markers). */
@@ -56,12 +56,31 @@ interface QuestHost {
 
 interface Tracked {
   readonly plan: QuestPlan;
-  stage: QuestStage;
+  progress: number;
   giver?: Entity | undefined;
-  /** The pet, the friend or the keeper, and where it waits, then its last position. */
-  target?: Entity | undefined;
-  targetAt: PositionComponent;
+  /** Each step's person while resident; the giver, the pet and places are held apart. */
+  people: (Entity | undefined)[];
+  pet?: Entity | undefined;
+  /** Where the pet waits, then its last position. */
+  petAt: PositionComponent;
+  /** The player who last took something in hand. */
+  holderId?: number | undefined;
 }
+
+/** A quest pet's part now: walked home, waiting to be found, or stuck in a tree
+ * (`down` once the ladder is up and it may climb down). */
+export type QuestPetRole =
+  | { part: "led" | "sought" }
+  | { part: "treed"; tree: PositionComponent; down: boolean };
+
+const spotAt = (plan: QuestPlan, step: QuestStepPlan): PositionComponent =>
+  step.spot.who === "person"
+    ? step.spot.actor
+    : step.spot.who === "place"
+      ? step.spot.at
+      : step.spot.who === "pet" && plan.pet
+        ? plan.pet.home
+        : plan.giver;
 
 /**
  * A realm's quests: plans come from the generator, progress is saved with the
@@ -71,8 +90,8 @@ interface Tracked {
 export class RealmQuests {
   revision = 0;
   private readonly quests = new Map<string, Tracked>();
-  /** Stable identities of found pets that are following someone home. */
-  private readonly led = new Set<string>();
+  /** Stable identities of rescued pets that are still climbing down. */
+  private readonly descending = new Set<string>();
   private updates = 0;
 
   /** `plansAt` reads the realm's current generator. */
@@ -84,23 +103,23 @@ export class RealmQuests {
   /** A newly loaded world: its quests in progress or finished, by their giver's chunk. */
   load(saved: Readonly<Record<string, SavedQuest>> | undefined): void {
     this.quests.clear();
-    this.led.clear();
+    this.descending.clear();
     this.revision++;
     for (const [id, quest] of Object.entries(saved ?? {})) {
       if (!Number.isSafeInteger(quest.cx) || !Number.isSafeInteger(quest.cy)) continue;
-      if (!["search", "return", "done"].includes(quest.stage)) continue;
+      if (!Number.isSafeInteger(quest.progress) || quest.progress < 1) continue;
       const plan = this.plansAt(quest.cx, quest.cy).find((p) => p.id === id);
-      if (plan) this.track(plan, quest.stage);
+      if (plan) this.track(plan, Math.min(quest.progress, plan.steps.length + 1));
     }
   }
 
   /** The world meta's share: quests that are no longer just on offer. */
   saved(): { quests?: Record<string, SavedQuest> } {
     const saved: Record<string, SavedQuest> = {};
-    for (const { plan, stage } of this.quests.values())
-      if (stage !== "offer")
+    for (const { plan, progress } of this.quests.values())
+      if (progress > 0)
         saved[plan.id] = {
-          stage,
+          progress,
           cx: Math.floor(plan.giver.wx / CHUNK_SIZE_PX),
           cy: Math.floor(plan.giver.wy / CHUNK_SIZE_PX),
         };
@@ -108,51 +127,81 @@ export class RealmQuests {
   }
 
   views(): QuestView[] {
-    return [...this.quests.values()].map(({ plan, stage, giver, target, targetAt }) => {
-      const shared = {
-        id: plan.id,
-        stage,
-        giver: { wx: plan.giver.wx, wy: plan.giver.wy },
-        trail: plan.trail.map((p) => ({ ...p })),
-        ...(giver ? { giverId: giver.id } : {}),
-      };
-      const at = { ...targetAt };
-      const id = target?.id;
-      if (plan.kind === "lost-pet")
-        return {
-          ...shared,
-          kind: plan.kind,
-          petType: plan.petType,
-          pet: at,
-          ...(id === undefined ? {} : { petId: id }),
-        };
-      if (plan.kind === "delivery")
-        return {
-          ...shared,
-          kind: plan.kind,
-          item: plan.item,
-          recipient: at,
-          ...(id === undefined ? {} : { recipientId: id }),
-        };
+    return [...this.quests.values()].map((quest) => {
+      const { plan, progress, giver, pet, petAt, holderId } = quest;
+      const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
+      const treed = plan.pet?.tree && this.role(plan.pet.featureId, quest)?.part === "treed";
       return {
-        ...shared,
+        id: plan.id,
         kind: plan.kind,
-        item: plan.item,
-        keeper: at,
-        ...(id === undefined ? {} : { keeperId: id }),
+        offer: plan.offer,
+        picture: plan.picture,
+        progress,
+        giver: at(plan.giver),
+        ...(giver ? { giverId: giver.id } : {}),
+        ...(plan.handed ? { handed: plan.handed } : {}),
+        steps: plan.steps.map((step, i) => this.stepView(quest, step, i)),
+        ...(plan.pet
+          ? {
+              pet: {
+                type: plan.pet.type,
+                at: at(petAt),
+                ...(pet ? { id: pet.id } : {}),
+                ...(treed ? { treed: true as const } : {}),
+              },
+            }
+          : {}),
+        ...(holderId === undefined ? {} : { holderId }),
       };
     });
   }
 
-  /** A quest pet's part now: `led` home by a player, or `sought` and waiting to be found. */
-  role(animal: Entity): "led" | "sought" | undefined {
+  private stepView(quest: Tracked, step: QuestStepPlan, index: number): QuestStepView {
+    const { who } = step.spot;
+    const actor = who === "giver" ? quest.giver : who === "pet" ? quest.pet : quest.people[index];
+    const { wx, wy } = who === "pet" ? quest.petAt : spotAt(quest.plan, step);
+    const view: QuestStepView = {
+      do: step.do,
+      spot: who,
+      at: { wx, wy },
+      trail: step.trail.map((p) => ({ wx: p.wx, wy: p.wy })),
+      line: step.line,
+    };
+    if (actor) view.actorId = actor.id;
+    if (step.item) view.item = step.item;
+    return view;
+  }
+
+  /** A quest pet's part now, by the step its quest has reached. */
+  petRole(animal: Entity): QuestPetRole | undefined {
     const id = animal.proceduralId;
-    if (id === undefined || this.quests.size === 0) return undefined;
-    if (this.led.has(id)) return "led";
-    for (const { plan, stage } of this.quests.values())
-      if (stage === "search" && plan.kind === "lost-pet" && plan.petFeatureId === id)
-        return "sought";
+    if (id === undefined) return undefined;
+    for (const quest of this.quests.values()) {
+      const role = this.role(id, quest);
+      if (role) return role;
+    }
     return undefined;
+  }
+
+  private role(id: string, quest: Tracked): QuestPetRole | undefined {
+    const { plan, progress } = quest;
+    if (plan.pet?.featureId !== id) return undefined;
+    const tree = plan.pet.tree;
+    // Up the tree until the step that gets it down has been done.
+    const used = plan.steps.findIndex((step) => step.do === "use") + 1;
+    if (tree && used > 0 && progress <= used) return { part: "treed", tree, down: false };
+    if (tree && this.descending.has(id)) return { part: "treed", tree, down: true };
+    const step = questStepNow(this.state(quest));
+    if (step?.do === "home") return { part: "led" };
+    if (step?.do === "call") return { part: "sought" };
+    return undefined;
+  }
+
+  /** A rescued pet has reached the ground. */
+  landed(animal: Entity): void {
+    // Replicas hear that it is no longer up there.
+    if (animal.proceduralId !== undefined && this.descending.delete(animal.proceduralId))
+      this.revision++;
   }
 
   /** Offer quests near players, resolve resident actors and finish quests whose pet is home. */
@@ -161,7 +210,7 @@ export class RealmQuests {
     if (this.updates++ % DISCOVER_EVERY === 0)
       for (const { position } of players) this.discover(position);
     for (const quest of this.quests.values())
-      if (quest.stage !== "done") this.follow(quest, players);
+      if (quest.progress <= quest.plan.steps.length) this.follow(quest, players);
   }
 
   /** Quests whose giver stands in the chunks around a player become known. */
@@ -175,68 +224,126 @@ export class RealmQuests {
 
   private follow(quest: Tracked, players: readonly Entity[]): void {
     const { plan } = quest;
-    const watched = players.some(
-      (p) =>
-        gap(p.position, plan.giver) < WATCH_RANGE || gap(p.position, quest.targetAt) < WATCH_RANGE,
+    const near = (at: PositionComponent) => players.some((p) => gap(p.position, at) < WATCH_RANGE);
+    const watched =
+      near(plan.giver) || near(quest.petAt) || plan.steps.some((step) => near(spotAt(plan, step)));
+    const resident = (cached: Entity | undefined, featureId: string | undefined) =>
+      watched && featureId !== undefined ? this.resident(cached, featureId) : undefined;
+    const giver = resident(quest.giver, plan.giver.featureId);
+    const pet = resident(quest.pet, plan.pet?.featureId);
+    const people = plan.steps.map((step, i) =>
+      step.spot.who === "person" ? resident(quest.people[i], step.spot.actor.featureId) : undefined,
     );
-    const giver = watched ? this.resident(quest.giver, plan.giver.featureId) : undefined;
-    const pet = watched ? this.resident(quest.target, target(plan).featureId) : undefined;
-    if (giver !== quest.giver || pet !== quest.target) {
+    if (
+      giver !== quest.giver ||
+      pet !== quest.pet ||
+      people.some((person, i) => person !== quest.people[i])
+    ) {
       quest.giver = giver;
-      quest.target = pet;
+      quest.pet = pet;
+      quest.people = people;
+      this.revision++;
+    }
+    // What is carried shows in the hands of someone who is here.
+    if (quest.holderId !== undefined && !players.some((p) => p.id === quest.holderId)) {
+      quest.holderId = undefined;
+      this.revision++;
+    }
+    if (quest.holderId === undefined && players[0] && questCarried(this.state(quest))) {
+      quest.holderId = players[0].id;
       this.revision++;
     }
     // People wait in place; only a pet moves and comes home by itself.
-    if (!pet || plan.kind !== "lost-pet") return;
-    if (quest.stage === "return" && gap(pet.position, plan.giver) <= QUEST_HOME_REACH) {
+    if (!pet) return;
+    const step = questStepNow(this.state(quest));
+    if (step?.do === "home" && gap(pet.position, plan.giver) <= QUEST_HOME_REACH) {
       this.complete(quest, pet);
       return;
     }
-    if (gap(pet.position, quest.targetAt) > PET_MOVED) {
-      quest.targetAt = { ...pet.position };
+    if (gap(pet.position, quest.petAt) > PET_MOVED) {
+      quest.petAt = { ...pet.position };
       // An offered quest does not show where the pet is.
-      if (quest.stage !== "offer") this.revision++;
+      if (quest.progress > 0) this.revision++;
     }
   }
 
-  /** The authority rechecks the prompt's player, target, reach and stage. */
-  perform(session: PlayerSession, action: QuestAction, entityId: number): void {
-    const player = session.player;
-    if (session.editorEnabled || session.debugPaused || session.gameplaySession.mountId !== null)
-      throw new Error("Move closer to use this.");
-    const actor = this.host.entityManager.byId.get(entityId);
-    // The quest whose step this is: asked of its giver, or of its pet, friend or keeper.
-    const asked = (plan: QuestPlan) => {
-      const step = questStep(plan.kind, action);
-      const featureId = step?.of === "giver" ? plan.giver.featureId : target(plan).featureId;
-      return step && actor?.proceduralId === featureId ? step : undefined;
-    };
-    const quest = [...this.quests.values()].find(({ plan }) => asked(plan));
-    const step = quest && asked(quest.plan);
-    if (!actor || !quest || !step || !canReachFarmTarget(player, actor, QUEST_REACH))
-      throw new Error("Move closer to use this.");
-    if (quest.stage !== step.from) throw new Error("This has already changed.");
+  private state(quest: Tracked) {
     const { plan } = quest;
-    if (step.of === "giver") quest.giver = actor;
-    else {
-      quest.target = actor;
-      quest.targetAt = { ...actor.position };
-    }
-    if (step.to === "done") {
-      this.complete(quest, actor);
+    return { progress: quest.progress, steps: plan.steps, handed: plan.handed };
+  }
+
+  /** The authority rechecks the prompt's player, place, reach and progress. */
+  perform(session: PlayerSession, action: QuestAction, questId: string): void {
+    const quest = this.quests.get(questId);
+    if (
+      !quest ||
+      session.editorEnabled ||
+      session.debugPaused ||
+      session.gameplaySession.mountId !== null
+    )
+      throw new Error(TOO_FAR);
+    if (action === "quest-accept") this.accept(quest, session.player);
+    else this.doStep(quest, session.player);
+    quest.progress++;
+    if (quest.progress > quest.plan.steps.length) {
+      this.complete(quest);
       return;
     }
-    // A found pet follows whoever is near; an item is simply carried.
-    if (action === "quest-find" && plan.kind === "lost-pet") this.led.add(plan.petFeatureId);
-    quest.stage = step.to;
+    if (!questCarried(this.state(quest))) quest.holderId = undefined;
     this.revision++;
     this.host.saveManager?.markMetaDirty();
   }
 
-  private track(plan: QuestPlan, stage: QuestStage = "offer"): void {
-    const { wx, wy } = target(plan).at;
-    this.quests.set(plan.id, { plan, stage, targetAt: { wx, wy } });
-    if (stage === "return" && plan.kind === "lost-pet") this.led.add(plan.petFeatureId);
+  /** The resident actor of that identity, if the player is within reach of them. */
+  private reached(player: Entity, cached: Entity | undefined, featureId: string | undefined) {
+    const actor = featureId === undefined ? undefined : this.resident(cached, featureId);
+    return actor && canReachFarmTarget(player, actor, QUEST_REACH) ? actor : undefined;
+  }
+
+  private accept(quest: Tracked, player: Entity): void {
+    const giver = this.reached(player, quest.giver, quest.plan.giver.featureId);
+    if (!giver) throw new Error(TOO_FAR);
+    if (quest.progress !== 0) throw new Error(CHANGED);
+    quest.giver = giver;
+    if (quest.plan.handed) quest.holderId = player.id;
+  }
+
+  /** The current step, done where it belongs. A walk home has no button: it
+   * finishes when the pet arrives. */
+  private doStep(quest: Tracked, player: Entity): void {
+    const { plan } = quest;
+    const step = questStepNow(this.state(quest));
+    if (!step || step.do === "home") throw new Error(CHANGED);
+    if (step.spot.who === "place") {
+      if (!questPlaceReach(player, step.spot.at)) throw new Error(TOO_FAR);
+    } else this.meet(quest, player, step, quest.progress - 1);
+    if (step.do === "take") quest.holderId = player.id;
+    // The ladder is up: the pet may come down.
+    if (step.do === "use" && plan.pet?.tree) this.descending.add(plan.pet.featureId);
+  }
+
+  /** The giver, pet or person a step is asked of, within reach and remembered. */
+  private meet(quest: Tracked, player: Entity, { spot }: QuestStepPlan, index: number): void {
+    const { plan } = quest;
+    if (spot.who === "giver") {
+      const giver = this.reached(player, quest.giver, plan.giver.featureId);
+      if (!giver) throw new Error(TOO_FAR);
+      quest.giver = giver;
+    } else if (spot.who === "pet") {
+      const pet = this.reached(player, quest.pet, plan.pet?.featureId);
+      if (!pet) throw new Error(TOO_FAR);
+      quest.pet = pet;
+      quest.petAt = { ...pet.position };
+    } else if (spot.who === "person") {
+      const person = this.reached(player, quest.people[index], spot.actor.featureId);
+      if (!person) throw new Error(TOO_FAR);
+      quest.people[index] = person;
+    }
+  }
+
+  private track(plan: QuestPlan, progress = 0): void {
+    const { wx, wy } = plan.pet?.home ?? plan.giver;
+    this.quests.set(plan.id, { plan, progress, people: [], petAt: { wx, wy } });
     this.revision++;
   }
 
@@ -247,25 +354,28 @@ export class RealmQuests {
     return undefined;
   }
 
-  /** `actor` is the pet that came home, or whoever was handed what they waited for. */
-  private complete(quest: Tracked, actor: Entity): void {
+  /** `pet` is the one that has just been walked home, if that is how the quest ended. */
+  private complete(quest: Tracked, pet?: Entity): void {
     const { plan } = quest;
-    quest.stage = "done";
-    // The reward appears where the quest ends: beside the owner, the friend or the giver.
-    const at: PositionComponent = plan.kind === "delivery" ? plan.recipient : plan.giver;
-    if (plan.kind === "lost-pet") {
-      quest.targetAt = { ...actor.position };
-      this.led.delete(plan.petFeatureId);
+    quest.progress = plan.steps.length + 1;
+    quest.holderId = undefined;
+    // The reward appears where the quest ends: beside the friend, or the giver.
+    const last = plan.steps.at(-1)?.spot;
+    const at: PositionComponent = last?.who === "person" ? last.actor : plan.giver;
+    if (pet) {
+      quest.petAt = { ...pet.position };
       // The pet now lives in its owner's front yard, beside them.
-      const { yard } = plan;
-      releasePet(
-        actor,
-        {
-          wx: Math.min(yard.maxX - 12, Math.max(yard.minX + 12, plan.giver.wx + 20)),
-          wy: Math.min(yard.maxY - 4, Math.max(yard.minY + 12, plan.giver.wy - 6)),
-        },
-        yard,
-      );
+      const { yard } = plan.pet ?? {};
+      if (yard)
+        releasePet(
+          pet,
+          {
+            wx: Math.min(yard.maxX - 12, Math.max(yard.minX + 12, plan.giver.wx + 20)),
+            wy: Math.min(yard.maxY - 4, Math.max(yard.minY + 12, plan.giver.wy - 6)),
+          },
+          yard,
+        );
+      else releasePet(pet, pet.position);
     }
     // A fan of gems toward the street, where the ground is open.
     for (let i = 0; i < QUEST_REWARD_GEMS; i++) {

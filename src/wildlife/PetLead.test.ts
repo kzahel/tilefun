@@ -138,19 +138,21 @@ describe("a found pet following a player", () => {
     expect(gap(pet.position, player.position)).toBeLessThan(30);
   });
 
+  const noop = () => {};
+
   it("a sought pet holds still for someone walking up, and otherwise lives as usual", () => {
     const { pet, player } = scene();
     // Not a quest pet: nothing changes, and a scare stands.
     startleFauna(pet, player.position);
-    expect(tendQuestPet(undefined, pet, [player], open, () => {})).toBe(false);
+    expect(tendQuestPet(undefined, pet, [player], open, noop, noop)).toBe(false);
     expect(pet.fauna?.state).toBe("startle");
     // Sought: the scare is forgotten, but its ordinary decisions go on.
-    expect(tendQuestPet("sought", pet, [player], open, () => {})).toBe(false);
+    expect(tendQuestPet({ part: "sought" }, pet, [player], open, noop, noop)).toBe(false);
     expect(pet.fauna?.alarmFrom).toBeUndefined();
     expect(pet.fauna?.state).toBe("rest");
     expect(pet.position).toEqual({ wx: 0, wy: 0 });
     // Led: the quest owns it.
-    expect(tendQuestPet("led", pet, [player], open, () => {})).toBe(true);
+    expect(tendQuestPet({ part: "led" }, pet, [player], open, noop, noop)).toBe(true);
   });
 
   it("settles into its new yard when it is released", () => {

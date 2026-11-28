@@ -1,10 +1,4 @@
-import type {
-  DeliveryPlan,
-  FetchPlan,
-  LostPetPlan,
-  QuestItem,
-  QuestPlan,
-} from "../../quests/Quest.js";
+import { QUEST_ITEMS, type QuestItem, type QuestPlan } from "../../quests/Quest.js";
 import type { ActorPlacement } from "../Generator.js";
 import { edgeHash } from "../RoadGenerator.js";
 import { civicBuilding } from "./CivicBuildings.js";
@@ -13,27 +7,32 @@ import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock, DistrictLot } from "./DistrictPlan.js";
 import { inActorChunk } from "./OutingRealization.js";
 import type { Point } from "./RegionalPlanner.js";
-import { settlementPets } from "./SettlementPets.js";
+import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
 
 const PEOPLE = 20;
 
 /** A town's quests: a lost pet where there is a home and a park pet, something
- * to deliver where two more buildings have front paths, and up to two things to
- * fetch from the shops that have them. */
+ * to deliver where two more buildings have front paths, up to two things to
+ * fetch from the shops that have them, and a cat to get down from a park's tree
+ * where a park has a cat to spare. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
-  return [
+  const quests = [
     ...(lost ? [lost] : []),
     ...(delivery ? [delivery] : []),
-    ...fetchQuests(plan, seed, delivery?.item),
+    ...fetchQuests(plan, seed, delivery?.handed),
   ];
+  const rescue = treeRescueQuest(plan, seed, quests);
+  return rescue ? [...quests, rescue] : quests;
 }
 
-/** The people a quest adds to its town. */
-function questActors(quest: QuestPlan): ActorPlacement[] {
-  if (quest.kind === "delivery") return [quest.giver, quest.recipient];
-  return quest.kind === "fetch" ? [quest.giver, quest.keeper] : [quest.giver];
+/** The people a quest adds to its town: its giver and whoever its steps are asked of. */
+export function questActors(quest: QuestPlan): ActorPlacement[] {
+  return [
+    quest.giver,
+    ...quest.steps.flatMap(({ spot }) => (spot.who === "person" ? [spot.actor] : [])),
+  ];
 }
 
 /** Every town's quests by the chunk their giver stands in, and the actors they
@@ -150,6 +149,25 @@ function homeTrail(from: Door, to: Door) {
   ]);
 }
 
+/**
+ * The corner route from a door to a spot in a park that comes in from the side:
+ * along the door's own sidewalk, down the side street nearer the spot and in
+ * along the spot's own row, so it does not cross the middle of the park.
+ */
+function parkSideTrail(stand: Point, home: DistrictBlock, park: DistrictBlock, spot: Point) {
+  const row = home.bounds.maxY + KERB;
+  const west = park.bounds.minX - KERB,
+    east = park.bounds.maxX + KERB;
+  const side = spot.x - west <= east - spot.x ? west : east;
+  return corners([
+    stand,
+    { x: stand.x, y: row },
+    { x: side, y: row },
+    { x: side, y: spot.y },
+    spot,
+  ]);
+}
+
 /** Tile corners as world pixels, without repeats. */
 function corners(points: Point[]) {
   return points
@@ -193,7 +211,7 @@ function neighbour(featureId: string, stand: Point, seed: number): ActorPlacemen
  * is the one that wandered off. No actor is added for the pet, so the park
  * never holds two of them.
  */
-export function lostPetQuest(plan: DenseDistrictPlan, seed: number): LostPetPlan | undefined {
+export function lostPetQuest(plan: DenseDistrictPlan, seed: number): QuestPlan | undefined {
   const pets = settlementPets(plan, seed);
   const cat = edgeHash(plan.bounds.minX, plan.bounds.minY, seed + 7723) < 0.5;
   const kept = pets.filter((pet) => pet.featureId.endsWith(cat ? ":cat" : ":dog"));
@@ -212,15 +230,25 @@ export function lostPetQuest(plan: DenseDistrictPlan, seed: number): LostPetPlan
   if (!best) return undefined;
   const { front, park, dog } = best;
   const id = `quest:lost-pet:${plan.settlementId}`;
+  const pet = dog.type.includes("-cat") ? "cat" : "dog";
+  const trail = sidewalkTrail(front.stand, front.block, park, { x: dog.wx / 16, y: dog.wy / 16 });
   return {
     id,
     kind: "lost-pet",
+    name: `Lost ${pet}`,
+    offer: `Find my ${pet}!`,
+    picture: dog.type,
     giver: neighbour(`${id}:giver`, front.stand, seed),
-    petFeatureId: dog.featureId,
-    petType: dog.type,
-    petHome: { wx: dog.wx, wy: dog.wy },
-    trail: sidewalkTrail(front.stand, front.block, park, { x: dog.wx / 16, y: dog.wy / 16 }),
-    yard: frontYard(plan, front),
+    pet: {
+      featureId: dog.featureId,
+      type: dog.type,
+      home: { wx: dog.wx, wy: dog.wy },
+      yard: frontYard(plan, front),
+    },
+    steps: [
+      { do: "call", spot: { who: "pet" }, trail, line: "Follow the paws!" },
+      { do: "home", spot: { who: "giver" }, trail: [], line: `Bring the ${pet} home!` },
+    ],
   };
 }
 
@@ -277,7 +305,7 @@ export function deliveryQuest(
   plan: DenseDistrictPlan,
   seed: number,
   lost = lostPetQuest(plan, seed),
-): DeliveryPlan | undefined {
+): QuestPlan | undefined {
   const homes = frontPaths(plan, false).filter(
     ({ stand }) => stand.x * 16 !== lost?.giver.wx || stand.y * 16 !== lost?.giver.wy,
   );
@@ -292,13 +320,24 @@ export function deliveryQuest(
   );
   if (!to) return undefined;
   const id = `quest:delivery:${plan.settlementId}`;
+  const item = shopItem(from.lot.buildingType) ?? "present";
+  const { name } = QUEST_ITEMS[item];
   return {
     id,
     kind: "delivery",
-    item: shopItem(from.lot.buildingType) ?? "present",
+    name: `Deliver ${name.toLowerCase()}`,
+    offer: `${name} for my friend!`,
+    picture: item,
     giver: neighbour(`${id}:giver`, from.stand, seed),
-    recipient: neighbour(`${id}:friend`, to.stand, seed),
-    trail: homeTrail(from, to),
+    handed: item,
+    steps: [
+      {
+        do: "give",
+        spot: { who: "person", actor: neighbour(`${id}:friend`, to.stand, seed) },
+        trail: homeTrail(from, to),
+        line: "Take it to my friend!",
+      },
+    ],
   };
 }
 
@@ -312,8 +351,8 @@ export function deliveryQuest(
 export function fetchQuests(
   plan: DenseDistrictPlan,
   seed: number,
-  delivered = deliveryQuest(plan, seed)?.item,
-): FetchPlan[] {
+  delivered = deliveryQuest(plan, seed)?.handed,
+): QuestPlan[] {
   const doors = frontPaths(plan, false);
   const order = (door: FrontPath) =>
     edgeHash(door.west.x * 16, door.west.y * 16, seed + 7741) +
@@ -321,11 +360,11 @@ export function fetchQuests(
   const shops = doors
     .filter((door) => shopItem(door.lot.buildingType))
     .sort((a, b) => order(a) - order(b));
-  const quests: FetchPlan[] = [];
+  const quests: QuestPlan[] = [];
   const taken = new Set<FrontPath>();
   for (const shop of shops) {
     const item = shopItem(shop.lot.buildingType);
-    if (!item || taken.has(shop) || quests.some((quest) => quest.item === item)) continue;
+    if (!item || taken.has(shop) || quests.some((quest) => quest.picture === item)) continue;
     const keeper: Door = { block: shop.block, stand: shop.west };
     const home = nearby(
       keeper,
@@ -338,15 +377,111 @@ export function fetchQuests(
     if (!home) continue;
     taken.add(shop).add(home);
     const id = `quest:fetch:${plan.settlementId}:${item}`;
+    const { name } = QUEST_ITEMS[item];
+    const trail = homeTrail({ block: home.block, stand: home.west }, keeper);
     quests.push({
       id,
       kind: "fetch",
-      item,
+      name: `Fetch ${name.toLowerCase()}`,
+      offer: `${name}, please!`,
+      picture: item,
       giver: neighbour(`${id}:giver`, home.west, seed),
-      keeper: neighbour(`${id}:keeper`, shop.west, seed),
-      trail: homeTrail({ block: home.block, stand: home.west }, keeper),
+      steps: [
+        {
+          do: "take",
+          spot: { who: "person", actor: neighbour(`${id}:keeper`, shop.west, seed) },
+          item,
+          trail,
+          line: "Go and get it!",
+        },
+        { do: "give", spot: { who: "giver" }, trail, line: "Bring it back!" },
+      ],
     });
     if (quests.length === MAX_FETCHES) break;
   }
   return quests;
+}
+
+/** Whoever lends the ladder, for choice: the fire station, then the salvage office. */
+const LADDER_DOORS = ["civic-fire", "salvage"];
+/** The cat's owner waits this far west and south of the trunk, looking up: far
+ * enough that their speech bubble does not cover the cat. */
+const UNDER_TREE = { x: -2.25, y: 0.75 };
+/** The ladder's trail ends this far south of the trunk, clear of the owner. */
+const TREE_FOOT = 2;
+
+/**
+ * A town's cat in a tree: the owner waits under a park's oak with the park's
+ * cat up in its crown, someone at a door lends a ladder (the fire station where
+ * the town has one), and using it at the tree lets the cat climb down. It needs
+ * a park cat the lost-pet quest has not taken and a door with a free edge;
+ * `others` are the town's quests so far.
+ */
+export function treeRescueQuest(
+  plan: DenseDistrictPlan,
+  seed: number,
+  others: readonly QuestPlan[],
+): QuestPlan | undefined {
+  const pets = settlementPets(plan, seed);
+  const oaks = settlementGreenProps(plan).filter((prop) => prop.propType === "prop-oak-tree");
+  const people = others.flatMap(questActors);
+  const free = (at: Point) => !people.some((p) => p.wx === at.x * 16 && p.wy === at.y * 16);
+  for (const park of plan.blocks) {
+    const cat = pets.find((pet) => pet.featureId === `settlement-pet:${park.id}:cat`);
+    const { minX, minY, maxX, maxY } = park.bounds;
+    const oak = oaks.find(
+      ({ wx, wy }) => wx > minX * 16 && wx < maxX * 16 && wy > minY * 16 && wy < maxY * 16,
+    );
+    if (park.kind !== "park" || !cat || !oak) continue;
+    if (others.some((quest) => quest.pet?.featureId === cat.featureId)) continue;
+    const tree = { x: oak.wx / 16, y: oak.wy / 16 };
+    let lender: { door: FrontPath; stand: Point; score: number } | undefined;
+    for (const door of frontPaths(plan, false)) {
+      const stand = [door.west, door.stand].find(free);
+      if (!stand) continue;
+      const rank = LADDER_DOORS.findIndex((part) => door.lot.buildingType.includes(part));
+      // A ladder's proper home first, then the nearest door.
+      const score =
+        (rank < 0 ? LADDER_DOORS.length : rank) * 1000 +
+        Math.abs(stand.x - tree.x) +
+        Math.abs(stand.y - tree.y);
+      if (!lender || score < lender.score) lender = { door, stand, score };
+    }
+    if (!lender) continue;
+    const id = `quest:tree:${plan.settlementId}`;
+    const trail = parkSideTrail(lender.stand, lender.door.block, park, {
+      x: tree.x,
+      y: tree.y + TREE_FOOT,
+    });
+    return {
+      id,
+      kind: "tree-rescue",
+      name: "Cat in a tree",
+      offer: "My cat is stuck!",
+      picture: cat.type,
+      giver: neighbour(`${id}:giver`, { x: tree.x + UNDER_TREE.x, y: tree.y + UNDER_TREE.y }, seed),
+      pet: {
+        featureId: cat.featureId,
+        type: cat.type,
+        home: { wx: cat.wx, wy: cat.wy },
+        tree: { wx: oak.wx, wy: oak.wy },
+      },
+      steps: [
+        {
+          do: "take",
+          spot: { who: "person", actor: neighbour(`${id}:keeper`, lender.stand, seed) },
+          item: "ladder",
+          trail,
+          line: "Get a ladder!",
+        },
+        {
+          do: "use",
+          spot: { who: "place", at: { wx: oak.wx, wy: oak.wy } },
+          trail,
+          line: "Put it by the tree!",
+        },
+      ],
+    };
+  }
+  return undefined;
 }

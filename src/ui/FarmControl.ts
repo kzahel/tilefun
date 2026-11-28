@@ -9,9 +9,11 @@ type PlaceChoice = FarmChoice | QuestChoice;
 
 function targetKey(request: PlaceAction | null | undefined): string {
   return request
-    ? "entityId" in request
-      ? `actor:${request.entityId}`
-      : `prop:${request.propId}`
+    ? "questId" in request
+      ? `quest:${request.questId}:${request.action}`
+      : "entityId" in request
+        ? `actor:${request.entityId}`
+        : `prop:${request.propId}`
     : "";
 }
 

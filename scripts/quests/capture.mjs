@@ -3,10 +3,10 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch] [--out=DIR] [--seed=N]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree] [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
-// `--quest` chooses a lost pet (the default), a delivery or a fetch;
+// `--quest` chooses a lost pet (the default), a delivery, a fetch or a cat in a tree;
 // `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -20,7 +20,8 @@ const option = (name, fallback) =>
 const wanted = option("quest", "pet");
 const present = wanted === "deliver";
 const fetching = wanted === "fetch";
-const kind = present ? "delivery" : fetching ? "fetch" : "lost-pet";
+const rescue = wanted === "tree";
+const kind = present ? "delivery" : fetching ? "fetch" : rescue ? "tree-rescue" : "lost-pet";
 const temp = await mkdtemp(path.join(os.tmpdir(), "tilefun-quest-"));
 const output = path.resolve(option("out", path.join(os.tmpdir(), "tilefun-quest-captures")));
 await mkdir(output, { recursive: true });
@@ -85,18 +86,20 @@ try {
           .filter((q) => q.kind === kind)
           .sort((a, b) => near(a) - near(b));
         const quest = quests.find((q) => q.id === questId) ?? quests[0];
-        const pet = g.stateView.entities.find((e) => e.id === quest?.petId);
+        const pet = g.stateView.entities.find((e) => e.id === quest?.pet?.id);
         return {
           player,
           gems: g.stateView.gemsCollected,
           known: quests.length,
           quest: quest?.id,
-          stage: quest?.stage,
+          progress: quest?.progress,
           giver: quest?.giver,
-          trail: quest?.trail,
-          pet: pet ? { ...pet.position } : (quest?.pet ?? null),
-          friend: quest?.recipient ?? quest?.keeper ?? null,
-          picture: quest?.petType ?? quest?.item,
+          trail: quest?.steps[0]?.trail,
+          pet: pet ? { ...pet.position, wz: pet.wz } : (quest?.pet?.at ?? null),
+          friend: quest?.steps.find((step) => step.spot === "person")?.at ?? null,
+          place: quest?.steps.find((step) => step.spot === "place")?.at ?? null,
+          holder: quest?.holderId ?? null,
+          picture: quest?.picture,
           prompt: document.querySelector(".farm-control:not([hidden])")?.textContent ?? "",
         };
       },
@@ -115,7 +118,7 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText: present ? "Deliver" : fetching ? "Fetch" : "Lost",
+    hasText: present ? "Deliver" : fetching ? "Fetch" : rescue ? "Cat in a tree" : "Lost",
   });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
@@ -159,11 +162,12 @@ try {
     }
     await hold(new Set());
   };
+  /** Wait for the quest's progress: 0 on offer, then one for each step begun. */
   const stage = async (wanted) => {
     await page.waitForFunction(
       ([id, wanted]) =>
-        document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id)?.stage ===
-        wanted,
+        document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id)
+          ?.progress === wanted,
       [questId, wanted],
       { timeout: 15_000 },
     );
@@ -176,8 +180,34 @@ try {
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
   const [, ...trail] = quest.trail;
+  if (rescue) {
+    // The trail runs from the ladder's keeper to the tree.
+    const tree = quest.place;
+    await stage(1);
+    await shoot("3-asked-cat-up-the-tree");
+    for (const point of [...quest.trail].reverse().slice(1, -1)) await walkTo(point);
+    await shoot("4-dotted-trail-to-the-keeper");
+    await walkTo({ wx: quest.friend.wx - 4, wy: quest.friend.wy + 20 });
+    await shoot("5-keeper-and-take-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    await shoot("6-ladder-overhead");
+    for (const point of quest.trail.slice(1, -1)) await walkTo(point);
+    await shoot("7-carrying-it-back");
+    await walkTo(quest.trail.at(-1));
+    await walkTo({ wx: tree.wx + 22, wy: tree.wy + 16 });
+    await shoot("8-tree-and-use-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("9-ladder-up-cat-climbing-down");
+    await page.waitForTimeout(2500);
+    await shoot("10-cat-down-thank-you");
+    await page.waitForTimeout(6000);
+    await shoot("11-afterwards");
+    throw "finished";
+  }
   if (fetching) {
-    await stage("search");
+    await stage(1);
     await shoot("3-asked-grey-question");
     await walkTo(trail[0]);
     await shoot("4-dotted-trail-and-keeper-arrow");
@@ -185,18 +215,18 @@ try {
     await walkTo({ wx: quest.friend.wx - 4, wy: quest.friend.wy + 20 });
     await shoot("5-keeper-and-take-prompt");
     await page.keyboard.press("KeyE");
-    await stage("return");
+    await stage(2);
     await shoot("6-in-hand-and-home-arrow");
     for (const point of [...quest.trail].reverse().slice(1, -1)) await walkTo(point);
     await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
     await shoot("7-home-and-give-prompt");
     await page.keyboard.press("KeyE");
-    await stage("done");
+    await stage(3);
     await shoot("8-thank-you-and-gems");
     throw "finished";
   }
   if (present) {
-    await stage("return");
+    await stage(1);
     await shoot("3-present-in-hand");
     await walkTo(trail[0]);
     await shoot("4-dotted-trail-and-friend-arrow");
@@ -205,13 +235,13 @@ try {
     await walkTo({ wx: quest.friend.wx - 4, wy: quest.friend.wy + 20 });
     await shoot("6-friend-and-give-prompt");
     await page.keyboard.press("KeyE");
-    await stage("done");
+    await stage(2);
     await shoot("7-thank-you-and-gems");
     await page.waitForTimeout(6000);
     await shoot("8-afterwards");
     throw "finished";
   }
-  await stage("search");
+  await stage(1);
   await shoot("3-accepted-grey-question");
   await walkTo(trail[0]);
   await walkTo({ wx: trail[0].wx + 150, wy: trail[0].wy });
@@ -224,12 +254,12 @@ try {
   }
   await shoot("5-lost-dog-found");
   await page.keyboard.press("KeyE");
-  await stage("return");
+  await stage(2);
   await shoot("6-following-heart-and-home-arrow");
   for (const point of [...quest.trail].reverse().slice(1, -1)) await walkTo(point);
   await shoot("7-nearly-home");
   await walkTo({ wx: quest.giver.wx - 8, wy: quest.giver.wy + 22 });
-  await stage("done");
+  await stage(3);
   await shoot("8-thank-you-and-gems");
   await page.waitForTimeout(6000);
   await shoot("9-afterwards");

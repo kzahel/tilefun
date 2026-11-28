@@ -2,6 +2,7 @@ import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { gap } from "../shared/gap.js";
 import { faunaProfile } from "./Fauna.js";
 import { restoreFaunaPose, settleFauna } from "./faunaInteractions.js";
+import { tendTreedPet } from "./TreedPet.js";
 import type { WildlifeEnvironment } from "./WildlifeEnvironment.js";
 
 /** A found pet joins a walker this close, and stays with them out to `RETAIN`. */
@@ -215,22 +216,32 @@ export function leadPet(
   return true;
 }
 
+/** A quest pet's part now (`RealmQuests.petRole`). */
+type PetRole =
+  | { part: "led" | "sought" }
+  | { part: "treed"; tree: PositionComponent; down: boolean };
+
 /**
  * Quest pets trust people. A `led` pet follows (see `leadPet`); a `sought` one
  * keeps its ordinary life but holds still instead of bolting when someone walks
- * up to it. Returns true while the quest owns the animal's decisions.
+ * up to it; a `treed` one waits in its tree and climbs down when it may (see
+ * `tendTreedPet`), calling `landed` on the ground. Returns true while the quest
+ * owns the animal's decisions.
  */
 export function tendQuestPet(
-  role: "led" | "sought" | undefined,
+  role: PetRole | undefined,
   pet: Entity,
   players: readonly Entity[],
   environment: WildlifeEnvironment,
   cancelWork: () => void,
+  landed: () => void,
   dt?: number,
 ): boolean {
-  if (role === "led") return leadPet(pet, players, environment, cancelWork, dt);
+  if (role?.part === "led") return leadPet(pet, players, environment, cancelWork, dt);
+  if (role?.part === "treed")
+    return tendTreedPet(pet, role.tree, role.down, environment, cancelWork, landed, dt);
   const ai = pet.fauna;
-  if (role === "sought" && ai && (ai.alarmFrom || ai.state === "startle")) {
+  if (role?.part === "sought" && ai && (ai.alarmFrom || ai.state === "startle")) {
     delete ai.alarmFrom;
     settleFauna(pet);
   }

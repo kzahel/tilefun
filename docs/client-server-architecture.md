@@ -187,7 +187,8 @@ game since 5-ii).
 Quest progress is shared realm state: `sync-quests` carries every quest the realm
 knows whenever one changes; game and lab replicas apply it with the stream's
 other sync messages (`RemoteStateView.applyMessage`). Quest prompts
-travel as `farm-action` requests. See [quests](topics/quests.md).
+travel as `farm-action` requests that name their quest (`quest-accept`,
+`quest-step`). See [quests](topics/quests.md).
 
 [RequestBroker](../src/client/RequestBroker.ts) correlates request IDs with the
 response mapping in [requests.ts](../src/shared/requests.ts), checks response

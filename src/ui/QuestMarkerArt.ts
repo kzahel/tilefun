@@ -1,10 +1,16 @@
 import { PIXEL_SCALE } from "../config/constants.js";
-import { isQuestItem, type QuestItem, type QuestView, questPicture } from "../quests/Quest.js";
-import type { QuestMarker, QuestPaw } from "./QuestMarkers.js";
+import {
+  isQuestItem,
+  type QuestItem,
+  type QuestView,
+  questStepNow,
+  questWants,
+} from "../quests/Quest.js";
+import type { QuestHeld, QuestMarker, QuestPaw } from "./QuestMarkers.js";
 
 /**
  * Quest marks on the UI canvas: the ! and ? over actors, edge arrows toward
- * off-screen targets, paw prints, trail dots, carried items and the tracker chip. Shapes are drawn rather
+ * off-screen targets, paw prints, trail dots, carried and used items and the tracker chip. Shapes are drawn rather
  * than taken from an emoji font, so every device shows the same picture.
  */
 
@@ -180,6 +186,11 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
     to.oval(0, -0.3, 0.24, 0.24, "#aeb8c2");
     to.rect(-0.08, -0.6, 0.16, 0.3, "#14251e");
   },
+  // A wooden ladder: two rails and five rungs, tall and narrow.
+  ladder(_ctx, to) {
+    for (const y of [-0.38, -0.19, 0, 0.19, 0.38]) to.rect(-0.2, y - 0.03, 0.4, 0.06, "#f0c070");
+    for (const x of [-0.24, 0.16]) to.rect(x, -0.5, 0.08, 1, "#d9903d", 0.03);
+  },
 };
 
 /** A carried item's picture centred on (x, y), `size` across. */
@@ -192,6 +203,21 @@ function item(ctx: Ctx, type: QuestItem, x: number, y: number, size: number) {
   ctx.strokeStyle = INK;
   ITEM_ART[type](ctx, shapes(ctx));
   ctx.restore();
+}
+
+/**
+ * Carried and used things in the world, scaled with it: one held up over a
+ * player's head (a ladder on its side), or standing where it was used (a ladder
+ * leaning on its tree).
+ */
+export function drawQuestHeld(ctx: Ctx, held: readonly QuestHeld[], time: number): void {
+  for (const { item: type, x, y, size, standing } of held) {
+    ctx.save();
+    ctx.translate(x, standing ? y : y + Math.sin(time * 6) * size * 0.03);
+    if (type === "ladder") ctx.rotate(standing ? 0.14 : Math.PI / 2 - 0.12);
+    item(ctx, type, 0, 0, size);
+    ctx.restore();
+  }
 }
 
 /** A trail dot where something is carried: gold, small enough to read as a path. */
@@ -325,22 +351,35 @@ export function drawQuestTracker(
     height = 60,
     y = top + height / 2;
   badge(ctx, centre, y, width, height, GOLD);
-  icon(ctx, drawPet, questPicture(quest), centre - 28, y, 80);
+  icon(ctx, drawPet, questWants(quest), centre - 28, y, 80);
+  const step = questStepNow(quest)?.do;
   if (thanks) heart(ctx, centre + 46, y + 2, 30);
-  else if (quest.stage === "search") glyph(ctx, "?", centre + 46, y + 1, 36, GOLD);
+  else if (step === "take" || step === "call") glyph(ctx, "?", centre + 46, y + 1, 36, GOLD);
   else {
-    // Home: an arrow to a little house.
     glyph(ctx, "➜", centre + 24, y + 1, 20, GOLD);
-    ctx.beginPath();
-    ctx.moveTo(centre + 38, y + 1);
-    ctx.lineTo(centre + 51, y - 12);
-    ctx.lineTo(centre + 64, y + 1);
-    ctx.closePath();
-    ctx.rect(centre + 41, y + 1, 20, 12);
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.fillStyle = GOLD;
+    ctx.beginPath();
+    if (step === "use") {
+      // To its place: a little tree.
+      ctx.rect(centre + 48, y + 2, 6, 12);
+      ctx.stroke();
+      ctx.fillStyle = "#b9763a";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(centre + 51, y - 4, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#4caf6a";
+    } else {
+      // Home: a little house.
+      ctx.moveTo(centre + 38, y + 1);
+      ctx.lineTo(centre + 51, y - 12);
+      ctx.lineTo(centre + 64, y + 1);
+      ctx.closePath();
+      ctx.rect(centre + 41, y + 1, 20, 12);
+      ctx.stroke();
+      ctx.fillStyle = GOLD;
+    }
     ctx.fill();
   }
   ctx.restore();

@@ -1,16 +1,28 @@
 import type { GameContext } from "../core/GameScene.js";
 import { Direction } from "../entities/Entity.js";
-import { type QuestStage, type QuestView, questChoice, questLines } from "../quests/Quest.js";
+import {
+  QUEST_THANKS,
+  type QuestView,
+  questChoice,
+  questDone,
+  questStepNow,
+} from "../quests/Quest.js";
 import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import {
   type DrawPet,
+  drawQuestHeld,
   drawQuestMarkers,
   drawQuestTracker,
   PET_ASPECT,
   TRACKER_WIDTH,
 } from "../ui/QuestMarkerArt.js";
-import { collectQuestMarkers, collectQuestPaws, questTrackers } from "../ui/QuestMarkers.js";
+import {
+  collectQuestHeld,
+  collectQuestMarkers,
+  collectQuestPaws,
+  questTrackers,
+} from "../ui/QuestMarkers.js";
 import { faunaProfile } from "../wildlife/Fauna.js";
 
 const THANKS_SECONDS = 5;
@@ -43,13 +55,9 @@ function petPicture(gc: GameContext, petType: string, to: Parameters<DrawPet>[1]
     },
   ]);
 }
-/** Rising notes on the pickup chime: one to accept a search, two for a find or a
- * present in hand, a run for the reward. */
-const CHIMES: Record<Exclude<QuestStage, "offer">, readonly number[]> = {
-  search: [0.84],
-  return: [1.12, 1.5],
-  done: [1, 1.26, 1.5, 2],
-};
+/** Rising notes on the pickup chime: one to set off looking, two for something
+ * in hand or at heel, a run for the reward. */
+const CHIMES = { look: [0.84], have: [1.12, 1.5], done: [1, 1.26, 1.5, 2] } as const;
 
 function chime(gc: GameContext, pitches: readonly number[]): void {
   const buffer = gc.audioManager.getBuffer("gem_pickup");
@@ -74,7 +82,7 @@ function speak(text: string): void {
  * lost pet's calls, and each view's markers, paw prints and tracker chip.
  */
 class QuestPlay {
-  private readonly stages = new Map<string, QuestStage>();
+  private readonly progress = new Map<string, number>();
   private thanks: { quest: QuestView; until: number } | undefined;
   /** The offer already read aloud on this approach. */
   private heard: string | undefined;
@@ -96,23 +104,30 @@ class QuestPlay {
       this.quietUntil = gc.time.elapsed + OFFER_REPEAT_SECONDS;
     }
     this.heard = offered;
-    // A new realm's quests are met without fanfare.
-    if (!quests.length) this.stages.clear();
-    for (const quest of quests) {
-      const before = this.stages.get(quest.id);
-      this.stages.set(quest.id, quest.stage);
-      if (before === undefined || before === quest.stage || quest.stage === "offer") continue;
-      chime(gc, CHIMES[quest.stage]);
-      // A found pet has just been called; every other step says its line.
-      if (quest.kind !== "lost-pet" || quest.stage !== "return")
-        speak(questLines(quest)[quest.stage]);
-      if (quest.stage === "done") this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
-    }
+    this.announce(gc, quests);
     if (this.thanks && gc.time.elapsed >= this.thanks.until) this.thanks = undefined;
-    // A pet that is still lost barks as often as its voice allows.
-    const lost = quests.find((quest) => quest.kind === "lost-pet" && quest.stage === "search");
-    if (lost?.kind === "lost-pet" && lost.petId !== undefined)
-      gc.audioManager.hurryAnimalCall(lost.petId);
+    // A pet that is still lost, or stuck up a tree, calls as often as its voice allows.
+    for (const quest of quests) {
+      const waiting = questStepNow(quest)?.do === "call" || (quest.pet?.treed && !questDone(quest));
+      if (waiting && quest.pet?.id !== undefined) gc.audioManager.hurryAnimalCall(quest.pet.id);
+    }
+  }
+
+  /** A chime and the new step's line for each quest that has moved on. */
+  private announce(gc: GameContext, quests: readonly QuestView[]): void {
+    // A new realm's quests are met without fanfare.
+    if (!quests.length) this.progress.clear();
+    for (const quest of quests) {
+      const before = this.progress.get(quest.id);
+      this.progress.set(quest.id, quest.progress);
+      if (before === undefined || quest.progress <= before) continue;
+      const step = questStepNow(quest);
+      const looking = step?.do === "take" || step?.do === "call";
+      chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
+      // A found pet has just been called; every other step says its line.
+      if (step?.do !== "home") speak(step?.line ?? QUEST_THANKS);
+      if (!step) this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
+    }
   }
 
   /** One view's quest overlays, drawn inside its region: world markers in a
@@ -122,12 +137,18 @@ class QuestPlay {
     const quests = stateView.quests;
     // A quest finished moments ago keeps its chip, with a heart, beside those under way.
     const tracked = [...(this.thanks ? [this.thanks.quest] : []), ...questTrackers(quests)];
-    if (!tracked.length && quests.every((quest) => quest.stage === "done")) return;
+    if (!tracked.length && quests.every(questDone)) return;
     const drawPet: DrawPet = (petType, to) => petPicture(gc, petType, to);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     // Markers are placed through the fixed camera, as player markers are.
     if (!view.drawn3d) {
+      const thanked = this.thanks?.quest.id;
+      drawQuestHeld(
+        ctx,
+        collectQuestHeld(view.camera, quests, stateView.entities, alpha, thanked),
+        gc.time.elapsed,
+      );
       const body =
         view.seat === 0 ? stateView.presentedPlayerEntity : presentedSeatBody(session, view.seat);
       const viewer =
@@ -136,14 +157,7 @@ class QuestPlay {
           : { wx: view.camera.x, wy: view.camera.y };
       drawQuestMarkers(
         ctx,
-        collectQuestMarkers(
-          view.camera,
-          quests,
-          stateView.entities,
-          viewer,
-          alpha,
-          this.thanks?.quest.id,
-        ),
+        collectQuestMarkers(view.camera, quests, stateView.entities, viewer, alpha, thanked),
         collectQuestPaws(view.camera, quests),
         drawPet,
         gc.time.elapsed,

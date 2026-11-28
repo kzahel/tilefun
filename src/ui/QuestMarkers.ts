@@ -1,13 +1,22 @@
+import { PIXEL_SCALE } from "../config/constants.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
-import { type QuestView, questPicture, questTargetAt, questTargetId } from "../quests/Quest.js";
+import {
+  type QuestItem,
+  type QuestView,
+  questCarried,
+  questDone,
+  questOffered,
+  questStepNow,
+  questWants,
+} from "../quests/Quest.js";
 import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpolation.js";
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
 import { gap } from "../shared/gap.js";
 
-/** Edge marks keep clear of the buttons along the top and the hotbar and touch
- * buttons along the bottom. */
-const INSET = { side: 34, top: 84, bottom: 132 } as const;
+/** Edge marks keep clear of the buttons and tracker chips along the top and the
+ * hotbar and touch buttons along the bottom. */
+const INSET = { side: 34, top: 100, bottom: 132 } as const;
 /** A quest on offer points itself out from this far away. */
 const OFFER_RANGE = 3200;
 /** Close to a giver, the ! opens into a picture of what is lost. */
@@ -15,6 +24,14 @@ const BUBBLE_RANGE = 110;
 const PAW_SPACING = 26;
 const GIVER_HEAD = 36;
 const PET_HEAD = 24;
+/** A place's mark sits low: at a tree's trunk, under whoever is up in its crown. */
+const PLACE_HEAD = 8;
+/** What is carried is held up just over the player's head: their appearance's
+ * frame height, since a classic player is half as tall as a person. */
+const heldHeight = (holder: Entity) =>
+  Math.min(40, Math.max(16, holder.sprite?.spriteHeight ?? 32)) + 4;
+/** A used thing stands beside its place: a ladder east of the trunk, where the pet climbs down. */
+const STOOD = { dx: 15, dy: 2, z: 17 };
 
 /** `!` a quest or the lost pet, `?` where to bring it; grey while there is nothing to hand in. */
 export interface QuestMarker {
@@ -80,53 +97,56 @@ function place(view: RenderView, [target, mark, edge]: Placed): QuestMarker | un
 
 const GOLD_HEART: Mark = { glyph: "heart", tone: "gold" };
 
-/** One quest's marks for its stage. An absent entity is out of this replica's view. */
+/** One quest's marks for the step it has reached. An absent entity is out of this replica's view. */
 function questMarks(
   quest: QuestView,
-  giverEntity: Entity | undefined,
-  targetEntity: Entity | undefined,
+  find: (id: number | undefined) => Entity | undefined,
   viewer: PositionComponent,
   alpha: number,
 ): Placed[] {
-  const giver = giverEntity
-    ? head(giverEntity, GIVER_HEAD, alpha)
-    : { ...quest.giver, z: GIVER_HEAD };
-  // The pet, the friend something is for, or the keeper who has it.
-  const height = quest.kind === "lost-pet" ? PET_HEAD : GIVER_HEAD;
-  const target = targetEntity
-    ? head(targetEntity, height, alpha)
-    : { ...questTargetAt(quest), z: height };
-  const picture = questPicture(quest);
-  switch (quest.stage) {
-    case "offer": {
-      const distance = gap(viewer, quest.giver);
-      const near = distance <= BUBBLE_RANGE && !!giverEntity;
-      const mark: Mark = near
-        ? { glyph: "?", tone: "gold", picture, bubble: true }
-        : { glyph: "!", tone: "gold" };
-      return [[giver, mark, distance <= OFFER_RANGE]];
-    }
-    case "search":
+  const over = (entity: Entity | undefined, at: PositionComponent, height: number): Anchor =>
+    entity ? head(entity, height, alpha) : { ...at, z: height };
+  const giverEntity = find(quest.giverId);
+  const giver = over(giverEntity, quest.giver, GIVER_HEAD);
+  const petEntity = find(quest.pet?.id);
+  const hearted = (entity: Entity | undefined, height: number): Placed[] =>
+    entity ? [[head(entity, height, alpha), GOLD_HEART, false]] : [];
+  if (questOffered(quest)) {
+    const distance = gap(viewer, quest.giver);
+    const near = distance <= BUBBLE_RANGE && !!giverEntity;
+    const mark: Mark = near
+      ? { glyph: "?", tone: "gold", picture: quest.picture, bubble: true }
+      : { glyph: "!", tone: "gold" };
+    return [[giver, mark, distance <= OFFER_RANGE]];
+  }
+  const step = questStepNow(quest);
+  if (!step) {
+    // Done: hearts over everyone the quest ended with.
+    const last = quest.steps.at(-1);
+    const friend = last?.spot === "person" ? find(last.actorId) : undefined;
+    return [
+      ...hearted(giverEntity, GIVER_HEAD),
+      ...hearted(friend, GIVER_HEAD),
+      ...hearted(petEntity, PET_HEAD),
+    ];
+  }
+  const height = step.spot === "pet" ? PET_HEAD : step.spot === "place" ? PLACE_HEAD : GIVER_HEAD;
+  const spot = step.spot === "giver" ? giver : over(find(step.actorId), step.at, height);
+  switch (step.do) {
+    case "take":
+    case "call":
       // On screen the pet or keeper is marked itself; off screen the picture shows the way.
       return [
         ...(giverEntity ? [[giver, { glyph: "?", tone: "grey" }, false] as const] : []),
-        [target, { glyph: "!", tone: "gold", picture }, true],
+        [spot, { glyph: "!", tone: "gold", picture: questWants(quest) }, true],
       ];
-    case "return":
-      // A delivery goes to the friend; a fetched thing goes back to the giver, and
-      // a found pet goes home with a heart overhead.
-      if (quest.kind === "delivery") return [[target, { glyph: "?", tone: "gold" }, true]];
-      return [
-        [giver, { glyph: "?", tone: "gold" }, true],
-        ...(targetEntity && quest.kind === "lost-pet"
-          ? [[target, GOLD_HEART, false] as const]
-          : []),
-      ];
-    case "done":
-      return [
-        ...(giverEntity ? [[giver, GOLD_HEART, false] as const] : []),
-        ...(targetEntity ? [[target, GOLD_HEART, false] as const] : []),
-      ];
+    case "give":
+    case "use":
+      // What is carried goes to the friend, back to the giver, or to its place.
+      return [[spot, { glyph: "?", tone: "gold" }, true]];
+    case "home":
+      // A found pet goes home with a heart overhead.
+      return [[giver, { glyph: "?", tone: "gold" }, true], ...hearted(petEntity, PET_HEAD)];
   }
 }
 
@@ -145,19 +165,17 @@ export function collectQuestMarkers(
     view.viewportHeight <= (INSET.top + INSET.bottom) * 1.5
   )
     return [];
-  const find = (id: number | undefined) =>
-    id === undefined ? undefined : entities.find((e) => e.id === id);
+  const find = finder(entities);
   const markers: QuestMarker[] = [];
   // Of the offers that are off screen, only the nearest points itself out: a
   // town's offers lie the same way from afar and would stack on the edge.
   let offer: { marker: QuestMarker; distance: number } | undefined;
   for (const quest of quests) {
-    if (quest.stage === "done" && quest.id !== thanked) continue;
-    const target = find(questTargetId(quest));
-    for (const placed of questMarks(quest, find(quest.giverId), target, viewer, alpha)) {
+    if (questDone(quest) && quest.id !== thanked) continue;
+    for (const placed of questMarks(quest, find, viewer, alpha)) {
       const marker = place(view, placed);
       if (!marker) continue;
-      if (quest.stage !== "offer" || !marker.offscreen) markers.push(marker);
+      if (!questOffered(quest) || !marker.offscreen) markers.push(marker);
       else {
         const distance = gap(viewer, quest.giver);
         if (!offer || distance < offer.distance) offer = { marker, distance };
@@ -202,22 +220,72 @@ function trailMarks(view: RenderView, trail: readonly PositionComponent[], dot: 
   return marks;
 }
 
-/** Trail marks: paw prints toward a pet still being searched for, dots along the
- * way something is fetched or carried. */
+/** Trail marks for each quest's current step: paw prints toward a pet being
+ * called, dots along the way something is fetched, carried or used. */
 export function collectQuestPaws(view: RenderView, quests: readonly QuestView[]): QuestPaw[] {
   return quests.flatMap((quest) => {
-    const dot = quest.kind !== "lost-pet";
-    // Paws only lead to a lost pet; dots lead both there and back.
-    const shown = quest.stage === "search" || (dot && quest.stage === "return");
-    return shown ? trailMarks(view, quest.trail, dot) : [];
+    const step = questStepNow(quest);
+    return step ? trailMarks(view, step.trail, step.do !== "call") : [];
   });
 }
+
+/** A carried or used thing drawn in the world: `size` is its height on screen. */
+export interface QuestHeld {
+  item: QuestItem;
+  x: number;
+  y: number;
+  size: number;
+  /** Standing where it was used, rather than held overhead. */
+  standing?: true;
+}
+
+/**
+ * What is seen of the things quests carry: each one over the head of the player
+ * who holds it, and a thing just used standing at its place (a ladder against
+ * its tree) while its quest goes on or is being thanked.
+ */
+export function collectQuestHeld(
+  view: RenderView,
+  quests: readonly QuestView[],
+  entities: readonly Entity[],
+  alpha: number,
+  thanked?: string,
+): QuestHeld[] {
+  const find = finder(entities);
+  const scale = PIXEL_SCALE * view.zoom;
+  const held: QuestHeld[] = [];
+  for (const quest of quests) {
+    const item = questCarried(quest);
+    const holder = item && find(quest.holderId);
+    if (item && holder) {
+      const { sx, sy } = projectWorld(view, ...xyz(head(holder, heldHeight(holder), alpha)));
+      held.push({ item, x: sx, y: sy, size: (item === "ladder" ? 22 : 12) * scale });
+    }
+    if (questDone(quest) && quest.id !== thanked) continue;
+    // The last step done, if it stood something up at its place.
+    const used = questOffered(quest) ? -1 : Math.min(quest.progress, quest.steps.length + 1) - 2;
+    const step = quest.steps[used];
+    const stood = step?.do === "use" ? questCarried({ ...quest, progress: used + 1 }) : undefined;
+    if (!step || !stood) continue;
+    const { sx, sy } = projectWorld(view, step.at.wx + STOOD.dx, step.at.wy + STOOD.dy, STOOD.z);
+    held.push({ item: stood, x: sx, y: sy, size: STOOD.z * 2 * scale, standing: true });
+  }
+  return held;
+}
+
+const xyz = ({ wx, wy, z }: Anchor) => [wx, wy, z] as const;
+const finder = (entities: readonly Entity[]) => (id: number | undefined) =>
+  id === undefined ? undefined : entities.find((e) => e.id === id);
 
 /** The quests under way, one tracker chip each: those with something in hand
  * or at heel first, then those still looking. */
 export function questTrackers(quests: readonly QuestView[]): QuestView[] {
+  const bringing = (quest: QuestView) => {
+    const step = questStepNow(quest);
+    return step && step.do !== "take" && step.do !== "call";
+  };
   return [
-    ...quests.filter((quest) => quest.stage === "return"),
-    ...quests.filter((quest) => quest.stage === "search"),
+    ...quests.filter((quest) => bringing(quest)),
+    ...quests.filter((quest) => questStepNow(quest) && !bringing(quest)),
   ];
 }

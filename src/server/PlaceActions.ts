@@ -13,6 +13,6 @@ export function performPlaceAction(
   session: PlayerSession,
   request: FarmRequest | QuestRequest,
 ): void {
-  if (isQuest(request)) realm.quests.perform(session, request.action, request.entityId);
+  if (isQuest(request)) realm.quests.perform(session, request.action, request.questId);
   else performFarmAction(realm, session, request);
 }

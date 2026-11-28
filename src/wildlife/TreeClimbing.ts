@@ -63,7 +63,12 @@ export function canopyClimbGrip(tree: ClimbTree, halfWidth: number) {
 }
 
 /** Climb outside the solid canopy, step over its lip, then settle onto it. */
-function canopyClimbPoint(tree: ClimbTree, fraction: number, down: boolean, halfWidth: number) {
+export function canopyClimbPoint(
+  tree: ClimbTree,
+  fraction: number,
+  down: boolean,
+  halfWidth: number,
+) {
   const t = down ? 1 - fraction : fraction;
   const grip = canopyClimbGrip(tree, halfWidth);
   const step = Math.max(0, Math.min(1, (t - 0.72) / 0.22));

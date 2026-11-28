@@ -11999,7 +11999,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:169"
+          "source": "src/server/RealmWildlife.ts:170"
         },
         {
           "system": "Gameplay",
@@ -12971,7 +12971,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:171"
+          "source": "src/server/RealmWildlife.ts:172"
         },
         {
           "system": "Gameplay",
@@ -13100,6 +13100,10 @@
           "source": "src/generation/regional/SettlementPets.ts:47"
         },
         {
+          "system": "World generation",
+          "source": "src/generation/regional/TownQuests.ts:426"
+        },
+        {
           "system": "Gameplay",
           "source": "src/scenarios/AnimalWorkRecipe.ts:26"
         },
@@ -13145,7 +13149,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:171"
+          "source": "src/server/RealmWildlife.ts:172"
         },
         {
           "system": "Gameplay",
@@ -31591,7 +31595,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:237"
+          "source": "src/generation/regional/TownQuests.ts:265"
         },
         {
           "system": "Interiors",
@@ -33537,7 +33541,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:169"
+          "source": "src/server/RealmWildlife.ts:170"
         },
         {
           "system": "Gameplay",
@@ -41527,7 +41531,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:171"
+          "source": "src/server/RealmWildlife.ts:172"
         },
         {
           "system": "Gameplay",
@@ -41660,6 +41664,10 @@
           "source": "src/generation/regional/SettlementPets.ts:47"
         },
         {
+          "system": "World generation",
+          "source": "src/generation/regional/TownQuests.ts:426"
+        },
+        {
           "system": "Gameplay",
           "source": "src/scenarios/AnimalWorkRecipe.ts:26"
         },
@@ -41705,7 +41713,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:171"
+          "source": "src/server/RealmWildlife.ts:172"
         },
         {
           "system": "Gameplay",

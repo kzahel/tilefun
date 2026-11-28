@@ -1,16 +1,20 @@
 import { expect, it } from "vitest";
 import type { OverviewResult } from "../generation/Overview.js";
-import type { QuestStage, QuestView } from "../quests/Quest.js";
+import type { QuestView } from "../quests/Quest.js";
 import { withoutFinishedQuests } from "./WorldMapVenues.js";
 
-const quest = (id: string, stage: QuestStage): QuestView => ({
+/** Two steps: on offer at 0, done at 3. */
+const quest = (id: string, progress: number): QuestView => ({
   id,
   kind: "lost-pet",
-  stage,
+  offer: "Find my dog!",
+  picture: "wildlife-dog-provisional-v1",
+  progress,
   giver: { wx: 0, wy: 0 },
-  petType: "wildlife-dog-provisional-v1",
-  pet: { wx: 0, wy: 0 },
-  trail: [],
+  steps: [
+    { do: "call", spot: "pet", at: { wx: 0, wy: 0 }, trail: [], line: "" },
+    { do: "home", spot: "giver", at: { wx: 0, wy: 0 }, trail: [], line: "" },
+  ],
 });
 
 it("takes a finished quest off the map and keeps every other destination", () => {
@@ -21,10 +25,10 @@ it("takes a finished quest off the map and keeps every other destination", () =>
   ];
   const result = { outings } as OverviewResult;
   expect(withoutFinishedQuests(result)).toBe(result);
-  expect(withoutFinishedQuests(result, [quest("quest:lost-pet:a", "search")])).toBe(result);
+  expect(withoutFinishedQuests(result, [quest("quest:lost-pet:a", 1)])).toBe(result);
   const after = withoutFinishedQuests(result, [
-    quest("quest:lost-pet:a", "done"),
-    quest("quest:lost-pet:b", "return"),
+    quest("quest:lost-pet:a", 3),
+    quest("quest:lost-pet:b", 2),
   ]);
   expect(after.outings?.map((place) => place.id)).toEqual(["quest:lost-pet:b", "town:a:play"]);
 });
