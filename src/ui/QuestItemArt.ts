@@ -87,6 +87,11 @@ function fireCircle(to: Shapes) {
   to.oval(0, 0.4, 0.14, 0.075, "#9a9a90");
 }
 
+function digHole(to: Shapes) {
+  to.oval(0, 0.37, 0.48, 0.13, "#d9ae70");
+  to.oval(0, 0.34, 0.34, 0.07, "#815a3b");
+}
+
 /** Fluffy stuffing sticks out of the torn sleeve; the mended arm has a white wrap. */
 function teddy(ctx: Ctx, to: Shapes, bandaged: boolean) {
   const fur = "#bc7746";
@@ -450,6 +455,74 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
     to.rect(-0.36, -0.43, 0.72, 0.79, "#347fc0", 0.14);
     to.rect(-0.24, -0.28, 0.48, 0.29, "#c2edf5", 0.05);
     for (const x of [-0.2, 0.2]) to.oval(x, 0.16, 0.064, 0.064, "#ffe5a1");
+  },
+  "treasure-map"(_ctx, to) {
+    to.path(
+      [
+        [-0.45, -0.34],
+        [-0.14, -0.42],
+        [0.14, -0.31],
+        [0.45, -0.39],
+        [0.43, 0.34],
+        [0.14, 0.42],
+        [-0.14, 0.3],
+        [-0.43, 0.39],
+      ],
+      "#ffe3a3",
+    );
+    to.oval(-0.28, -0.12, 0.045, 0.04, "#a37742");
+    to.oval(-0.12, 0.05, 0.045, 0.04, "#a37742");
+    to.oval(0.03, 0.15, 0.045, 0.04, "#a37742");
+    to.oval(0.24, 0.05, 0.14, 0.13, "#cc5039");
+  },
+  "sand-x"(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-0.38, -0.28);
+    ctx.lineTo(0.38, 0.28);
+    ctx.moveTo(-0.38, 0.28);
+    ctx.lineTo(0.38, -0.28);
+    ctx.lineCap = "round";
+    ctx.lineWidth = 0.23;
+    ctx.stroke();
+    ctx.lineWidth = 0.14;
+    ctx.strokeStyle = "#f06948";
+    ctx.stroke();
+  },
+  "dug-shell"(_ctx, to) {
+    digHole(to);
+    for (const x of [-0.24, 0.24]) to.oval(x, -0.07, 0.16, 0.18, "#e58c8c");
+    to.oval(0, -0.16, 0.21, 0.22, "#ffd3b6");
+    to.path(
+      [
+        [-0.31, 0.02],
+        [0.31, 0.02],
+        [0.14, 0.29],
+        [-0.14, 0.29],
+      ],
+      "#f7a999",
+    );
+  },
+  "dug-bottle"(ctx, to) {
+    digHole(to);
+    ctx.rotate(0.3);
+    to.rect(-0.11, -0.42, 0.22, 0.26, "#82d4b1", 0.03);
+    to.rect(-0.22, -0.22, 0.44, 0.5, "#57b79d", 0.09);
+    to.rect(-0.125, -0.48, 0.25, 0.12, "#be8650", 0.03);
+    to.rect(-0.15, -0.08, 0.3, 0.16, "#f6e4bc", 0.02);
+  },
+  "dug-chest"(_ctx, to) {
+    digHole(to);
+    to.rect(-0.43, -0.46, 0.86, 0.4, "#ad6733", 0.1);
+    to.rect(-0.34, -0.37, 0.68, 0.27, "#60381f", 0.05);
+    to.rect(-0.45, -0.14, 0.9, 0.53, "#c17636", 0.06);
+    for (const x of [-0.34, 0.26]) to.rect(x, -0.14, 0.08, 0.53, "#f4bc59", 0.01);
+    for (const [x, y] of [
+      [-0.22, -0.16],
+      [0, -0.23],
+      [0.21, -0.15],
+    ] as const)
+      to.oval(x, y, 0.12, 0.09, "#ffda61");
+    to.rect(-0.09, 0.02, 0.18, 0.18, "#f8cb59", 0.02);
   },
 };
 

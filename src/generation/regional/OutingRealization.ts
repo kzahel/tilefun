@@ -2,6 +2,7 @@ import { CHUNK_SIZE_PX } from "../../config/constants.js";
 import type { QuestPlan } from "../../quests/Quest.js";
 import type { Chunk } from "../../world/Chunk.js";
 import { deriveTerrain } from "../deriveTerrain.js";
+import { buriedTreasureQuest } from "./BuriedTreasureQuest.js";
 import { campfireQuest } from "./CampfireQuest.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import { type LeisurePlace, leisureTerrain } from "./LeisurePlaces.js";
@@ -13,15 +14,17 @@ import { intersectingPlacements } from "./VehicleDepotPlanner.js";
 export const inActorChunk = (cx: number, cy: number) => (p: { wx: number; wy: number }) =>
   Math.floor(p.wx / CHUNK_SIZE_PX) === cx && Math.floor(p.wy / CHUNK_SIZE_PX) === cy;
 
-/** An outing stays in its own settlement owner. Only the giver's chunk owns
- * discovery, even when the fire circle or the sticks cross a chunk seam. */
+export const planOutingQuest = (place: LeisurePlace, seed: number) =>
+  campfireQuest(place, seed) ?? buriedTreasureQuest(place, seed);
+
+/** Only the giver's chunk owns discovery, even when the targets cross a seam. */
 export function outingQuests(nature: NaturalLandscape) {
   const plans = new WeakMap<LeisurePlace, QuestPlan | undefined>();
   const at = (cx: number, cy: number) => {
     const bounds = { minX: cx * 16, minY: cy * 16, maxX: (cx + 1) * 16, maxY: (cy + 1) * 16 };
     const quests: QuestPlan[] = [];
-    for (const place of nature.outings.query(bounds)) {
-      if (!plans.has(place)) plans.set(place, campfireQuest(place, nature.world.seed));
+    for (const place of nature.leisure(bounds)) {
+      if (!plans.has(place)) plans.set(place, planOutingQuest(place, nature.world.seed));
       const quest = plans.get(place);
       if (quest && inActorChunk(cx, cy)(quest.giver)) quests.push(quest);
     }

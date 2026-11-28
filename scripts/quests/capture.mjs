@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -38,8 +38,9 @@ const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
 const campfire = wanted === "campfire";
+const treasure = wanted === "buried-treasure";
 const kind =
-  easy || picnic || planting || lanterns || teddy || mail || suitcase || campfire
+  easy || picnic || planting || lanterns || teddy || mail || suitcase || campfire || treasure
     ? wanted
     : present
       ? "delivery"
@@ -82,7 +83,7 @@ try {
   });
   await page.goto(`${origin}/tools.html`);
   const seed = Number(
-    option("seed", suitcase ? "2026" : mail ? "23" : planting || teddy ? "4" : "1"),
+    option("seed", suitcase || treasure ? "2026" : mail ? "23" : planting || teddy ? "4" : "1"),
   );
   const generation = await page.evaluate(async (seed) => {
     const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
@@ -129,6 +130,7 @@ try {
             quest?.steps.find((step) => step.spot === "place" && step.do !== "collect")?.at ?? null,
           holder: quest?.holderId ?? null,
           got: quest?.got ?? 0,
+          ...(kind === "buried-treasure" ? { thingOrder: quest?.thingOrder?.[1] ?? [] } : {}),
           led: quest?.led ?? 0,
           spread: quest?.spread ?? null,
           parts: quest?.steps[0]?.parts ?? [],
@@ -167,8 +169,17 @@ try {
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
     campfire: "Campfire",
+    "buried-treasure": "Buried treasure",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
+  if (treasure) {
+    const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
+    await settledMap.waitFor();
+    for (let i = 0; i < 2 && !(await places.count()); i++) {
+      await page.getByRole("button", { name: "Zoom out" }).click();
+      await settledMap.waitFor();
+    }
+  }
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
   const town = option("town", suitcase ? undefined : "0");
@@ -177,7 +188,7 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
-  if (campfire) questId = await pick.getAttribute("data-outing-id");
+  if (campfire || treasure) questId = await pick.getAttribute("data-outing-id");
   await pick.click();
   await shoot("0-map-with-quests");
   await page.getByRole("button", { name: "Travel to selected point" }).click();
@@ -254,6 +265,39 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (treasure) {
+    await stage(1);
+    await shoot("3-map-and-three-marks");
+    const [last, second, first] = quest.things;
+    await walkTo(first);
+    if (!(await state()).prompt.includes("Hold the stick!")) throw new Error("Missing stick hint");
+    await shoot("4-stick-hint");
+    for (let i = 0; i < 8 && (await state()).hand !== 4; i++) {
+      await page.keyboard.press("BracketRight");
+      await page.waitForTimeout(250);
+    }
+    if (!(await state()).prompt.includes("Dig")) throw new Error("Missing Dig prompt");
+    await shoot("5-drawn-dig-prompt");
+    await page.keyboard.down("KeyB");
+    await page.waitForTimeout(150);
+    await page.keyboard.up("KeyB");
+    await got(4);
+    await shoot("6-first-find", 100);
+    await walkTo(second);
+    await page.keyboard.press("KeyE");
+    await got(6);
+    await shoot("7-second-find", 100);
+    await walkTo(last);
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    if ((await state()).thingOrder.join() !== "2,1,0") throw new Error("Wrong dig order");
+    await shoot("8-treasure-and-gems", 100);
+    await shoot("9-saved-pictures", 5500);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    throw "finished";
+  }
   if (campfire) {
     await stage(1);
     await shoot("3-sticks-on-gold-rings");

@@ -1,12 +1,13 @@
 import type { QuestPlan } from "../quests/Quest.js";
 import type { RailLine } from "../railway/RailwayPlanner.js";
 import type { MapDestination, OverviewResult } from "./Overview.js";
-import { campfireQuest } from "./regional/CampfireQuest.js";
 import { constructionYard } from "./regional/ConstructionYard.js";
 import type { DenseDistrictSource } from "./regional/DenseDistrictSource.js";
+import { lakeOutings } from "./regional/LakeShore.js";
 import { leisureCells } from "./regional/LeisureCells.js";
 import { MotocrossSource } from "./regional/MotocrossPlanner.js";
 import type { NaturalLandscape } from "./regional/NaturalLandscape.js";
+import { planOutingQuest } from "./regional/OutingRealization.js";
 import { RacetrackSource } from "./regional/RacetrackPlanner.js";
 import {
   intersects,
@@ -99,19 +100,24 @@ function questPlaces(
     if (places.length >= limit) break;
     add(line.stations[0].town.name, suitcaseQuest(line, nature.world.seed));
   }
-  // A map focused on a woodland camp can exclude its town's street grid.
+  // A map focused on an outing can exclude its town's street grid.
   for (const { x, y } of leisureCells(bounds, REGION_SIZE, maxOwners)) {
     if (places.length >= limit) break;
     const place = nature.outings.owner(x, y);
-    if (place?.kind !== "camp") continue;
+    if (!place) continue;
     const town = settlementForOwner(nature.world, x, y);
-    const quest = campfireQuest(place, nature.world.seed);
+    const quest = planOutingQuest(place, nature.world.seed);
     if (town && quest) add(town.name, quest);
   }
   for (const town of towns) {
     if (places.length >= limit) break;
     const plan = districts.owner(town.owner.cx, town.owner.cy);
     if (plan) for (const quest of planQuests(plan, nature.world.seed)) add(town.name, quest);
+  }
+  for (const beach of lakeOutings(nature, bounds, maxOwners)) {
+    if (places.length >= limit) break;
+    const quest = planOutingQuest(beach, nature.world.seed);
+    if (quest) add(beach.name, quest);
   }
   return places;
 }

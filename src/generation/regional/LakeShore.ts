@@ -74,9 +74,9 @@ export function lakeBoats(
     : [];
 }
 
-export function lakeOutings(nature: NaturalLandscape, bounds: Bounds) {
+export function lakeOutings(nature: NaturalLandscape, bounds: Bounds, maxOwners?: number) {
   const places: LeisurePlace[] = [];
-  for (const { x, y } of leisureCells(bounds, 512)) {
+  for (const { x, y } of leisureCells(bounds, 512, maxOwners)) {
     const lake = nature.lake(x, y);
     if (!lake) continue;
     const p = lakeBeach(lake, nature.world.seed);

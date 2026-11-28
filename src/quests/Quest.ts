@@ -53,7 +53,8 @@ export type QuestKind =
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"
-  | "campfire";
+  | "campfire"
+  | "buried-treasure";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -103,6 +104,11 @@ export const QUEST_ITEMS = {
   firewood: { name: "Firewood" },
   "fire-circle": { name: "A fire circle" },
   "lit-fire-circle": { name: "A lit campfire" },
+  "treasure-map": { name: "A treasure map" },
+  "sand-x": { name: "An X in the sand" },
+  "dug-shell": { name: "A shell in a dig hole" },
+  "dug-bottle": { name: "A bottle in a dig hole" },
+  "dug-chest": { name: "An open treasure chest" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
@@ -165,6 +171,10 @@ export interface QuestStepPlan {
    * shows there at the same size until done. `give`: the picture left
    * with the recipient. */
   readonly result?: QuestResult;
+  /** For a multi-place use, one result per action in completion order. */
+  readonly resultsInOrder?: readonly QuestResult[];
+  /** Replaces the ordinary star pop for this step's completed things. */
+  readonly effect?: "sand";
   /** The tracker and edge picture for a `give` destination other than home. */
   readonly destination?: QuestItem;
   /** The prompt's one word, where the verb's own does not say it ("Water"). */
@@ -197,6 +207,8 @@ export interface QuestPlan {
   /** The giver's one line, shown and read aloud beside them. */
   readonly offer: string;
   readonly feedback?: QuestFeedback;
+  /** Gem reward. Omit for the usual five. */
+  readonly rewardGems?: number;
   /** The offer prompt's one word, where "Help" does not say it. */
   readonly word?: string;
   /** The picture it is known by: its pet's entity type, or an item. */
@@ -272,6 +284,8 @@ export interface QuestStepView {
   tool?: QuestTool;
   parts?: QuestPartView[];
   result?: QuestResult;
+  resultsInOrder?: QuestStepPlan["resultsInOrder"];
+  effect?: QuestStepPlan["effect"];
   destination?: QuestItem;
   word?: string;
   trail: PositionComponent[];
@@ -291,6 +305,8 @@ export interface QuestView {
    * A `gather` step's parts follow one another: a bit for each thing of a
    * `collect` part, one bit for any other part. */
   got?: number;
+  /** For ordered results, the completed thing indices keyed by 1-based step. */
+  thingOrder?: Readonly<Record<number, readonly number[]>>;
   /** `gather`: the parts whose friend is walking along now, one bit per part. */
   led?: number;
   spread?: PositionComponent;
@@ -310,6 +326,7 @@ export interface SavedQuest {
   progress: number;
   /** The current step's things done so far, one bit each. */
   got?: number;
+  thingOrder?: QuestView["thingOrder"];
   /** The giver's chunk, which names the quest's plan in the generator. */
   cx: number;
   cy: number;
@@ -330,6 +347,17 @@ export const questDone = (quest: Progress) => quest.progress > quest.steps.lengt
 /** The step being done now; none while on offer or once done. */
 export function questStepNow<S>(quest: { progress: number; steps: readonly S[] }): S | undefined {
   return quest.progress > 0 ? quest.steps[quest.progress - 1] : undefined;
+}
+
+/** The picture left at this thing once done, using the saved order where planned. */
+export function questThingResult(
+  quest: QuestView,
+  step: QuestStepView,
+  stepNumber: number,
+  thing: number,
+): QuestResult | undefined {
+  const index = quest.thingOrder?.[stepNumber]?.indexOf(thing) ?? -1;
+  return step.resultsInOrder?.[index] ?? step.result;
 }
 
 type Parted = {
@@ -465,14 +493,16 @@ function placeChoice(
   const at = step.things ? step.things[thing ?? -1] : questPlaceReach(player, step.at) && step.at;
   if (!at) return undefined;
   const tool = step.tool && QUEST_TOOLS[step.tool];
+  const picture = questWants(quest);
+  const drawn = isQuestItem(picture) && !("glyph" in QUEST_ITEMS[picture]);
   if (tool && heldItem(inventory) !== tool.item)
-    return [{ request: null, label: `${tool.glyph} Hold the ${step.tool}!` }, at];
+    return [{ request: null, label: `${drawn ? "" : `${tool.glyph} `}Hold the ${step.tool}!` }, at];
   return [
     {
       request: { type: "farm-action", action: "quest-step", questId: quest.id },
-      ...(tool
+      ...(tool && !drawn
         ? { label: `${tool.glyph}💛 ${step.word ?? WORDS[step.do]}` }
-        : promptPicture(questWants(quest), "heart", step.word ?? WORDS[step.do])),
+        : promptPicture(picture, "heart", step.word ?? WORDS[step.do])),
       ...(tool ? { use: true as const } : {}),
     },
     at,

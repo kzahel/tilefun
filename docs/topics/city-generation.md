@@ -54,6 +54,10 @@ Where the camper, sticks and circle have clear ground, the Map lists
 **Town · Campfire**. The player lights the circle and it stays lit with the
 quest save. [Campfire](quests.md#campfire)
 
+Town and lake beaches with three clear sand patches list **Buried treasure**.
+Travel arrives by a beachgoer at the south path. The two holes and the open
+chest stay at the dig sites with the quest save. [Buried treasure](quests.md#buried-treasure)
+
 Across seeds 7, 42, 2026 and 9001 and settlement-owner coordinates −5 through
 5 on each axis, 246 settlements produced 107 woodland camps, 100 gardens and
 22 town beaches. The other 17 had their neighborhood green only. This count

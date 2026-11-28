@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, and Campfire at woodland camps. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, and Buried treasure at town and lake beaches. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -29,6 +29,8 @@ sample, covering 19 parcel depots and 10 post offices.
 Forgotten suitcase is offered in 24 of those 54 towns, including 24 of the 38
 towns with a rail connection. Each admitted link has one eastbound offer.
 Campfire is planned at all 26 woodland camps in the 54-town sample.
+Buried treasure is planned at all four town beaches in that sample and at all
+six lake beaches across the corresponding seven-by-seven lake-owner samples.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -337,6 +339,27 @@ This replaces the always-lit woodland decoration, including in visited
 chunks. The circle is a top-down quest drawing without a collider or the
 ordinary campfire entity's trap behavior. The sticks are shared quest items.
 
+## Buried treasure
+
+Find **Town · Buried treasure** or **Lakeside beach · Buried treasure** on
+the Map. Travel arrives by a beachgoer where the path meets the sand.
+
+1. **Help.** “I found a treasure map!” Accept and carry the map overhead.
+2. **Dig.** “Dig at the X!” Choose the stick on the hotbar and walk up to
+   any of the three red X marks. Press **Dig** with the use button, Interact,
+   or a tap on the prompt. A sand puff and a scrape accompany each dig, and
+   the chip shows what came out. The first two spots reveal a shell and a
+   bottle. Any co-op player can dig at any unfinished X.
+3. **Find the chest.** The last spot opens a chest and pays ten gems there.
+   “You found the treasure!” plays with the quest chime and the offer leaves
+   the Map. The open chest and the two holes with their finds stay in place
+   when the world is reopened.
+
+The planner uses the same outing source as the beaches themselves. It checks
+three spaced patches of open sand, including room for the chest artwork,
+clear of the volleyball court and beach furniture. The beachgoer and Map
+arrival use the open path at the south of the beach on every furnishing variant.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -380,11 +403,11 @@ have two people with different quests.
   Teddy clinic is `give, take, give` with the torn teddy handed over on accepting,
   Mail round is one `use` at three mailboxes with letters handed over on accepting,
   Forgotten suitcase is one `give` with the suitcase handed over on accepting,
-  and Campfire is `collect, use`.
+  Campfire is `collect, use`, and Buried treasure is one `use` with three things and a stick.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
-  `suitcase`, `campfire`) only labels the formula a
+  `suitcase`, `campfire`, `buried-treasure`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -402,6 +425,12 @@ have two people with different quests.
   picture at its planned size for good. Replicas get the result in the step
   view and use `got` for the active step and `progress` for finished steps.
   A quest ending with this step puts the reward at the place that completed it.
+- **A multi-place `use` can reveal results in the order of play.** A plan
+  with `resultsInOrder` gives one picture and size for each completed action.
+  Authority records the thing indices in `thingOrder`, keyed by 1-based step.
+  The bits in `got` still decide what is available. The saved and replicated
+  order keeps the result of each action at its own spot after the step advances.
+  A step with `effect: "sand"` plays the sand scrape and puff with each action.
 - **A multi-place `use` can target fixtures and guide each player.**
   With `fixtureHeight`, a gold question mark sits above each unfinished
   fixture and the result is drawn at that height once done. The chip fills
@@ -421,6 +450,7 @@ have two people with different quests.
 - **A plan can set its feedback.** `feedback.quiet` uses a soft note in place
   of stars and the ordinary chimes, rising as a step's things are finished.
   `feedback.thanks` sets the closing spoken line.
+  `rewardGems` sets the gem count. Its default is five.
 - **A step can be a list.** A `gather` step has `parts`, done in any order:
   `collect` (things walked over), `take` (handed over by a person) or `bring`
   (a person called, who walks along to the quest's `spread`). The parts share
@@ -460,7 +490,7 @@ have two people with different quests.
 - **Authority owns progress.** A request names its quest (`quest-accept` or
   `quest-step` with `questId`); `RealmQuests` rechecks reach and progress for
   every one. Progress is saved in the outdoor realm's meta (`SavedMeta.quests`,
-  `{ progress, cx, cy }`), keyed by quest id with the giver's chunk; an absent
+  `{ progress, cx, cy, got?, thingOrder? }`), keyed by quest id with the giver's chunk; an absent
   quest is still on offer. Saves from before the step list (a `stage` name) are
   not read: those quests are on offer again.
 - **Plans come from the generator.** `WorldGenerator.quests(cx, cy)` names the
@@ -477,8 +507,8 @@ have two people with different quests.
   giver's chunk. An accepted quest keeps its full view, including the planned
   destination, when both actor ids are absent. The recipient can stream in
   and resolve independently on the far platform.
-  An outing offer is read from the leisure owner and belongs to the camper's
-  chunk. Sticks and the circle may lie across chunk seams. Map queries can
+  An outing offer is read from its settlement or lake leisure owner and belongs
+  to the giver's chunk. Targets may lie across chunk seams. Map queries can
   name the town even when the visible area covers only its outing.
 - **Replication is one message.** `sync-quests` carries every known quest whole
   whenever one changes, applied in order with the stream's other sync messages
@@ -523,6 +553,9 @@ have two people with different quests.
   `Generator.ts` by chunk, including actor additions for visited camps.
   `OverviewVenues.ts` lists the outing offer. `AmbientSystem.ts` plays
   crackle at the completed `use` result.
+- `generation/regional/BuriedTreasureQuest.ts` plans the beachgoer and marks
+  from the same leisure source, including south-bank lake outings from
+  `LakeShore.ts`. The Map and chunk discovery share the outing planner.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion and reward, save and views.
   `server/QuestFriends.ts`: a called friend following, lost, arrived and staying.
@@ -541,7 +574,7 @@ have two people with different quests.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
-  `teddy-clinic`, `mail-round`, `suitcase` or `campfire`). When it stops early it
+  `teddy-clinic`, `mail-round`, `suitcase`, `campfire` or `buried-treasure`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -669,6 +702,16 @@ have two people with different quests.
   the one-time reward, the saved flame and suppression of an old fire actor.
   All 765 focused tests, typecheck, source Biome and both inventory generators
   passed.
+- Buried treasure was played from the Map through the reward at a lakeside
+  camping beach in bundled Chromium (seed 2026). The capture shows the X
+  marks, Dig prompt, two finds and chest, and the completed offer leaves
+  the Map. No page errors or missing responses. Generator tests cover the
+  ten sampled beaches, Map listing outside the settlement bounds and omission
+  without open sand. A real server test checks out-of-turn and wrong-tool
+  refusals, both action routes, a guest taking over after reopening, a single
+  ten-gem reward at the third X and the lasting pictures after reopening again.
+  All 769 focused tests, typecheck, changed-file Biome and both inventory
+  generators passed.
 
 ## Gaps and next work
 
@@ -704,6 +747,9 @@ have two people with different quests.
 - **Campfire** uses the same top-down projection for its sticks and fire circle.
   Physical controller, touch and audible speech, chimes and crackle await
   hands-on review.
+- **Buried treasure** uses the top-down quest overlay for its X marks, holes
+  and chest. First-person and headset views show the chip and prompt. Physical
+  controller, touch and audible feedback await hands-on review.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

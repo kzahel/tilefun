@@ -11,6 +11,7 @@ import {
   questPartBits,
   questPartDone,
   questStepNow,
+  questThingResult,
   questWants,
 } from "../quests/Quest.js";
 import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpolation.js";
@@ -193,7 +194,7 @@ function stepMarks(
     );
   }
   // Several things in sight show themselves; a mark only points the way back to them.
-  if (step.things && step.result)
+  if (step.things && (step.result || step.resultsInOrder))
     return step.things.flatMap((at, i): Placed[] =>
       questGot(quest, i)
         ? []
@@ -414,15 +415,17 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
       const past = quest.progress > i + 1,
         now = quest.progress === i + 1;
       const result = step.do === "use" ? step.result : undefined;
-      if (result && step.things)
+      if (step.things && (result || step.resultsInOrder))
         return step.things.flatMap((at, n) => {
           const done = past || (now && questGot(quest, n));
+          const picture = done ? questThingResult(quest, step, i + 1, n) : undefined;
+          const size = (picture?.size ?? result?.size ?? 16) * scale;
           if (step.fixtureHeight !== undefined)
-            return done
-              ? atScreen(at, result.size * scale, { item: result.item, done }, step.fixtureHeight)
+            return picture
+              ? atScreen(at, size, { item: picture.item, done }, step.fixtureHeight)
               : [];
-          const item = done ? result.item : step.item;
-          return atScreen(at, result.size * scale, {
+          const item = done ? picture?.item : step.item;
+          return atScreen(at, size, {
             ...(item ? { item } : {}),
             done,
             fixed: true,

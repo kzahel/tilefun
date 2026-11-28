@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 6 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: in progress, 7 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -62,8 +62,9 @@ marble run** at the construction playground in place of the dump truck;
   getting between them, so it needs no request from a seat or named train.
 - **Animals.** The hens quest uses existing chickens only; wildlife art
   production stays within its authorized scope.
-- **Rewards.** Every quest gives five gems. The treasure gives more; a sticker
-  per place waits for the sticker book. Plant a tree gives its five at the
+- **Rewards.** Plans default to five gems. Buried treasure sets ten and pays
+  them at the last X, where the chest stays open with the saved dig order.
+  A sticker per place waits for the sticker book. Plant a tree gives its five at the
   planting ring. Light the lanterns gives its five at whichever lantern is
   lit last. Teddy clinic gives its five beside the child on the final handoff.
   Mail round gives its five beside the last mailbox. Forgotten suitcase gives
@@ -80,7 +81,7 @@ marble run** at the construction playground in place of the dump truck;
 | 4 | Mail round | **delivered**. 29 of 54 towns and all 29 postal sites (19 depots, 10 post offices). Added blue boxes shorten the round and also accept ordinary parcels. Sampled walks span 778–2,042 world pixels across all orders. |
 | 5 | Forgotten suitcase | **delivered**. 24 of 54 towns (24 of 38 rail-connected towns), one west-to-east offer per link. Help hands over the suitcase, which stays with the traveller after Give. |
 | 6 | Campfire | **delivered**. 26 of 54 towns, covering all 26 woodland camps. The outing's cold stone circle gains a lasting top-down flame after the three sticks and one Light action. |
-| 7 | Buried treasure | planned |
+| 7 | Buried treasure | **delivered**. All 4 town beaches in the 54-town sample and all 6 sampled lake beaches. A beachgoer gives the map on each layout. Any dig order leaves two finds and the open chest, with ten gems at the last X. |
 | 8 | Ball on the water | planned |
 | 9 | The right flower | planned |
 | 10 | Hens are out | planned |

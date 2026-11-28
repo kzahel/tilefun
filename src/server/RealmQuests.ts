@@ -72,6 +72,7 @@ interface Tracked {
   progress: number;
   /** The current step's things done so far, one bit each. */
   got: number;
+  thingOrder?: QuestView["thingOrder"];
   /** A `gather` step's parts whose friend is walking along, one bit per part. */
   led: number;
   giver?: Entity | undefined;
@@ -119,18 +120,24 @@ export class RealmQuests {
       const plan = this.plansAt(quest.cx, quest.cy).find((p) => p.id === id);
       if (!plan) continue;
       const got = Number.isSafeInteger(quest.got) && quest.progress <= plan.steps.length;
-      this.track(plan, Math.min(quest.progress, plan.steps.length + 1), got ? (quest.got ?? 0) : 0);
+      this.track(
+        plan,
+        Math.min(quest.progress, plan.steps.length + 1),
+        got ? (quest.got ?? 0) : 0,
+        quest.thingOrder,
+      );
     }
   }
 
   /** The world meta's share: quests that are no longer just on offer. */
   saved(): { quests?: Record<string, SavedQuest> } {
     const saved: Record<string, SavedQuest> = {};
-    for (const { plan, progress, got } of this.quests.values())
+    for (const { plan, progress, got, thingOrder } of this.quests.values())
       if (progress > 0)
         saved[plan.id] = {
           progress,
           ...(got ? { got } : {}),
+          ...(thingOrder ? { thingOrder } : {}),
           cx: Math.floor(plan.giver.wx / CHUNK_SIZE_PX),
           cy: Math.floor(plan.giver.wy / CHUNK_SIZE_PX),
         };
@@ -142,7 +149,7 @@ export class RealmQuests {
   }
 
   private view(quest: Tracked): QuestView {
-    const { plan, progress, got, led, giver, pet, petAt, holderId } = quest;
+    const { plan, progress, got, thingOrder, led, giver, pet, petAt, holderId } = quest;
     const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
     const treed = plan.pet?.tree && this.role(plan.pet.featureId, quest)?.part === "treed";
     return {
@@ -154,6 +161,7 @@ export class RealmQuests {
       picture: plan.picture,
       progress,
       ...(got ? { got } : {}),
+      ...(thingOrder ? { thingOrder } : {}),
       ...(led ? { led } : {}),
       ...(plan.spread ? { spread: at(plan.spread) } : {}),
       giver: at(plan.giver),
@@ -442,8 +450,15 @@ export class RealmQuests {
   /** One of a step's things is done; true once that was the last and the quest has moved on. */
   private got(quest: Tracked, step: QuestStepPlan, thing: number): boolean {
     quest.got |= 1 << thing;
+    if (step.resultsInOrder) {
+      const stepNumber = quest.progress;
+      quest.thingOrder = {
+        ...quest.thingOrder,
+        [stepNumber]: [...(quest.thingOrder?.[stepNumber] ?? []), thing],
+      };
+    }
     if (quest.got === (1 << questBitCount(step)) - 1) {
-      this.advance(quest, step.result ? step.things?.[thing] : undefined);
+      this.advance(quest, step.result || step.resultsInOrder ? step.things?.[thing] : undefined);
       return true;
     }
     this.revision++;
@@ -538,12 +553,18 @@ export class RealmQuests {
     this.revision++;
   }
 
-  private track(plan: QuestPlan, progress = 0, got = 0): void {
+  private track(
+    plan: QuestPlan,
+    progress = 0,
+    got = 0,
+    thingOrder?: QuestView["thingOrder"],
+  ): void {
     const { wx, wy } = plan.pet?.home ?? plan.giver;
     this.quests.set(plan.id, {
       plan,
       progress,
       got,
+      ...(thingOrder ? { thingOrder } : {}),
       led: 0,
       people: new Map(),
       petAt: { wx, wy },
@@ -585,8 +606,9 @@ export class RealmQuests {
       else releasePet(pet, pet.position);
     }
     // A fan of gems toward the street, where the ground is open.
-    for (let i = 0; i < QUEST_REWARD_GEMS; i++) {
-      const angle = Math.PI * (0.15 + (0.7 * i) / Math.max(1, QUEST_REWARD_GEMS - 1));
+    const gems = plan.rewardGems ?? QUEST_REWARD_GEMS;
+    for (let i = 0; i < gems; i++) {
+      const angle = Math.PI * (0.15 + (0.7 * i) / Math.max(1, gems - 1));
       const dx = Math.cos(angle),
         dy = Math.sin(angle);
       this.host.worldAPI.entities

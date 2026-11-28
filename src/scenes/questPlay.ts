@@ -23,6 +23,7 @@ import {
   drawQuestThings,
   drawQuestTracker,
   PET_ASPECT,
+  type QuestBurst,
   TRACKER_WIDTH,
 } from "../ui/QuestMarkerArt.js";
 import {
@@ -136,7 +137,7 @@ class QuestPlay {
   private readonly got = new Map<string, number>();
   /** Each quest's friends walking along, to greet one who has just been called. */
   private readonly led = new Map<string, number>();
-  private bursts: { at: PositionComponent; from: number }[] = [];
+  private bursts: { at: PositionComponent; from: number; effect?: QuestBurst["effect"] }[] = [];
   private thanks: { quest: QuestView; until: number } | undefined;
   /** The offer already read aloud on this approach. */
   private heard: string | undefined;
@@ -206,9 +207,17 @@ class QuestPlay {
     const step = quest.steps[before - 1];
     const things = step ? questBitSpots(step, quest.spread) : [];
     let count = 0;
+    let popped = false;
     for (const [i, at] of things.entries()) {
       if ((had >> i) & 1) count++;
-      else if (moved || questGot(quest, i)) this.bursts.push({ at, from: gc.time.elapsed });
+      else if (moved || questGot(quest, i)) {
+        this.bursts.push({ at, from: gc.time.elapsed, effect: step?.effect });
+        popped = true;
+      }
+    }
+    if (popped && step?.effect === "sand") {
+      const buffer = gc.audioManager.getBuffer("sand_002");
+      if (buffer) gc.audioManager.playOneShot({ buffer, volume: 0.5, pitch: 0.85 });
     }
     if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
     if (moved && step?.result && !step.things)
@@ -259,10 +268,10 @@ class QuestPlay {
       );
       drawQuestBursts(
         ctx,
-        this.bursts.map(({ at, from }) => {
+        this.bursts.map(({ at, from, effect }) => {
           const { sx: x, sy: y } = projectWorld(view.camera, at.wx, at.wy, 6);
           const age = (gc.time.elapsed - from) / BURST_SECONDS;
-          return { x, y, age, scale: PIXEL_SCALE * view.camera.zoom };
+          return { x, y, age, effect, scale: PIXEL_SCALE * view.camera.zoom };
         }),
       );
     }

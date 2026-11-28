@@ -5,10 +5,12 @@ import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { type PostalAction, postalChoice } from "../farming/PostalInteraction.js";
 import { createDescriptor } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
+import { buriedTreasureQuest } from "../generation/regional/BuriedTreasureQuest.js";
 import { campfireQuest } from "../generation/regional/CampfireQuest.js";
+import { lakeBeach } from "../generation/regional/LakeShore.js";
 import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
 import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
-import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL } from "../inventory/Inventory.js";
+import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL, STICK } from "../inventory/Inventory.js";
 import { actorScope, encodeActor } from "../persistence/ActorRecords.js";
 import { setBodyPose } from "../physics/PhysicalEdits.js";
 import {
@@ -147,6 +149,123 @@ async function request(
 const gemsNear = (server: GameServer, at: PositionComponent) => () =>
   server.getLocalSession().gameplaySession.gemsCollected +
   server.entityManager.entities.filter((e) => e.type === "gem" && gap(e.position, at) < 48).length;
+
+describe("Buried treasure", () => {
+  it("shares ordered digs and saves the finds and ten-gem chest at the last spot", async () => {
+    const seed = 2026;
+    const setup = await openWorld(seed);
+    const { nature } = createGenerator(setup.generation).terrain as NaturalStrategy;
+    const beach = lakeBeach(required(nature.lake(2, -1)), seed);
+    const { id, giver, steps } = required(buriedTreasureQuest(beach, seed));
+    const marks = required(steps[0]?.things);
+    const last = required(marks[0]);
+    const first = required(marks[1]);
+    const second = required(marks[2]);
+    const quest = (game: typeof setup) => required(game.quest(id, "buried-treasure"));
+    const drawings = (game: typeof setup) =>
+      collectQuestThings(
+        { x: giver.wx, y: giver.wy, zoom: 0.5, viewportWidth: 800, viewportHeight: 600 },
+        [quest(game)],
+      ).map(({ item }) => item);
+    const holdStick = (session: ReturnType<GameServer["getLocalSession"]>) => {
+      const inventory = required(session.gameplaySession.inventory);
+      const selected = inventory.slots.findIndex((slot) => slot?.item === STICK);
+      expect(selected).toBeGreaterThanOrEqual(0);
+      session.gameplaySession.inventory = { ...inventory, selected };
+    };
+
+    try {
+      const { server } = setup;
+      await server.loadWorld(setup.meta.id, {
+        x: giver.wx / 16 - 1,
+        y: giver.wy / 16 + 2,
+        generation: setup.generation,
+      });
+      await wait(server, 90);
+      const host = server.getLocalSession();
+      const prompt = () =>
+        questChoice(
+          host.player,
+          server.entityManager.entities,
+          [quest(setup)],
+          host.gameplaySession.inventory,
+        );
+      expect(drawings(setup)).toEqual(["sand-x", "sand-x", "sand-x"]);
+      expect(prompt()).toMatchObject({
+        label: "Help",
+        picture: { item: "treasure-map", mark: "?" },
+        status: "I found a treasure map!",
+      });
+      const arrival = { ...host.player.position };
+      setBodyPose(host.player, first);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      setBodyPose(host.player, arrival);
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      setBodyPose(host.player, first);
+      expect(prompt()).toMatchObject({ request: null, label: "Hold the stick!" });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(quest(setup)).toMatchObject({ progress: 1 });
+      expect(quest(setup).got).toBeUndefined();
+
+      holdStick(host);
+      expect(prompt()).toMatchObject({
+        label: "Dig",
+        picture: { item: "sand-x", mark: "heart" },
+        use: true,
+      });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(quest(setup)).toMatchObject({ progress: 1, got: 2, thingOrder: { 1: [1] } });
+      expect(drawings(setup)).toEqual(["sand-x", "dug-shell", "sand-x"]);
+    } finally {
+      await setup.server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server, transport } = resumed;
+      await wait(server, 30);
+      expect(quest(resumed)).toMatchObject({ progress: 1, got: 2, thingOrder: { 1: [1] } });
+      expect(drawings(resumed)).toEqual(["sand-x", "dug-shell", "sand-x"]);
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      holdStick(guest);
+      setBodyPose(guest.player, second);
+      transport.clientSend("local", {
+        type: "seat",
+        seat: 1,
+        message: { type: "use-item", dirX: 1, dirY: 0, force: 0 },
+      });
+      await wait(server, 16);
+      expect(quest(resumed)).toMatchObject({ progress: 1, got: 6, thingOrder: { 1: [1, 2] } });
+      expect(drawings(resumed)).toEqual(["sand-x", "dug-shell", "dug-bottle"]);
+
+      setBodyPose(guest.player, last);
+      const gems = () => gemsNear(server, last)() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
+      expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+      expect(gems() - before).toBe(10);
+      expect(quest(resumed)).toMatchObject({ progress: 2, thingOrder: { 1: [1, 2, 0] } });
+      expect(drawings(resumed)).toEqual(["dug-chest", "dug-shell", "dug-bottle"]);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 30);
+      expect(quest(reopened)).toMatchObject({ progress: 2, thingOrder: { 1: [1, 2, 0] } });
+      expect(drawings(reopened)).toEqual(["dug-chest", "dug-shell", "dug-bottle"]);
+      expect(await request(reopened, "quest-step", id)).toBeDefined();
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
 
 describe("Campfire", () => {
   it("discovers the outing, shares the sticks and restores the fire after reopening", async () => {

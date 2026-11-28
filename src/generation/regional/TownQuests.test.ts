@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TerrainId } from "../../autotile/TerrainId.js";
 import { aabbOverlapsPropWalls, getEntityAABB } from "../../entities/collision.js";
 import type { PositionComponent } from "../../entities/Entity.js";
 import { ENTITY_FACTORIES } from "../../entities/EntityFactories.js";
@@ -15,14 +16,17 @@ import {
 import { RoadType } from "../../road/RoadType.js";
 import { gap } from "../../shared/gap.js";
 import { required } from "../../shared/required.js";
+import { Chunk } from "../../world/Chunk.js";
 import { createDescriptor } from "../GenerationDescriptor.js";
 import type { ActorPlacement } from "../Generator.js";
 import { createGenerator, type WorldGenerator } from "../Generator.js";
 import { overviewSteps } from "../Overview.js";
 import { ProceduralProps } from "../ProceduralProps.js";
+import { buriedTreasureQuest } from "./BuriedTreasureQuest.js";
 import { campfireQuest } from "./CampfireQuest.js";
 import { civicPaving } from "./CivicSites.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
+import { lakeBeach } from "./LakeShore.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { MAX_MAIL_ROUND_WALK, mailRoundQuest } from "./MailRoundQuest.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
@@ -141,6 +145,124 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("Buried treasure at beach outings", () => {
+  it.each([
+    [2026, 1, 6],
+    [42, 3, 0],
+  ])(
+    "seed %i: samples town and lake beaches and checks each offer",
+    (seed, townCount, lakeCount) => {
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { nature } = generator.terrain as NaturalStrategy;
+      const townBeaches = [];
+      const lakeBeaches = [];
+      for (let y = -3; y <= 3; y++)
+        for (let x = -3; x <= 3; x++) {
+          const place = nature.outings.owner(x, y);
+          if (place?.kind === "beach") townBeaches.push(place);
+          else if (place) expect(buriedTreasureQuest(place, seed)).toBeUndefined();
+          const lake = nature.lake(x, y);
+          if (lake) lakeBeaches.push(lakeBeach(lake, seed));
+        }
+
+      let townOffers = 0;
+      let lakeOffers = 0;
+      for (const place of [...townBeaches, ...lakeBeaches]) {
+        const quest = buriedTreasureQuest(place, seed);
+        if (!quest) continue;
+        if (townBeaches.includes(place)) townOffers++;
+        else lakeOffers++;
+        const { giver } = quest;
+        const dig = step(quest, 0);
+        const marks = required(dig.things);
+        expect(quest.steps).toHaveLength(1);
+        expect(dig).toMatchObject({ do: "use", tool: "stick", word: "Dig" });
+        expect(marks).toHaveLength(3);
+        const [gx, gy] = [Math.floor(giver.wx / 256), Math.floor(giver.wy / 256)];
+        expectClearGround(generator, giver);
+        for (let y = gy - 1; y <= gy + 1; y++)
+          for (let x = gx - 1; x <= gx + 1; x++) {
+            const owns = x === gx && y === gy;
+            expect(generator.quests?.(x, y).filter((q) => q.id === quest.id)).toEqual(
+              owns ? [quest] : [],
+            );
+            expect(
+              generator.actorAdditions?.(x, y).filter((a) => a.featureId === giver.featureId),
+            ).toEqual(owns ? [giver] : []);
+          }
+        for (const [i, mark] of marks.entries()) {
+          const cx = Math.floor(mark.wx / 256);
+          const cy = Math.floor(mark.wy / 256);
+          const chunk = new Chunk();
+          generator.terrain.generate(chunk, cx, cy);
+          expect(chunk.getSubgrid((mark.wx - cx * 256) / 8, (mark.wy - cy * 256) / 8)).toBe(
+            TerrainId.Sand,
+          );
+          expectClearGround(generator, { ...giver, ...mark });
+          for (const other of marks.slice(i + 1))
+            expect(gap(mark, other)).toBeGreaterThan(QUEST_REACH);
+        }
+      }
+      expect(townBeaches).toHaveLength(townCount);
+      expect(lakeBeaches).toHaveLength(lakeCount);
+      expect(townOffers).toBe(townCount);
+      expect(lakeOffers).toBe(lakeCount);
+    },
+    60_000,
+  );
+
+  it.each(["lake", "town"])(
+    "lists a %s beach offer on a local Map and skips a beach without sand",
+    (kind) => {
+      const seed = 2026;
+      const { nature } = createGenerator(createDescriptor("regional", seed))
+        .terrain as NaturalStrategy;
+      const beach =
+        kind === "lake"
+          ? lakeBeach(required(nature.lake(2, -1)), seed)
+          : required(
+              Array.from({ length: 49 }, (_, i) =>
+                nature.outings.owner((i % 7) - 3, Math.floor(i / 7) - 3),
+              ).find((place) => place?.kind === "beach"),
+            );
+      const quest = required(buriedTreasureQuest(beach, seed));
+      const arrival = { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 };
+      const overview = overviewSteps(regionalWorld(seed), {
+        bounds: {
+          minX: arrival.x - 5,
+          minY: arrival.y - 5,
+          maxX: arrival.x + 5,
+          maxY: arrival.y + 5,
+        },
+        detail: "region",
+        sampleStep: 4,
+        limits: QUERY_LIMITS,
+      });
+      let result = overview.next();
+      while (!result.done) result = overview.next();
+      expect(result.value.settlements).toEqual([]);
+      expect(result.value.outings?.[0]).toEqual({
+        id: quest.id,
+        name: `${kind === "lake" ? beach.name : beach.name.split(" · ")[0]} · Buried treasure`,
+        kind: "quest",
+        arrival,
+      });
+      expect(
+        buriedTreasureQuest(
+          {
+            ...beach,
+            paths: Array.from({ length: 7 }, (_, i) => [
+              { x: beach.center.x - 10, y: beach.center.y - 5 + i * 2 },
+              { x: beach.center.x + 10, y: beach.center.y - 5 + i * 2 },
+            ]),
+          },
+          seed,
+        ),
+      ).toBeUndefined();
+    },
+  );
+});
 
 describe("Campfire at woodland outings", () => {
   const chunkOf = ({ wx, wy }: PositionComponent) =>

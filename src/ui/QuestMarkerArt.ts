@@ -6,6 +6,7 @@ import {
   questGot,
   questPartBits,
   questStepNow,
+  questThingResult,
   questWants,
 } from "../quests/Quest.js";
 import { drawQuestItem, GOLD, GREY, INK } from "./QuestItemArt.js";
@@ -100,7 +101,16 @@ export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: n
     }
     // Standing on the ground: its foot at the place, bobbing a little while it waits.
     const bob = done || fixed ? 0 : Math.abs(Math.sin(time * 3 + i)) * size * 0.08;
-    if (type) drawQuestItem(ctx, type, x, y - size * 0.5 - bob, size, !done, time);
+    if (type)
+      drawQuestItem(
+        ctx,
+        type,
+        x,
+        y - size * (type === "sand-x" ? 0.04 : 0.5) - bob,
+        size,
+        !done,
+        time,
+      );
   }
 }
 
@@ -158,16 +168,28 @@ export interface QuestBurst {
   age: number;
   /** World scale: pixel scale times zoom. */
   scale: number;
+  effect?: QuestStepView["effect"];
 }
 
-/** Gold stars flying out of each pop and fading. */
+/** Gold stars or sand flying out of each pop and fading. */
 export function drawQuestBursts(ctx: Ctx, bursts: readonly QuestBurst[]): void {
-  for (const { x, y, age, scale } of bursts) {
+  for (const { x, y, age, scale, effect } of bursts) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - age * age);
     for (let i = 0; i < 8; i++) {
       const turn = (i / 8) * Math.PI * 2 + 0.3;
       const reach = (4 + 16 * Math.sqrt(age)) * scale;
+      if (effect === "sand") {
+        const grain = (i % 2 ? 2 : 3) * scale;
+        ctx.fillStyle = i % 2 ? "#fae2ad" : "#cb9a61";
+        ctx.fillRect(
+          x + Math.cos(turn) * reach,
+          y + Math.sin(turn) * reach * 0.5 - Math.sin(age * Math.PI) * 8 * scale,
+          grain,
+          grain,
+        );
+        continue;
+      }
       star(
         ctx,
         x + Math.cos(turn) * reach,
@@ -309,12 +331,16 @@ function listChip(
   filled = false,
 ): boolean {
   const { item } = now;
+  const stepNumber = filled ? quest.steps.length : quest.progress;
   const pictures = now.parts
     ? partShades(quest, now).map((shade, i) => ({ item: now.parts?.[i]?.item, shade, todo: false }))
     : (now.things ?? []).map((_, i) => {
         const done = filled || questGot(quest, i);
         return {
-          item: done && now.fixtureHeight === undefined ? (now.result?.item ?? item) : item,
+          item:
+            done && now.fixtureHeight === undefined
+              ? (questThingResult(quest, now, stepNumber, i)?.item ?? item)
+              : item,
           shade: done ? 1 : 0.3,
           todo: item === "flower" && !done,
         };
@@ -347,7 +373,7 @@ export function drawQuestTracker(
   badge(ctx, centre, y, width, height, GOLD);
   const now = questStepNow(quest);
   const last = thanks ? quest.steps.at(-1) : undefined;
-  const list = last?.fixtureHeight !== undefined ? last : now;
+  const list = last?.fixtureHeight !== undefined || last?.resultsInOrder ? last : now;
   if (list && listChip(ctx, quest, list, centre, y, width, thanks)) {
     ctx.restore();
     return;
