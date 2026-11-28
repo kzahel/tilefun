@@ -1,6 +1,8 @@
+import { CIVIC_SCENERY } from "../../entities/CivicScenery.js";
 import { QUEST_ITEMS, type QuestItem, type QuestPlan } from "../../quests/Quest.js";
 import type { ActorPlacement } from "../Generator.js";
 import { edgeHash } from "../RoadGenerator.js";
+import type { FeaturePlacement } from "../StructureGenerator.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
@@ -13,9 +15,12 @@ import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { type Door, type FrontPath, frontPaths } from "./QuestDoors.js";
 import { neighbour, questActors } from "./QuestPeople.js";
 import { corners, frontPathTrail, KERB, parkSideTrail } from "./QuestWalks.js";
-import type { Point } from "./RegionalPlanner.js";
+import { type Bounds, intersects, type Point } from "./RegionalPlanner.js";
 import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
+
+/** Generation-only additions. The quest replica only needs the stops. */
+type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
 
 /** A town's quests: a lost pet where there is a home and a park pet, something
  * to deliver where two more buildings have front paths, up to two things to
@@ -24,9 +29,9 @@ import { teddyClinicQuest } from "./TeddyClinicQuest.js";
  * to gather where a park has room left for the blanket. A nursery with a
  * clear spot in a park also asks for a tree to plant, and a memorial garden
  * with room along its path asks for its lanterns to be lit. Towns with a
- * clinic and available front paths can also mend a teddy. Postal sites with
- * three blue mailboxes offer a mail round. */
-export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
+ * clinic and available front paths can also mend a teddy. Postal sites
+ * offer a short mail round where they can fit three blue mailboxes. */
+export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
   const first = [
@@ -36,7 +41,7 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   ];
   const rescue = treeRescueQuest(plan, seed, first);
   const errands = rescue ? [...first, rescue] : first;
-  const quests = [...errands, ...parkQuests(plan, seed, errands)];
+  const quests: TownQuest[] = [...errands, ...parkQuests(plan, seed, errands)];
   const picnic = picnicQuest(plan, seed, quests);
   if (picnic) quests.push(picnic);
   const planting = plantTreeQuest(plan, seed, quests);
@@ -50,26 +55,53 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   return quests;
 }
 
-/** Every town's quests by the chunk their giver stands in, and the actors they
- * add (givers, friends and keepers) by each actor's own chunk. */
+/** The same plans supply the Map, the quest itself and the things it adds. */
 export function townQuests(districts: DenseDistrictSource, seed: number) {
   // District plans are held in the source's bounded memory; a replanned town replans its quests.
-  const planned = new WeakMap<DenseDistrictPlan, QuestPlan[]>();
-  const near = (cx: number, cy: number) => {
-    const chunk = { minX: cx * 16, minY: cy * 16, maxX: (cx + 1) * 16, maxY: (cy + 1) * 16 };
-    return districts.query(chunk).flatMap((town) => {
+  const planned = new WeakMap<DenseDistrictPlan, TownQuest[]>();
+  const chunk = (cx: number, cy: number) => ({
+    minX: cx * 16,
+    minY: cy * 16,
+    maxX: (cx + 1) * 16,
+    maxY: (cy + 1) * 16,
+  });
+  const near = (bounds: Bounds) =>
+    districts.query(bounds).flatMap((town) => {
       const known = planned.get(town);
       if (known) return known;
       const quests = planQuests(town, seed);
       planned.set(town, quests);
       return quests;
     });
-  };
   return {
     at: (cx: number, cy: number): QuestPlan[] =>
-      near(cx, cy).filter((quest) => inActorChunk(cx, cy)(quest.giver)),
+      near(chunk(cx, cy)).filter((quest) => inActorChunk(cx, cy)(quest.giver)),
     actors: (cx: number, cy: number): ActorPlacement[] =>
-      near(cx, cy).flatMap(questActors).filter(inActorChunk(cx, cy)),
+      near(chunk(cx, cy)).flatMap(questActors).filter(inActorChunk(cx, cy)),
+    mailboxes: (cx: number, cy: number): FeaturePlacement[] => {
+      const bounds = chunk(cx, cy);
+      // Like other civic mailboxes, include the sprite wherever it spans a chunk seam.
+      const [, , w, h] = CIVIC_SCENERY.mailbox;
+      const half = w / 32,
+        height = h / 16;
+      return near({
+        minX: bounds.minX - half,
+        maxX: bounds.maxX + half,
+        minY: bounds.minY - 1,
+        maxY: bounds.maxY + height,
+      })
+        .flatMap((quest) => quest.mailboxes ?? [])
+        .filter(({ wx, wy }) => {
+          const x = wx / 16,
+            y = wy / 16;
+          return intersects(bounds, {
+            minX: x - half,
+            maxX: x + half,
+            minY: y - height,
+            maxY: y + 1,
+          });
+        });
+    },
   };
 }
 

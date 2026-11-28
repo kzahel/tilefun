@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, and Mail round at postal sites with enough blue boxes. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, and Mail round at nearly every postal site. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -24,8 +24,8 @@ A town with a memorial garden and room along its path offers Light the
 lanterns (26 of 54 sampled towns, including all 26 with a memorial garden).
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
-Mail round is planned in 8 of 54 sampled towns. All eight have parcel depots
-and enough blue boxes to make the round.
+Mail round is planned in all 29 postal sites across the standard 54-town
+sample, covering 19 parcel depots and 10 post offices.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -268,18 +268,21 @@ path of a parcel depot or post office.
    "All delivered! Thank you!" is read aloud. The offer leaves the Map and
    the flags stay up, including after reopening the world.
 
-The planner uses existing blue boxes and checks the sidewalk approaches in
-both directions. The closest first walk is about 1,140–2,440 world pixels
-in the sample. The two shorter legs that link the three boxes run about
-730–1,450 pixels each. The existing city layout sometimes puts the boxes a
-block or more apart. Keeping the existing boxes makes those rounds longer
-than the short route proposed in the plan. Eight of 19 sampled depots have
-enough boxes. Each of the 10 sampled post offices has two blue boxes in
-town including its own.
+The planner uses nearby blue boxes and installs ordinary ones where needed at
+clear residential sidewalk edges, away from doorway paths and other boxes.
+Routes use either side of the street. Existing boxes get a small preference
+when the walks are similar. The whole walk from the worker to the third box
+is capped at 2,200 world pixels in every order. In the 54-town sample the
+shortest walk for each round ranges from 778 to 1,594 pixels. Across all six
+orders the range is 778 to 2,042 pixels. Seven rounds mix existing and added
+boxes. A wider six-seed survey across 356 towns found rounds at 204 of 207
+postal sites.
 
 The usual one-gem parcel delivery uses its own inventory. When a box has
 both actions, **Post** comes up first. **Deliver parcel** is available there
-once the letter is posted.
+once the letter is posted, including at added boxes. Each addition has a stable
+identity based on the quest and its location, streamed like the original blue
+boxes.
 
 ## Shared rules
 
@@ -444,7 +447,8 @@ have two people with different quests.
   owner under it and the ladder's keeper; `SHOP_ITEMS`: what each building has). `generation/OverviewVenues.ts` lists them for
   the Map.
 - `generation/regional/MailRoundQuest.ts` selects the postal frontage, existing
-  mailboxes and their sidewalk routes.
+  and added mailboxes, and short sidewalk routes. `TownQuests.ts` feeds the
+  chosen additions to the ordinary prop streaming path.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion and reward, save and views.
   `server/QuestFriends.ts`: a called friend following, lost, arrived and staying.
@@ -508,8 +512,9 @@ have two people with different quests.
   For Mail round on seed 23, the server refuses premature, distant and repeat
   posts. A guest posts out of order, the first flag and letter bundle survive
   reopening mid-quest, and the final post pays five gems once. All flags draw
-  after reopening again. The same box accepts an ordinary parcel after its
-  letter and pays one gem without advancing the round.
+  after reopening again. A newly added blue box keeps its identity on reopening
+  and accepts an ordinary parcel after its letter, paying one gem without
+  advancing the round.
 - `wildlife/PetLead.test.ts`, `wildlife/TreedPet.test.ts`,
   `generation/regional/TownQuests.test.ts` (every town in two regions, every
   quest: clear ground, sidewalk-only trails, nobody standing on anybody else, at
@@ -520,8 +525,10 @@ have two people with different quests.
   the clear gate and lanterns in all 26 memorial gardens with omission when
   the gate is missing or the path blocked, children and doctors at all 32
   medical sites with clear fronts and omission when an entrance or a free
-  spot is missing, and the eight mail rounds among 29 postal sites, each on
-  three distinct streamed boxes with sidewalk routes and a Map listing),
+  spot is missing, and the mail round at all 29 postal sites, each on three
+  distinct streamed boxes with a bounded walk in all six orders. The mail
+  tests also cover the Map, existing prop IDs and respawning a new box across
+  a chunk seam),
   `quests/Quest.test.ts`,
   `ui/QuestMarkers.test.ts`, and a prompt case
   in `client/PlaceControls.test.ts`.
@@ -561,6 +568,11 @@ have two people with different quests.
   and input tests, typecheck and changed-file Biome passed. A wider renderer
   run passed 796 tests and reproduced the same tree-house cutaway assertion
   failure on the parent commit.
+- The shorter post-office round was played by keyboard from the Map to the
+  reward in Fernbridge (seed 8) in bundled Chromium. The route crossed to
+  the new residential boxes and the capture reported no page errors or
+  missing responses. All 776 focused tests, typecheck, changed-file Biome
+  and both inventory generators passed.
 
 ## Gaps and next work
 
@@ -595,6 +607,8 @@ have two people with different quests.
   camera's projection. First-person and headset views draw the chip and prompts.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
+  Earlier development saves apply their posted bits to the new list of stops.
+  A fresh world starts the revised round at its offer.
   Audible speech and chimes, physical controller and touch, and family play
   review of the round remain open.
 - **A led dog walks with its ordinary walk clip** at a faster pace; the two

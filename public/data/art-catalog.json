@@ -13105,7 +13105,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:337"
+          "source": "src/generation/regional/TownQuests.ts:369"
         },
         {
           "system": "Gameplay",
@@ -31603,7 +31603,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:176"
+          "source": "src/generation/regional/TownQuests.ts:208"
         },
         {
           "system": "Interiors",
@@ -41685,7 +41685,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:337"
+          "source": "src/generation/regional/TownQuests.ts:369"
         },
         {
           "system": "Gameplay",

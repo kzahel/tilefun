@@ -140,11 +140,13 @@ const gemsNear = (server: GameServer, at: PositionComponent) => () =>
   server.entityManager.entities.filter((e) => e.type === "gem" && gap(e.position, at) < 48).length;
 
 describe("Mail round", () => {
-  it("posts out of order with a guest, saves each flag, and leaves parcel delivery available", async () => {
+  it("posts out of order with a guest and delivers an ordinary parcel to a new box", async () => {
     const seed = 23;
     const setup = await openWorld(seed);
     let id: string;
     let stops: readonly PositionComponent[];
+    let approaches: PositionComponent[];
+    let postedBox: string;
     const beside = ({ wx, wy }: PositionComponent) => ({ wx, wy: wy + 24 });
     const flags = (quest: QuestView) =>
       stops.map(({ wx, wy }) =>
@@ -158,8 +160,10 @@ describe("Mail round", () => {
       const offered = required(setup.quest(undefined, "mail-round"));
       id = offered.id;
       const plan = planOf(seed, offered);
-      stops = required(stepOf(plan, 0).things);
-      const [first, , third] = stops.map(beside);
+      const post = stepOf(plan, 0);
+      stops = required(post.things);
+      approaches = required(post.thingTrails).map((trails) => required(trails[0]?.at(-1)));
+      const [first, , third] = approaches;
       await server.loadWorld(setup.meta.id, {
         x: plan.giver.wx / 16 - 1,
         y: plan.giver.wy / 16 + 2,
@@ -223,6 +227,10 @@ describe("Mail round", () => {
       const postal = postalChoice(player, server.propManager.props, inventory())?.request;
       expect(postal).toMatchObject({ action: "deliver-parcel" });
       if (!postal || !("propId" in postal)) throw new Error("No parcel delivery at the mailbox");
+      postedBox = required(
+        server.propManager.props.find((prop) => prop.id === postal.propId)?.proceduralId,
+      );
+      expect(postedBox).toMatch(`${id}:box:`);
       const gems = host.gameplaySession.gemsCollected;
       await parcel("deliver-parcel", postal.propId);
       expect(itemCount(inventory(), PARCEL)).toBe(0);
@@ -237,11 +245,14 @@ describe("Mail round", () => {
       const { server, transport } = resumed;
       const host = server.getLocalSession();
       const quest = () => required(resumed.quest(id, "mail-round"));
-      const [first, second] = stops.map(beside);
+      const [first, second] = approaches;
       await wait(server, 30);
       expect(quest()).toMatchObject({ progress: 1, got: 4, holderId: host.player.id });
       expect(questCarried(quest())).toBe("letters");
       expect(flags(quest())).toEqual([[], [], ["mailbox-flag"]]);
+      expect(
+        server.propManager.props.find((prop) => prop.proceduralId === postedBox)?.position,
+      ).toEqual(stops[2]);
       transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
       await server.settle();
       const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));

@@ -74,7 +74,7 @@ marble run** at the construction playground in place of the dump truck;
 | 1 | Plant a tree | **delivered**. 38 of 54 towns, including all 38 nurseries. The keeper hands over the sapling on acceptance, then one Plant action leaves a young tree. |
 | 2 | Light the lanterns | **delivered**. 26 of 54 towns, including all 26 memorial gardens. The caretaker hands over a taper at the stone gate and each lantern stays lit. |
 | 3 | Teddy clinic | **delivered**. 32 of 54 towns, including all 19 hospitals and 13 clinics. Fourteen children wait at home and eighteen wait near the medical entrance. Teddy stays with the child after an immediate repair and a second press at the doctor. |
-| 4 | Mail round | **delivered**. 8 of 54 towns and 8 of 29 postal sites. All eight are depots. The ten sampled post offices have two boxes each. Reusing existing blue boxes puts some stops more than a block apart. |
+| 4 | Mail round | **delivered**. 29 of 54 towns and all 29 postal sites (19 depots, 10 post offices). Added blue boxes shorten the round and also accept ordinary parcels. Sampled walks span 778–2,042 world pixels across all orders. |
 | 5 | Forgotten suitcase | planned |
 | 6 | Campfire | planned |
 | 7 | Buried treasure | planned |

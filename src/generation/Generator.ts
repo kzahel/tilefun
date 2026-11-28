@@ -92,7 +92,7 @@ export function createGenerator(
           ...outdoorGems(terrain, cx, cy),
         ],
         placements: (cx, cy) => ({
-          placements: terrain.placements(cx, cy),
+          placements: [...terrain.placements(cx, cy), ...quests.mailboxes(cx, cy)],
           newIntersectionKeys: [],
         }),
       };

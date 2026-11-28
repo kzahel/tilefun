@@ -251,7 +251,7 @@ try {
     await shoot("3-letters-and-trail");
     let from = quest.giver;
     let bits = 0;
-    // Use a different order from the generated list. Each approach ends south of its box.
+    // Use a different order from the generated list. Each approach ends beside its box.
     for (const index of [1, 0, 2]) {
       const path = quest.thingTrails[index].find(
         ([start]) => start.wx === from.wx && start.wy === from.wy,

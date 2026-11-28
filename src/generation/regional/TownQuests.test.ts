@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { aabbOverlapsPropWalls, getEntityAABB } from "../../entities/collision.js";
+import type { PositionComponent } from "../../entities/Entity.js";
 import { ENTITY_FACTORIES } from "../../entities/EntityFactories.js";
 import { createProp } from "../../entities/PropFactories.js";
+import { PropManager } from "../../entities/PropManager.js";
 import {
   QUEST_REACH,
   type QuestPlan,
@@ -17,10 +19,11 @@ import { createDescriptor } from "../GenerationDescriptor.js";
 import type { ActorPlacement } from "../Generator.js";
 import { createGenerator, type WorldGenerator } from "../Generator.js";
 import { overviewSteps } from "../Overview.js";
+import { ProceduralProps } from "../ProceduralProps.js";
 import { civicPaving } from "./CivicSites.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import { lanternQuest } from "./LanternQuest.js";
-import { mailRoundQuest } from "./MailRoundQuest.js";
+import { MAX_MAIL_ROUND_WALK, mailRoundQuest } from "./MailRoundQuest.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { frontPaths } from "./QuestDoors.js";
@@ -50,7 +53,7 @@ type Town = {
   fetches: QuestPlan[];
   rescue: QuestPlan | undefined;
   easy: QuestPlan[];
-  quests: QuestPlan[];
+  quests: ReturnType<typeof planQuests>;
 };
 
 const step = (quest: QuestPlan, index: number) => required(quest.steps[index]);
@@ -139,20 +142,40 @@ const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
 
 describe("mail rounds", () => {
-  it("uses three streamed blue boxes at the eight postal sites with enough boxes", () => {
-    let postalSites = 0;
-    let offered = 0;
+  it("fits three streamed blue boxes and a short walk at all 29 sampled postal sites", () => {
+    const offered = { post: 0, "postal-depot": 0 };
+    let mixed = 0;
     for (const [, name, { generator, plan, quests }] of TOWNS) {
       const site = plan.civicSites?.find(({ kind }) => kind === "postal-depot" || kind === "post");
       const mail = quests.find(({ kind }) => kind === "mail-round");
-      const boxes = [...(plan.neighborhoodProps ?? []), ...(site?.props ?? [])].filter(
+      expect(!!mail, name).toBe(!!site);
+      if (!site || !mail) continue;
+      offered[site.kind === "post" ? "post" : "postal-depot"]++;
+      const existing = [...(plan.neighborhoodProps ?? []), ...site.props].filter(
         ({ propType }) => propType === "prop-civic-mailbox",
       );
-      expect(!!mail, name).toBe(!!site && boxes.length >= 3);
-      if (site) postalSites++;
-      if (!site || !mail) continue;
-      offered++;
-      expect(site.kind).toBe("postal-depot");
+      const added = required(mail.mailboxes);
+      if (added.length < 3) mixed++;
+      const inChunk = ({ wx, wy }: PositionComponent) =>
+        generator.placements(Math.floor(wx / 256), Math.floor(wy / 256), new Set()).placements;
+      for (const box of existing) expect(inChunk(box)).toContainEqual(box);
+      for (const box of added) {
+        expect(box).toMatchObject({
+          propType: "prop-civic-mailbox",
+          featureId: `${mail.id}:box:${box.wx / 16},${box.wy / 16}`,
+        });
+        const frontage = required(
+          plan.blocks.find(
+            ({ kind, lots, bounds: b }) =>
+              kind === "homes" &&
+              lots.length > 0 &&
+              box.wx / 16 > b.minX &&
+              box.wx / 16 < b.maxX &&
+              (box.wy / 16 === b.minY + 1 || box.wy / 16 === b.maxY - 1),
+          ),
+        );
+        expect(plan.civicSites?.some((s) => s.id.startsWith(`${frontage.id}:`))).toBe(false);
+      }
       expectClearGround(generator, mail.giver);
       expect(mail.giver.wy / 16).toBeCloseTo(site.bounds.maxY - 0.75);
       expect(mail.giver.wx / 16).toBeGreaterThan(site.bounds.minX);
@@ -165,15 +188,16 @@ describe("mail rounds", () => {
       expect(new Set(stops.map(({ wx, wy }) => `${wx},${wy}`)).size).toBe(3);
       expect(paths).toHaveLength(3);
       const arrivals = paths.map((routes) => required(routes[0]?.at(-1)));
+      const leg = (from: number, to: number) => {
+        const origin = required(arrivals[from]);
+        return walk(required(paths[to]?.find(([start]) => start && gap(start, origin) === 0)));
+      };
+      const lengths: number[] = [];
       for (const [i, box] of stops.entries()) {
         const routes = required(paths[i]);
         const arrival = required(arrivals[i]);
-        expect(boxes.some((p) => gap(p, box) === 0)).toBe(true);
-        expect(
-          generator
-            .placements(Math.floor(box.wx / 256), Math.floor(box.wy / 256), new Set())
-            .placements.some((p) => p.propType === "prop-civic-mailbox" && gap(p, box) === 0),
-        ).toBe(true);
+        const placed = required([...existing, ...added].find((p) => gap(p, box) === 0));
+        expect(inChunk(box)).toContainEqual(placed);
         expectClearGround(generator, { ...mail.giver, ...arrival });
         expect(gap(box, arrival)).toBeLessThan(QUEST_REACH);
         expect(routes.map((route) => route[0])).toEqual([
@@ -184,14 +208,20 @@ describe("mail rounds", () => {
           expect(path.at(-1)).toEqual(arrival);
           expectSidewalkTrail(plan, path);
         }
+        for (const [j, next] of stops.entries()) {
+          if (j === i) continue;
+          expect(gap(box, next)).toBeGreaterThan(2 * QUEST_REACH);
+          lengths.push(walk(required(routes[0])) + leg(i, j) + leg(j, 3 - i - j));
+        }
       }
-      expect(Math.min(...paths.map((routes) => walk(required(routes[0]))))).toBeLessThan(2450);
+      expect(Math.min(...lengths)).toBeLessThan(1600);
+      expect(Math.max(...lengths)).toBeLessThanOrEqual(MAX_MAIL_ROUND_WALK);
     }
-    expect(postalSites).toBe(29);
-    expect(offered).toBe(8);
+    expect(offered).toEqual({ post: 10, "postal-depot": 19 });
+    expect(mixed).toBe(7);
   });
 
-  it("lists the round at its postal worker and skips a missing front path or missing boxes", () => {
+  it("lists the round at its postal worker and skips a missing front path or unusable neighborhood", () => {
     const [seed, name, { plan, quests }] = required(
       TOWNS.find(([, , town]) => town.quests.some(({ kind }) => kind === "mail-round")),
     );
@@ -212,8 +242,39 @@ describe("mail rounds", () => {
     });
     const others = quests.filter((quest) => quest !== mail);
     expect(mailRoundQuest({ ...plan, entrancePaths: [] }, seed, others)).toBeUndefined();
-    expect(mailRoundQuest({ ...plan, neighborhoodProps: [] }, seed, others)).toBeUndefined();
     expect(mailRoundQuest({ ...plan, civicSites: [] }, seed, others)).toBeUndefined();
+    const blocks = plan.blocks.filter((block) =>
+      plan.civicSites?.some((site) => site.id.startsWith(`${block.id}:`)),
+    );
+    expect(
+      mailRoundQuest({ ...plan, blocks, neighborhoodProps: [] }, seed, others),
+    ).toBeUndefined();
+  });
+
+  it("realizes one box across a chunk seam and restores its identity after an eviction", () => {
+    const [seed, , town] = required(
+      TOWNS.find(([, , { quests }]) =>
+        quests.some((quest) => quest.mailboxes?.some(({ wy }) => wy % 256 === 0)),
+      ),
+    );
+    const mailbox = required(
+      town.quests.flatMap((quest) => quest.mailboxes ?? []).find(({ wy }) => wy % 256 === 0),
+    );
+    const cx = Math.floor(mailbox.wx / 256),
+      cy = Math.floor(mailbox.wy / 256);
+    const manager = new PropManager();
+    const residency = new ProceduralProps(manager, () => {});
+    const resident = () =>
+      manager.props.filter(({ proceduralId }) => proceduralId === mailbox.featureId);
+    residency.reconcile(town.generator, [`${cx},${cy - 1}`]);
+    expect(resident()).toHaveLength(1);
+    residency.reconcile(town.generator, [`${cx},${cy - 1}`, `${cx},${cy}`]);
+    expect(resident()).toHaveLength(1);
+    residency.reconcile(town.generator, []);
+    expect(resident()).toHaveLength(0);
+    residency.reconcile(createGenerator(createDescriptor("regional", seed)), [`${cx},${cy}`]);
+    expect(resident()).toHaveLength(1);
+    expect(resident()[0]).toMatchObject({ position: { wx: mailbox.wx, wy: mailbox.wy } });
   });
 });
 
