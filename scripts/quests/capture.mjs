@@ -3,12 +3,12 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
 // `--quest` chooses a lost pet (the default), a delivery, a fetch, a cat in a tree,
-// one of the easy ones in a park, the picnic, or the nursery's Plant a tree;
+// one of the easy ones in a park, the picnic, planting a tree, or lighting lanterns;
 // `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -33,8 +33,9 @@ const EASY = {
 const easy = wanted in EASY;
 const picnic = wanted === "picnic";
 const planting = wanted === "plant-tree";
+const lanterns = wanted === "light-lanterns";
 const kind =
-  easy || picnic || planting
+  easy || picnic || planting || lanterns
     ? wanted
     : present
       ? "delivery"
@@ -146,19 +147,22 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText: planting
-      ? "Plant a tree"
-      : picnic
-        ? "A picnic"
-        : easy
-          ? EASY[wanted]
-          : present
-            ? "Deliver"
-            : fetching
-              ? "Fetch"
-              : rescue
-                ? "Cat in a tree"
-                : "Lost",
+    hasText:
+      planting || lanterns
+        ? lanterns
+          ? "Light the lanterns"
+          : "Plant a tree"
+        : picnic
+          ? "A picnic"
+          : easy
+            ? EASY[wanted]
+            : present
+              ? "Deliver"
+              : fetching
+                ? "Fetch"
+                : rescue
+                  ? "Cat in a tree"
+                  : "Lost",
   });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
@@ -226,6 +230,37 @@ try {
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  const got = (bits) =>
+    page.waitForFunction(
+      ([id, bits]) => {
+        const q = document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id);
+        return q?.progress === 1 && (q.got ?? 0) === bits;
+      },
+      [questId, bits],
+      { timeout: 15_000 },
+    );
+  if (lanterns) {
+    await stage(1);
+    await shoot("3-taper-overhead");
+    const { things } = quest;
+    // Line up with the garden path before walking north through the gate.
+    await walkTo({ wx: things[0].wx, wy: quest.giver.wy + 20 });
+    for (const [i, at] of things.entries()) {
+      await walkTo({ wx: at.wx, wy: at.wy + 24 });
+      if (!(await state()).prompt.includes("Light")) throw new Error("Missing Light prompt");
+      if (!i) await shoot("4-light-prompt");
+      await page.keyboard.press("KeyE");
+      if (i < things.length - 1) {
+        await got((1 << (i + 1)) - 1);
+        await shoot(`5-lit-${i + 1}`);
+      }
+    }
+    await stage(2);
+    await shoot("6-all-lit-and-rewarded", 120);
+    await walkTo({ wx: things[1].wx, wy: things[1].wy + 16 });
+    await shoot("7-lanterns-afterwards", 6000);
+    throw "finished";
+  }
   if (planting) {
     await stage(1);
     await shoot("3-sapling-overhead");
@@ -241,17 +276,6 @@ try {
     throw "finished";
   }
   if (easy) {
-    const got = (bits) =>
-      page.waitForFunction(
-        ([id, bits]) => {
-          const q = document
-            .querySelector("#game")
-            .__game.stateView.quests.find((q) => q.id === id);
-          return (q?.got ?? 0) === bits || q?.progress !== 1;
-        },
-        [questId, bits],
-        { timeout: 15_000 },
-      );
     const { things } = quest;
     const beside = (thing) => walkTo({ wx: thing.wx - 12, wy: thing.wy + 14 });
     if (wanted === "greet") {

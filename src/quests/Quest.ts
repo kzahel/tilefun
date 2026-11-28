@@ -45,7 +45,8 @@ export type QuestKind =
   | "tend"
   | "clear"
   | "picnic"
-  | "plant-tree";
+  | "plant-tree"
+  | "light-lanterns";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -82,6 +83,9 @@ export const QUEST_ITEMS = {
   picnic: { glyph: "🧺", name: "A picnic" },
   sapling: { name: "A sapling" },
   "young-tree": { name: "A young tree" },
+  taper: { name: "A taper" },
+  lantern: { name: "A lantern" },
+  "lit-lantern": { name: "A lit lantern" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
@@ -91,7 +95,7 @@ export interface QuestPromptPicture {
   mark: "?" | "heart";
 }
 
-/** A single use place shows a ring during its step and this picture afterwards. */
+/** The picture left permanently at a use place or each of a step's things. */
 export interface QuestResult {
   readonly item: QuestItem;
   /** Height of the picture in world pixels. */
@@ -136,7 +140,8 @@ export interface QuestStepPlan {
   readonly tool?: QuestTool;
   /** `gather`: what there is to do, in any order. */
   readonly parts?: readonly QuestPartPlan[];
-  /** `use` at a single place: the world picture left there permanently. */
+  /** `use`: the picture left at each completed place. With things, `item`
+   * shows there at the same size until each is done. */
   readonly result?: QuestResult;
   /** The prompt's one word, where the verb's own does not say it ("Water"). */
   readonly word?: string;
@@ -167,6 +172,7 @@ export interface QuestPlan {
   readonly name: string;
   /** The giver's one line, shown and read aloud beside them. */
   readonly offer: string;
+  readonly feedback?: QuestFeedback;
   /** The offer prompt's one word, where "Help" does not say it. */
   readonly word?: string;
   /** The picture it is known by: its pet's entity type, or an item. */
@@ -180,6 +186,13 @@ export interface QuestPlan {
   /** The middle of a blanket where the quest ends: what was gathered is laid
    * out on it, and friends who were brought stay beside it. */
   readonly spread?: PositionComponent;
+}
+
+export interface QuestFeedback {
+  /** The closing line, where the default thanks does not fit. */
+  readonly thanks?: string;
+  /** Soft notes for completed actions in place of stars and fanfare. */
+  readonly quiet?: true;
 }
 
 /** The people a quest's steps and parts are asked of, besides its giver. */
@@ -240,6 +253,7 @@ export interface QuestView {
   id: string;
   kind: QuestKind;
   offer: string;
+  feedback?: QuestFeedback;
   word?: string;
   picture: string;
   /** 0 while on offer, then the 1-based step being done; past the last when done. */

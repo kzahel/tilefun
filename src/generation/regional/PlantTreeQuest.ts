@@ -1,42 +1,17 @@
-import { aabbOverlapsPropWalls } from "../../entities/collision.js";
-import type { PositionComponent } from "../../entities/Entity.js";
 import { createProp } from "../../entities/PropFactories.js";
-import { type QuestPlan, questSeat, questSpotAt } from "../../quests/Quest.js";
+import type { QuestPlan } from "../../quests/Quest.js";
 import { RoadType } from "../../road/RoadType.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
 import { frontPaths } from "./QuestDoors.js";
-import { neighbour, questActors } from "./QuestPeople.js";
-import { KERB, parkSide, parkSideTrail } from "./QuestWalks.js";
+import { neighbour, questActors, questLocations } from "./QuestPeople.js";
+import { KERB, openQuestWalk, parkSide, parkSideTrail } from "./QuestWalks.js";
 import type { Point } from "./RegionalPlanner.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
 import { settlementGreenProps } from "./SettlementPets.js";
 
 const CLEAR = 4 * 16;
 const pixels = ({ x, y }: Point) => ({ wx: x * 16, wy: y * 16 });
-
-/** Room for a player along a straight leg or entering a prompt near its end. */
-function openWalk(props: readonly ReturnType<typeof createProp>[], from: Point, to: Point) {
-  const a = pixels(from),
-    b = pixels(to);
-  const box = {
-    left: Math.min(a.wx, b.wx) - 10,
-    right: Math.max(a.wx, b.wx) + 10,
-    top: Math.min(a.wy, b.wy) - 10,
-    bottom: Math.max(a.wy, b.wy) + 10,
-  };
-  return props.every((prop) => !aabbOverlapsPropWalls(box, prop.position, prop, 0, 24));
-}
-
-function occupied(quest: QuestPlan): PositionComponent[] {
-  const places = quest.steps.flatMap((step) =>
-    [step, ...(step.parts ?? [])].flatMap((s) => [questSpotAt(quest, s), ...(s.things ?? [])]),
-  );
-  places.push(quest.giver);
-  if (quest.pet?.tree) places.push(quest.pet.tree);
-  if (quest.spread) places.push(quest.spread, questSeat(quest.spread, 0));
-  return places;
-}
 
 /** From the edge of a park on a clear row, leaving room around the new tree. */
 function plantingSpot(
@@ -47,7 +22,7 @@ function plantingSpot(
 ) {
   const furniture = settlementGreenProps(plan);
   const props = furniture.map((p) => createProp(p.propType, p.wx, p.wy));
-  const reserved = [...furniture, ...others.flatMap(occupied)];
+  const reserved = [...furniture, ...others.flatMap(questLocations)];
   let best: { at: Point; park: DistrictBlock; score: number } | undefined;
   for (const park of plan.blocks) {
     if (park.kind !== "park") continue;
@@ -60,7 +35,7 @@ function plantingSpot(
         const { wx, wy } = pixels(at);
         if (reserved.some((p) => Math.abs(p.wx - wx) < CLEAR && Math.abs(p.wy - wy) < CLEAR))
           continue;
-        if (!openWalk(props, { x: side, y }, at)) continue;
+        if (!openQuestWalk(props, { x: side, y }, at)) continue;
         const score =
           Math.abs(stand.x - side) + Math.abs(home.bounds.maxY + KERB - y) + Math.abs(side - x);
         if (!best || score < best.score) best = { at, park, score };
@@ -97,7 +72,7 @@ export function plantTreeQuest(
       at.x > door.block.bounds.minX + 1 &&
       at.x < door.block.bounds.maxX - 1 &&
       people.every((p) => Math.hypot(p.wx - wx, p.wy - wy) >= 24) &&
-      openWalk(props, at, { x: at.x, y: door.block.bounds.maxY + KERB })
+      openQuestWalk(props, at, { x: at.x, y: door.block.bounds.maxY + KERB })
     );
   });
   if (!stand) return undefined;

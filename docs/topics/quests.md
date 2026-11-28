@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, and Plant a tree where a nursery and clear park spot exist. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries and Light the lanterns at memorial gardens with room. Owner play review pending.
 Updated: 2026-11-28.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -20,6 +20,8 @@ and in over four towns in five all four of them. Over four towns in five
 also have a picnic, the one quest with a list to gather in any order.
 A town with a plant nursery and a clear grass spot in a park offers Plant a tree
 (38 of 54 sampled towns, including all 38 with a nursery).
+A town with a memorial garden and room along its path offers Light the
+lanterns (26 of 54 sampled towns, including all 26 with a memorial garden).
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -200,6 +202,27 @@ The planner picks an open grass spot with a clear approach and gives nearby
 furniture and quest locations four tiles of room. The tree is drawn with the
 other quest objects in top-down play and has no collider.
 
+## Light the lanterns
+
+Find **Town · Light the lanterns** on the Map. The caretaker waits outside
+the memorial garden's stone gate. Dark lanterns stand at three gold rings
+along the paved path inside.
+
+1. **Help.** The caretaker says "Help me light the lanterns!" and hands over
+   a lit taper. Its picture rides overhead. The chip shows three dark
+   lanterns and the next line is "Light each lantern!"
+2. **Light.** Use the Light prompt beside each lantern with Interact (E,
+   controller Y, or tap). Any player can light any lantern in any order.
+   Each ring goes away, the glass glows, the chip updates, and a soft note
+   sounds a little higher each time.
+3. **Finish.** The caretaker says "Thank you for helping." Five gems appear
+   by the last lantern lit. The quest leaves the Map and the lanterns keep
+   their glow, including after saving and reopening mid-quest or after completion.
+
+The planner needs a stone gate, a clear approach and room for all three
+lanterns away from memorial markers, props and other quests. The lanterns
+are drawn quest objects with no colliders.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each quest happens once per town, and
@@ -238,10 +261,11 @@ have two people with different quests.
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
   dropped things are `collect, give`; watering and clearing are one `use`; a
   high five has no steps and is done by accepting it; a picnic is
-  `gather, give`; planting is one `use` with a sapling handed over on accepting.
+  `gather, give`; planting is one `use` with a sapling handed over on accepting,
+  and lighting is one `use` at three lanterns with a taper handed over on accepting.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
-  `clear`, `picnic`, `plant-tree`) only labels the formula a
+  `clear`, `picnic`, `plant-tree`, `light-lanterns`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -252,11 +276,15 @@ have two people with different quests.
   reaches it through `RealmQuests.toolUsed`, before the axe looks for a
   woodlot tree. A step may carry its own prompt word ("Water", "Chop"), and a
   plan its own offer word ("High five").
-- **A single-place `use` can leave a `result`.** The active step draws a gold
-  ring at its place. After the step, the result's item picture and world size
-  draw there permanently. Replicas get the result in the step view and derive
-  its appearance from saved progress. A quest ending with this step puts the
-  reward at the place.
+- **A `use` can leave a `result`.** A single place draws a gold ring during
+  its step. With several things, each starts on its own ring with the step's
+  item picture. Each finished place draws the result's picture at its planned
+  size for good. Replicas get the result in the step view and use `got` for
+  the active step and `progress` for finished steps. A quest ending with this
+  step puts the reward at the place that completed it.
+- **A plan can set its feedback.** `feedback.quiet` uses a soft note in place
+  of stars and the ordinary chimes, rising as a step's things are finished.
+  `feedback.thanks` sets the closing spoken line.
 - **A step can be a list.** A `gather` step has `parts`, done in any order:
   `collect` (things walked over), `take` (handed over by a person) or `bring`
   (a person called, who walks along to the quest's `spread`). The parts share
@@ -328,7 +356,8 @@ have two people with different quests.
 - `generation/regional/TownQuests.ts`: a town's plans and their words
   (`ParkQuests.ts`: the easy quests and their park plots; `PicnicQuest.ts`:
   the picnic's blanket, apples, keeper and friend; `PlantTreeQuest.ts`: nursery
-  giver and clear planting spot; `QuestWalks.ts`: shared park-side trail;
+  giver and clear planting spot; `LanternQuest.ts`: garden gate and clear
+  lantern spots; `QuestWalks.ts`: shared trails and clearance checks;
   `QuestDoors.ts`: front paths
   people can wait on; `QuestPeople.ts`: a waiting neighbour and a quest's actors; `lostPetQuest`: home, park pet, sidewalk trail, front yard; `deliveryQuest`:
   two front paths and the sidewalk trail between them; `fetchQuests`: a shop's
@@ -350,7 +379,7 @@ have two people with different quests.
   rendered terrain changes.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
-  `greet`, `collect`, `tend`, `clear`, `picnic` or `plant-tree`). When it stops early it
+  `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree` or `light-lanterns`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -383,6 +412,10 @@ have two people with different quests.
   actions out of reach. The sapling and ring survive reopening mid-quest, a
   second player plants it, a repeated request produces no extra gems, and the
   saved result draws the young tree after reopening.
+  For Light the lanterns on seed 1, the server refuses premature, distant
+  and repeat actions. Two players light the lanterns out of order, the first
+  flame and taper survive reopening mid-quest, the finish pays once at the
+  last lantern, and all three flames draw after reopening again.
 - `wildlife/PetLead.test.ts`, `wildlife/TreedPet.test.ts`,
   `generation/regional/TownQuests.test.ts` (every town in two regions, every
   quest: clear ground, sidewalk-only trails, nobody standing on anybody else, at
@@ -390,7 +423,9 @@ have two people with different quests.
   quests' people and things inside a park, in sight, on clear ground and clear
   of every other quest, the picnic's blanket, people and apples each in a place
   of their own, the nursery quest's clear grass and trail in 38 of 54 towns,
-  and Map listing), `quests/Quest.test.ts`, `ui/QuestMarkers.test.ts`, and a prompt case
+  the clear gate and lanterns in all 26 memorial gardens with omission when
+  the gate is missing or the path blocked, and Map listing), `quests/Quest.test.ts`,
+  `ui/QuestMarkers.test.ts`, and a prompt case
   in `client/PlaceControls.test.ts`.
 
 - Browser (`scripts/quests/capture.mjs`, 2026-11-28): each easy quest played
@@ -408,6 +443,12 @@ have two people with different quests.
   held sapling, dotted trail, ring and young tree after the thanks, with no
   page errors or missing responses. Physical controller and touch, and audible
   speech and chimes, await hands-on review.
+- Light the lanterns was played by keyboard from the Map to the reward in
+  Willowbridge in bundled Chromium (2026-11-28, seed 1). The capture shows the
+  taper, Light prompt, changing chip and glowing lanterns with no page errors
+  or missing responses. The 748 focused quest and input tests, typecheck and
+  changed-file Biome checks passed. Physical controller and touch, audible
+  speech and note balance await hands-on review.
 
 ## Gaps and next work
 

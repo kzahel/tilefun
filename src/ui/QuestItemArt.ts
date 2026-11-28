@@ -39,6 +39,44 @@ function shapes(ctx: Ctx) {
 }
 type Shapes = ReturnType<typeof shapes>;
 
+/** The same brass lantern with dark glass or a flame lighting the glass. */
+function lantern(ctx: Ctx, to: Shapes, lit: boolean) {
+  if (lit) {
+    const glow = ctx.createRadialGradient(0, 0.08, 0.12, 0, 0.08, 0.66);
+    glow.addColorStop(0, "#ffcf5880");
+    glow.addColorStop(1, "#ffbb3300");
+    ctx.fillStyle = glow;
+    ctx.fillRect(-0.66, -0.58, 1.32, 1.32);
+  }
+  to.oval(0, -0.38, 0.11, 0.1, "#c99852");
+  to.rect(-0.28, -0.24, 0.56, 0.61, lit ? "#efab4b" : "#596675", 0.04);
+  if (lit) flame(to, 0.04);
+  to.path(
+    [
+      [-0.35, -0.21],
+      [-0.19, -0.34],
+      [0.19, -0.34],
+      [0.35, -0.21],
+    ],
+    "#c99852",
+  );
+  to.rect(-0.32, 0.35, 0.64, 0.12, "#c99852", 0.03);
+}
+
+function flame(to: Shapes, y: number) {
+  to.path(
+    [
+      [0.04, y - 0.22],
+      [0.13, y - 0.02],
+      [0.1, y + 0.08],
+      [0, y + 0.12],
+      [-0.11, y + 0.05],
+      [-0.1, y - 0.06],
+    ],
+    "#fff0ad",
+  );
+}
+
 /** Each item in a unit box (-0.5 to 0.5 each way), drawn large and plain. */
 const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
   // A red box, a gold ribbon and a bow.
@@ -289,6 +327,16 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
     );
     to.oval(0, -0.16, 0.33, 0.33, "#449459");
     to.oval(-0.1, -0.27, 0.19, 0.19, "#78c15e");
+  },
+  taper(_ctx, to) {
+    to.rect(-0.11, -0.13, 0.22, 0.6, "#fff0d2", 0.04);
+    flame(to, -0.27);
+  },
+  lantern(ctx, to) {
+    lantern(ctx, to, false);
+  },
+  "lit-lantern"(ctx, to) {
+    lantern(ctx, to, true);
   },
 };
 

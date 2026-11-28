@@ -78,7 +78,7 @@ export function drawQuestPromptPicture(
  * a pulsing gold ring, so it reads as something to go to.
  */
 export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: number): void {
-  for (const [i, { item: type, x, y, size, done }] of things.entries()) {
+  for (const [i, { item: type, x, y, size, done, fixed }] of things.entries()) {
     if (!done) {
       const pulse = 0.5 + 0.5 * Math.sin(time * 4 + i);
       ctx.save();
@@ -99,7 +99,7 @@ export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: n
       ctx.restore();
     }
     // Standing on the ground: its foot at the place, bobbing a little while it waits.
-    const bob = done ? 0 : Math.abs(Math.sin(time * 3 + i)) * size * 0.08;
+    const bob = done || fixed ? 0 : Math.abs(Math.sin(time * 3 + i)) * size * 0.08;
     if (type) drawQuestItem(ctx, type, x, y - size * 0.5 - bob, size, !done);
   }
 }
@@ -311,7 +311,7 @@ function listChip(
   const pictures = now.parts
     ? partShades(quest, now).map((shade, i) => ({ item: now.parts?.[i]?.item, shade, todo: false }))
     : (now.things ?? []).map((_, i) => ({
-        item,
+        item: questGot(quest, i) ? (now.result?.item ?? item) : item,
         shade: questGot(quest, i) ? 1 : 0.3,
         todo: item === "flower" && !questGot(quest, i),
       }));

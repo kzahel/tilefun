@@ -117,14 +117,20 @@ async function request(
   { server, transport }: Pick<Setup, "server" | "transport">,
   action: QuestAction,
   questId: string,
+  seat?: number,
 ) {
-  transport.clientSend("local", {
-    type: "farm-action",
-    action,
-    questId,
-    requestId: nextRequest++,
-  });
+  const requestId = nextRequest++;
+  const message = { type: "farm-action" as const, action, questId, requestId };
+  transport.clientSend("local", seat === undefined ? message : { type: "seat", seat, message });
   await wait(server, 16);
+  const replies =
+    seat === undefined
+      ? transport.messagesOfType("local", "request-error")
+      : transport
+          .messagesOfType("local", "seat")
+          .filter((reply) => reply.seat === seat)
+          .map((reply) => reply.message);
+  return replies.find((reply) => reply.type === "request-error" && reply.requestId === requestId);
 }
 
 /** Gems in the player's pocket or lying beside where a quest ended. */
@@ -573,7 +579,7 @@ describe("the easy quests in a park of the town a new world starts in", () => {
           setBodyPose(session.player, { wx: at.wx, wy: at.wy + 10 });
         const ask = (kind: QuestKind, action: QuestAction = "quest-step") =>
           request(setup, action, plan(kind).id);
-        const rewarded = async (kind: QuestKind, done: () => Promise<void>) => {
+        const rewarded = async (kind: QuestKind, done: () => Promise<unknown>) => {
           const gems = gemsNear(server, plan(kind).giver);
           const before = gems();
           await done();
@@ -892,19 +898,7 @@ describe("the nursery's Plant a tree quest", () => {
         picture: { item: "sapling", mark: "heart" },
         request: { action: "quest-step", questId: id },
       });
-      const plant = async () => {
-        transport.clientSend("local", {
-          type: "seat",
-          seat: 1,
-          message: {
-            type: "farm-action",
-            action: "quest-step",
-            questId: id,
-            requestId: nextRequest++,
-          },
-        });
-        await wait(server, 16);
-      };
+      const plant = () => request(resumed, "quest-step", id, 1);
       const localGems = gemsNear(server, site);
       const gems = () => localGems() + guest.gameplaySession.gemsCollected;
       const before = gems();
@@ -926,6 +920,119 @@ describe("the nursery's Plant a tree quest", () => {
       expect(collectQuestThings(parkView(), [saved])).toEqual([
         { item: "young-tree", done: true, x: 400, y: 300, size: 96 },
       ]);
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
+
+describe("the memorial garden's lanterns", () => {
+  it("lights the lanterns in any order, shares them and saves the flames one at a time", async () => {
+    const seed = 1;
+    const setup = await openWorld(seed);
+    let id: string;
+    let first: PositionComponent;
+    let middle: PositionComponent;
+    let last: PositionComponent;
+    const beside = ({ wx, wy }: PositionComponent) => ({ wx, wy: wy + 24 });
+    const things = (quest: QuestView) =>
+      collectQuestThings(
+        { x: middle.wx, y: middle.wy, zoom: 1, viewportWidth: 800, viewportHeight: 600 },
+        [quest],
+      ).map(({ item, done }) => [item, done]);
+    const dark = ["lantern", false];
+    const lit = ["lit-lantern", true];
+    try {
+      const { server } = setup;
+      await wait(server, 90);
+      const offered = required(setup.quest(undefined, "light-lanterns"));
+      id = offered.id;
+      const plan = planOf(seed, offered);
+      const positions = required(stepOf(plan, 0).things);
+      first = required(positions[0]);
+      middle = required(positions[1]);
+      last = required(positions[2]);
+      await server.loadWorld(setup.meta.id, {
+        x: plan.giver.wx / 16 - 1,
+        y: plan.giver.wy / 16 + 2,
+        generation: setup.generation,
+      });
+      await wait(server, 30);
+      const player = server.getLocalSession().player;
+      const quest = () => required(setup.quest(id, "light-lanterns"));
+      expect(things(quest())).toEqual([dark, dark, dark]);
+      setBodyPose(player, beside(last));
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(quest().progress).toBe(0);
+      setBodyPose(player, beside(plan.giver));
+      await wait(server, 30);
+      expect(questChoice(player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Help",
+        picture: { item: "taper", mark: "?" },
+        status: "Help me light the lanterns!",
+      });
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(quest()).toMatchObject({
+        progress: 1,
+        feedback: { quiet: true, thanks: "Thank you for helping." },
+        holderId: player.id,
+      });
+      expect(questCarried(quest())).toBe("taper");
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      setBodyPose(player, beside(last));
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(quest()).toMatchObject({ progress: 1, got: 4 });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(things(quest())).toEqual([dark, dark, lit]);
+    } finally {
+      await setup.server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server, transport } = resumed;
+      const host = server.getLocalSession().player;
+      const quest = () => required(resumed.quest(id, "light-lanterns"));
+      await wait(server, 30);
+      expect(quest()).toMatchObject({ progress: 1, got: 4, holderId: host.id });
+      expect(things(quest())).toEqual([dark, dark, lit]);
+      expect(questCarried(quest())).toBe("taper");
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      setBodyPose(guest.player, beside(middle));
+      await wait(server, 16);
+      expect(questChoice(guest.player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Light",
+        picture: { item: "taper", mark: "heart" },
+        request: { action: "quest-step", questId: id },
+      });
+      expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
+      expect(quest()).toMatchObject({ progress: 1, got: 6, holderId: host.id });
+      expect(things(quest())).toEqual([dark, lit, lit]);
+      expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+      setBodyPose(host, beside(first));
+      const nearbyGems = gemsNear(server, first);
+      const gems = () => nearbyGems() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      expect(await request(resumed, "quest-step", id)).toBeUndefined();
+      expect(await request(resumed, "quest-step", id)).toBeDefined();
+      expect(quest().progress).toBe(2);
+      expect(questCarried(quest())).toBeUndefined();
+      expect(things(quest())).toEqual([lit, lit, lit]);
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 30);
+      const saved = required(reopened.quest(id, "light-lanterns"));
+      expect(saved.progress).toBe(2);
+      expect(things(saved)).toEqual([lit, lit, lit]);
     } finally {
       await reopened.server.destroy();
     }

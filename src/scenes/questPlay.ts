@@ -4,6 +4,7 @@ import { Direction, type PositionComponent } from "../entities/Entity.js";
 import {
   QUEST_THANKS,
   type QuestView,
+  questBitCount,
   questBitSpots,
   questChoice,
   questDone,
@@ -82,6 +83,39 @@ function chime(gc: GameContext, pitches: readonly number[]): void {
     setTimeout(() => gc.audioManager.playOneShot({ buffer, volume: 0.45, pitch }), i * 120);
 }
 
+/** Soft notes for quiet quests, including the final thing that ends a step. */
+function quietNotes(gc: GameContext, quest: QuestView, before: number, had: number): void {
+  const step = quest.steps[before - 1];
+  const output = gc.audioManager.output;
+  if (!step || !output) return;
+  const { context } = output;
+  const bits = questBitCount(step) || 1;
+  const after = quest.progress > before ? (1 << bits) - 1 : (quest.got ?? 0);
+  const added = after & ~had;
+  if (!added) return;
+  let start = context.currentTime;
+  let count = 0;
+  for (let i = 0; i < bits; i++) if (questGot({ got: had }, i)) count++;
+  for (let i = 0; i < bits; i++) {
+    if (!(added & (1 << i))) continue;
+    const pitch = CHIMES.one[count++] ?? 2;
+    const voice = context.createOscillator();
+    const envelope = context.createGain();
+    voice.frequency.value = 349.23 * pitch;
+    envelope.gain.setValueAtTime(0, start);
+    envelope.gain.linearRampToValueAtTime(0.075, start + 0.025);
+    envelope.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+    voice.connect(envelope).connect(output);
+    voice.onended = () => {
+      voice.disconnect();
+      envelope.disconnect();
+    };
+    voice.start(start);
+    voice.stop(start + 0.43);
+    start += 0.16;
+  }
+}
+
 /** The one short line is also read aloud, for players who are still learning to read. */
 function speak(text: string): void {
   if (typeof speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined")
@@ -148,18 +182,22 @@ class QuestPlay {
       if (before === undefined) continue;
       const moved = quest.progress > before;
       if (called) {
-        chime(gc, CHIMES.have);
+        if (!quest.feedback?.quiet) chime(gc, CHIMES.have);
         speak("I'm coming!");
       }
-      this.pop(gc, quest, before, had, moved);
-      if (!moved) continue;
-      const step = questStepNow(quest);
-      const looking = step?.do === "take" || step?.do === "call" || step?.do === "collect";
-      chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
-      // A found pet has just been called; every other step says its line.
-      if (step?.do !== "home") speak(step?.line ?? QUEST_THANKS);
-      if (!step) this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
+      if (quest.feedback?.quiet) quietNotes(gc, quest, before, had);
+      else this.pop(gc, quest, before, had, moved);
+      if (moved) this.stepStarted(gc, quest);
     }
+  }
+
+  private stepStarted(gc: GameContext, quest: QuestView): void {
+    const step = questStepNow(quest);
+    const looking = step?.do === "take" || step?.do === "call" || step?.do === "collect";
+    if (!quest.feedback?.quiet) chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
+    // A found pet has just been called; every other step says its line.
+    if (step?.do !== "home") speak(step?.line ?? quest.feedback?.thanks ?? QUEST_THANKS);
+    if (!step) this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
   }
 
   /** A pop of stars for each thing just done: those of the step that was under
@@ -173,7 +211,8 @@ class QuestPlay {
       else if (moved || questGot(quest, i)) this.bursts.push({ at, from: gc.time.elapsed });
     }
     if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
-    if (moved && step?.result) this.bursts.push({ at: step.at, from: gc.time.elapsed });
+    if (moved && step?.result && !step.things)
+      this.bursts.push({ at: step.at, from: gc.time.elapsed });
     // A picnic that has just been laid pops on its blanket.
     if (moved && questDone(quest) && quest.spread)
       this.bursts.push({ at: quest.spread, from: gc.time.elapsed });

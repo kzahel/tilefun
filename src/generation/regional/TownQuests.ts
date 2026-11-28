@@ -4,6 +4,7 @@ import { edgeHash } from "../RoadGenerator.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
+import { lanternQuest } from "./LanternQuest.js";
 import { inActorChunk } from "./OutingRealization.js";
 import { parkQuests } from "./ParkQuests.js";
 import { picnicQuest } from "./PicnicQuest.js";
@@ -19,7 +20,8 @@ import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
  * fetch from the shops that have them, a cat to get down from a park's tree
  * where a park has a cat to spare, the easy ones in its parks, and a picnic
  * to gather where a park has room left for the blanket. A nursery with a
- * clear spot in a park also asks for a tree to plant. */
+ * clear spot in a park also asks for a tree to plant, and a memorial garden
+ * with room along its path asks for its lanterns to be lit. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -35,6 +37,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   if (picnic) quests.push(picnic);
   const planting = plantTreeQuest(plan, seed, quests);
   if (planting) quests.push(planting);
+  const lanterns = lanternQuest(plan, seed, quests);
+  if (lanterns) quests.push(lanterns);
   return quests;
 }
 

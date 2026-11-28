@@ -182,6 +182,19 @@ function stepMarks(
   heart: Placed[],
 ): Placed[] {
   // Several things in sight show themselves; a mark only points the way back to them.
+  if (step.things && step.result)
+    return step.things.flatMap((at, i): Placed[] =>
+      questGot(quest, i)
+        ? []
+        : [
+            [
+              { ...at, z: PLACE_HEAD },
+              { ...QUESTION, picture: step.item ?? questWants(quest) },
+              true,
+              true,
+            ],
+          ],
+    );
   if (step.things)
     return [
       ...(step.do === "collect" ? waiting : []),
@@ -327,6 +340,8 @@ export function collectQuestHeld(
 export interface QuestThing {
   /** A place may show just its ring until a picture is left there. */
   item?: QuestItem;
+  /** A fixture sits still while waiting. */
+  fixed?: true;
   x: number;
   y: number;
   size: number;
@@ -346,7 +361,7 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
   const atScreen = (
     at: PositionComponent,
     size: number,
-    thing: Pick<QuestThing, "done" | "item">,
+    thing: Pick<QuestThing, "done" | "fixed" | "item">,
   ) => {
     const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, 0);
     const inView = (at: number, extent: number) => at >= -size && at <= extent + size;
@@ -359,9 +374,20 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
       // Steps before the current one are done whole; later ones not at all.
       const past = quest.progress > i + 1,
         now = quest.progress === i + 1;
-      if (step.result)
+      const { result } = step;
+      if (result && step.things)
+        return step.things.flatMap((at, n) => {
+          const done = past || (now && questGot(quest, n));
+          const item = done ? result.item : step.item;
+          return atScreen(at, result.size * scale, {
+            ...(item ? { item } : {}),
+            done,
+            fixed: true,
+          });
+        });
+      if (result)
         return past
-          ? atScreen(step.at, step.result.size * scale, { item: step.result.item, done: true })
+          ? atScreen(step.at, result.size * scale, { item: result.item, done: true })
           : now
             ? atScreen(step.at, 16 * scale, { done: false })
             : [];

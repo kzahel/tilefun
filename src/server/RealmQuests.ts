@@ -146,6 +146,7 @@ export class RealmQuests {
         id: plan.id,
         kind: plan.kind,
         offer: plan.offer,
+        ...(plan.feedback ? { feedback: plan.feedback } : {}),
         ...(plan.word ? { word: plan.word } : {}),
         picture: plan.picture,
         progress,
@@ -422,12 +423,12 @@ export class RealmQuests {
   }
 
   /** On to the next step, or done. */
-  private advance(quest: Tracked): void {
+  private advance(quest: Tracked, resultAt?: PositionComponent): void {
     quest.progress++;
     quest.got = 0;
     quest.led = 0;
     if (quest.progress > quest.plan.steps.length) {
-      this.complete(quest);
+      this.complete(quest, undefined, resultAt);
       return;
     }
     if (!questCarried(this.state(quest))) quest.holderId = undefined;
@@ -439,7 +440,7 @@ export class RealmQuests {
   private got(quest: Tracked, step: QuestStepPlan, thing: number): boolean {
     quest.got |= 1 << thing;
     if (quest.got === (1 << questBitCount(step)) - 1) {
-      this.advance(quest);
+      this.advance(quest, step.result ? step.things?.[thing] : undefined);
       return true;
     }
     this.revision++;
@@ -555,7 +556,7 @@ export class RealmQuests {
   }
 
   /** `pet` is the one that has just been walked home, if that is how the quest ended. */
-  private complete(quest: Tracked, pet?: Entity): void {
+  private complete(quest: Tracked, pet?: Entity, resultAt?: PositionComponent): void {
     const { plan } = quest;
     quest.progress = plan.steps.length + 1;
     quest.got = 0;
@@ -563,7 +564,8 @@ export class RealmQuests {
     // At the new world picture, beside the friend, or beside the giver.
     const last = plan.steps.at(-1);
     const at =
-      last && (last.result || last.spot.who === "person") ? questSpotAt(plan, last) : plan.giver;
+      resultAt ??
+      (last && (last.result || last.spot.who === "person") ? questSpotAt(plan, last) : plan.giver);
     if (pet) {
       quest.petAt = { ...pet.position };
       // The pet now lives in its owner's front yard, beside them.

@@ -3,6 +3,7 @@ import { aabbOverlapsPropWalls, getEntityAABB } from "../../entities/collision.j
 import { ENTITY_FACTORIES } from "../../entities/EntityFactories.js";
 import { createProp } from "../../entities/PropFactories.js";
 import {
+  QUEST_REACH,
   type QuestPlan,
   type QuestStepPlan,
   questBitCount,
@@ -10,14 +11,18 @@ import {
   questSpotAt,
 } from "../../quests/Quest.js";
 import { RoadType } from "../../road/RoadType.js";
+import { gap } from "../../shared/gap.js";
 import { required } from "../../shared/required.js";
 import { createDescriptor } from "../GenerationDescriptor.js";
 import type { ActorPlacement } from "../Generator.js";
 import { createGenerator, type WorldGenerator } from "../Generator.js";
 import { overviewSteps } from "../Overview.js";
+import { civicPaving } from "./CivicSites.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
+import { lanternQuest } from "./LanternQuest.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
+import { questLocations } from "./QuestPeople.js";
 import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
 import { settlementGreenProps } from "./SettlementPets.js";
@@ -197,6 +202,85 @@ describe("planting a tree at a town's nursery", () => {
   });
 });
 
+describe("lighting a memorial garden's lanterns", () => {
+  it("finds room on the path in all 26 gardens of 54 sampled towns", () => {
+    let gardens = 0;
+    for (const [, name, { generator, plan, quests }] of TOWNS) {
+      const garden = plan.civicSites?.find((site) => site.kind === "cemetery");
+      const lanterns = quests.find((quest) => quest.kind === "light-lanterns");
+      expect(Boolean(lanterns), name).toBe(Boolean(garden));
+      if (!garden || !lanterns) continue;
+      gardens++;
+      expect(lanterns).toMatchObject({
+        name: "Light the lanterns",
+        handed: "taper",
+        picture: "taper",
+        feedback: { quiet: true },
+      });
+      const gate = required(garden.props.find((prop) => prop.propType === "prop-civic-gate"));
+      expect(gap(gate, lanterns.giver)).toBeLessThan(3 * 16);
+      expectClearGround(generator, {
+        ...lanterns.giver,
+        wx: lanterns.giver.wx - 16,
+        wy: lanterns.giver.wy + 32,
+      });
+      expect(lanterns.steps).toHaveLength(1);
+      const light = step(lanterns, 0);
+      expect(light).toMatchObject({
+        do: "use",
+        item: "lantern",
+        word: "Light",
+        result: { item: "lit-lantern", size: 24 },
+      });
+      const things = required(light.things);
+      expect(things).toHaveLength(3);
+      const reserved = [
+        ...garden.props,
+        ...quests.filter((quest) => quest !== lanterns).flatMap(questLocations),
+      ];
+      for (const [i, at] of things.entries()) {
+        expect(civicPaving(garden, Math.floor(at.wx / 16), Math.floor(at.wy / 16))).toBe(
+          RoadType.CityPavement,
+        );
+        expectClearGround(generator, { ...lanterns.giver, ...at });
+        for (const other of reserved) expect(gap(at, other)).toBeGreaterThanOrEqual(32);
+        for (const other of things.slice(i + 1))
+          expect(gap(at, other)).toBeGreaterThan(2 * QUEST_REACH);
+      }
+    }
+    expect(gardens).toBe(26);
+  });
+
+  it("stays off the map if the gate is missing or the path is obstructed", () => {
+    const [seed, , { plan, quests }] = required(
+      TOWNS.find(([, , town]) => town.quests.some((quest) => quest.kind === "light-lanterns")),
+    );
+    const garden = required(plan.civicSites?.find((site) => site.kind === "cemetery"));
+    const otherSites = required(plan.civicSites).filter((site) => site !== garden);
+    const otherQuests = quests.filter((quest) => quest.kind !== "light-lanterns");
+    const withProps = (props: typeof garden.props) =>
+      lanternQuest(
+        { ...plan, civicSites: [...otherSites, { ...garden, props }] },
+        seed,
+        otherQuests,
+      );
+    expect(
+      withProps(garden.props.filter((prop) => prop.propType !== "prop-civic-gate")),
+    ).toBeUndefined();
+    expect(
+      withProps([
+        ...garden.props,
+        {
+          featureId: "bench-in-path",
+          propType: "prop-bench",
+          wx: (garden.center.x + 4) * 16,
+          wy: garden.center.y * 16,
+        },
+      ]),
+    ).toBeUndefined();
+  });
+});
+
 describe("a lost-pet quest in every town", () => {
   it("covers villages and cities, each town with its own quest", () => {
     expect(TOWNS.length).toBeGreaterThan(30);
@@ -339,15 +423,17 @@ describe("a town's whole set of quests", () => {
     for (const [, name, town] of TOWNS) {
       expect(town.fetches.length, name).toBeGreaterThanOrEqual(1);
       expect(town.fetches.length, name).toBeLessThanOrEqual(2);
-      expect(town.quests.filter((quest) => !["picnic", "plant-tree"].includes(quest.kind))).toEqual(
-        [
-          town.quest,
-          town.delivery,
-          ...town.fetches,
-          ...(town.rescue ? [town.rescue] : []),
-          ...town.easy,
-        ],
-      );
+      expect(
+        town.quests.filter(
+          (quest) => !["picnic", "plant-tree", "light-lanterns"].includes(quest.kind),
+        ),
+      ).toEqual([
+        town.quest,
+        town.delivery,
+        ...town.fetches,
+        ...(town.rescue ? [town.rescue] : []),
+        ...town.easy,
+      ]);
       expect(new Set(town.quests.map((quest) => quest.id)).size).toBe(town.quests.length);
       expect(new Set(town.fetches.map((quest) => quest.picture)).size).toBe(town.fetches.length);
     }

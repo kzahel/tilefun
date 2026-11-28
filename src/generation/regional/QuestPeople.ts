@@ -1,4 +1,5 @@
-import { type QuestPlan, questPeople } from "../../quests/Quest.js";
+import type { PositionComponent } from "../../entities/Entity.js";
+import { type QuestPlan, questPeople, questSeat, questSpotAt } from "../../quests/Quest.js";
 import type { ActorPlacement } from "../Generator.js";
 import { edgeHash } from "../RoadGenerator.js";
 import type { Point } from "./RegionalPlanner.js";
@@ -8,6 +9,17 @@ const PEOPLE = 20;
 /** The people a quest adds to its town: its giver and whoever its steps are asked of. */
 export function questActors(quest: QuestPlan): ActorPlacement[] {
   return [quest.giver, ...questPeople(quest)];
+}
+
+/** Places to keep clear when planning another quest in the same town. */
+export function questLocations(quest: QuestPlan): PositionComponent[] {
+  const places = quest.steps.flatMap((step) =>
+    [step, ...(step.parts ?? [])].flatMap((s) => [questSpotAt(quest, s), ...(s.things ?? [])]),
+  );
+  places.push(quest.giver);
+  if (quest.pet?.tree) places.push(quest.pet.tree);
+  if (quest.spread) places.push(quest.spread, questSeat(quest.spread, 0));
+  return places;
 }
 
 /** Someone who waits at a tile position for as long as their quest needs them. */
