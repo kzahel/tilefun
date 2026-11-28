@@ -105,9 +105,21 @@ export class VehicleRegistry {
       this.states.size >= 1024
     )
       return;
-    const entity = createVehicle(model, wx, wy, facing, paintSchemeId),
-      c = entity.collider;
-    if (!c) return;
+    const entity = createVehicle(model, wx, wy, facing, paintSchemeId);
+    entity.wz = entity.groundZ =
+      z ?? placementGroundZ(entity, (x, y) => this.world.getHeightAt(x, y), this.props.props);
+    if (!this.parkingClear(entity)) return;
+    entity.proceduralId = identity;
+    this.entities.spawn(entity);
+    const state: VehicleState = { entity, autonomous: false };
+    this.states.set(entity.id, state);
+    this.onChange?.(state, false);
+    return state;
+  }
+  /** Read-only clearance for a proposed parked pose, including loaded terrain. */
+  parkingClear(entity: Entity, ignored: readonly Entity[] = []): boolean {
+    const c = entity.collider;
+    if (!c) return false;
     const bounds = getEntityAABB(entity.position, c);
     for (
       let cy = Math.floor(bounds.top / CHUNK_SIZE_PX);
@@ -119,23 +131,28 @@ export class VehicleRegistry {
         cx <= Math.floor((bounds.right - 0.001) / CHUNK_SIZE_PX);
         cx++
       )
-        if (!this.world.getChunkIfLoaded(cx, cy)) return;
-    // Read-only admission queries choose a spawn; they never integrate a body.
-    entity.wz = entity.groundZ =
-      z ?? placementGroundZ(entity, (x, y) => this.world.getHeightAt(x, y), this.props.props);
+        if (!this.world.getChunkIfLoaded(cx, cy)) return false;
     if (
       aabbOverlapsSolid(
         bounds,
         (x, y) => this.world.getCollisionIfLoaded(x, y),
-        model === BOAT_MODEL ? CollisionFlag.Solid : CollisionFlag.Solid | CollisionFlag.Water,
+        entity.type === `vehicle-v1:${BOAT_MODEL}`
+          ? CollisionFlag.Solid
+          : CollisionFlag.Solid | CollisionFlag.Water,
       ) ||
       this.props.props.some((p) =>
-        aabbOverlapsPropWalls(bounds, p.position, p, entity.wz, c.physicalHeight ?? 16, (x, y) =>
-          this.world.getHeightAt(x, y),
+        aabbOverlapsPropWalls(
+          bounds,
+          p.position,
+          p,
+          entity.wz ?? 0,
+          c.physicalHeight ?? 16,
+          (x, y) => this.world.getHeightAt(x, y),
         ),
       ) ||
       this.entities.entities.some(
         (other) =>
+          !ignored.includes(other) &&
           other.collider &&
           other.collider.solid !== false &&
           other.parentId === undefined &&
@@ -148,14 +165,10 @@ export class VehicleRegistry {
           aabbsOverlap(bounds, getEntityAABB(other.position, other.collider)),
       )
     )
-      return;
-    entity.proceduralId = identity;
-    this.entities.spawn(entity);
-    const state: VehicleState = { entity, autonomous: false };
-    this.states.set(entity.id, state);
-    this.onChange?.(state, false);
-    return state;
+      return false;
+    return true;
   }
+
   populate(ranges: readonly ChunkRange[], roadSpawns?: RoadSpawnOptions) {
     this.population.populate(ranges, roadSpawns);
   }

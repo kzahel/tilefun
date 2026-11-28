@@ -3,6 +3,7 @@ import { buildingRecipe } from "../generation/regional/BuildingRecipes.js";
 import { civicBuilding } from "../generation/regional/CivicBuildings.js";
 import { buildingDoors, exteriorDoors } from "../interiors/BuildingDoors.js";
 import { DoorApproach, doorwayReached, towardDoor } from "../interiors/DoorTraversal.js";
+import { type QuestView, questDone } from "../quests/Quest.js";
 import { nearestStationBench } from "../railway/StationBench.js";
 import { isExcavator } from "../traffic/Excavator.js";
 import { isForklift } from "../traffic/Forklift.js";
@@ -21,7 +22,7 @@ import { driveCandidate, type EquipmentRequest, equipmentPrompt } from "./Vehicl
 export type PlaceView = Pick<
   ClientStateView,
   "playerEntity" | "entities" | "props" | "editorEnabled" | "interior" | "serverPlayerPosition"
->;
+> & { quests?: readonly QuestView[] };
 
 export type VehicleRequest =
   | { type: "call-train"; benchId: number }
@@ -53,7 +54,18 @@ export function vehicleChoice(view: PlaceView, allowed: boolean): VehicleChoice 
   const p = view.playerEntity,
     entities = view.entities,
     current = occupiedVehicle(p, entities);
-  const candidate = current ?? driveCandidate(p, entities);
+  const candidate =
+    current ??
+    driveCandidate(
+      p,
+      entities,
+      (entity) =>
+        !!view.quests?.some((quest) => {
+          if (questDone(quest)) return false;
+          const delivery = quest.steps[Math.max(0, quest.progress - 1)]?.delivery;
+          return !!delivery?.tow && delivery.load?.id === entity.id;
+        }),
+    );
   const equipment = equipmentPrompt(view, allowed);
   const bench = !current && !candidate ? nearestStationBench(p, view.props) : undefined;
   const key = current

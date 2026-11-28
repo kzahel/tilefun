@@ -36,6 +36,7 @@ import {
   collectQuestThings,
   questTrackers,
 } from "../ui/QuestMarkers.js";
+import { drawQuestTowSteam } from "../ui/QuestTowArt.js";
 import { faunaProfile } from "../wildlife/Fauna.js";
 
 const THANKS_SECONDS = 5;
@@ -172,6 +173,7 @@ class QuestPlay {
   private readonly got = new Map<string, number>();
   /** Each quest's friends walking along, to greet one who has just been called. */
   private readonly led = new Map<string, number>();
+  private readonly hitched = new Set<string>();
   private readonly followerCalls = new Map<string, number>();
   private readonly misses = new Map<string, { revision: number; from: number }>();
   private bursts: {
@@ -221,6 +223,7 @@ class QuestPlay {
       this.progress.clear();
       this.misses.clear();
       this.followerCalls.clear();
+      this.hitched.clear();
     }
     this.bursts = this.bursts.filter(
       ({ from, effect }) => gc.time.elapsed < from + burstSeconds(effect),
@@ -229,6 +232,7 @@ class QuestPlay {
       const before = this.progress.get(quest.id);
       const had = this.got.get(quest.id) ?? 0;
       this.noticeCalls(gc, quest, before);
+      this.noticeTow(gc, quest, before);
       this.progress.set(quest.id, quest.progress);
       this.got.set(quest.id, quest.got ?? 0);
       if (before === undefined) {
@@ -240,6 +244,15 @@ class QuestPlay {
       else this.pop(gc, quest, before, had, moved);
       if (moved) this.stepStarted(gc, quest);
       this.retry(gc, quest, true);
+    }
+  }
+
+  private noticeTow(gc: GameContext, quest: QuestView, before: number | undefined): void {
+    const coupled = questStepNow(quest)?.delivery?.tow?.coupled;
+    if (!coupled) this.hitched.delete(quest.id);
+    else if (!this.hitched.has(quest.id)) {
+      this.hitched.add(quest.id);
+      if (before === quest.progress) chime(gc, CHIMES.have);
     }
   }
 
@@ -357,6 +370,7 @@ class QuestPlay {
     if (!view.drawn3d) {
       const thanked = this.thanks?.quest.id;
       drawQuestDeliverySquares(ctx, view.camera, quests);
+      drawQuestTowSteam(ctx, view.camera, quests, stateView.entities, alpha, gc.time.elapsed);
       drawQuestSpreads(ctx, collectQuestSpreads(view.camera, quests));
       const things = collectQuestThings(view.camera, quests, (id) => {
         const miss = this.misses.get(id);

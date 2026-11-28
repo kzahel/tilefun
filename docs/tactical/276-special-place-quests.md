@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 12 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
+Status: in progress, 13 of 17 delivered · 2026-12-18. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -62,7 +62,8 @@ marble run** at the construction playground in place of the dump truck;
   If either kind has left the work area or been deleted, the keeper's Recall
   supplies a saved replacement on a clear pad. Smoke! uses the station's
   stowed ladder engine, accepts another of the same model and retains Recall
-  at the firefighter through both steps.
+  at the firefighter through both steps. Tow it home accepts any tow truck
+  and gives the mechanic Recall for a missing truck or marked coupe.
 - **Steps from a seat.** Ordinary place prompts use on-foot reach. The vehicle, gate
   and lake quests need steps that work while driving or boating. Forgotten
   suitcase uses station platforms for both actions and accepts any way of
@@ -74,7 +75,9 @@ marble run** at the construction playground in place of the dump truck;
   when the subject settles. There is no press at the square. Smoke! delivers
   the truck itself, then uses the same Interact prompt for **Spray** from
   the driver's seat. The firefighter waits beside the apron so the ladder
-  keeper can still use the station door.
+  keeper can still use the station door. Tow it home offers a one-press Hook
+  from the stopped driver's seat and uses the existing shared towing joint.
+  The load settles on its rear wheels at the square and releases automatically.
 - **Animals.** The hens quest uses the pen's own Buff hens. The generator
   preserves their identities, positions and RNG, and authority sets their
   temporary search yard. A saved deletion gets a separately owned replacement
@@ -92,6 +95,7 @@ marble run** at the construction playground in place of the dump truck;
   Hens are out gives its five outside the gate when the third hen enters.
   Sort the pallet gives its five at the square and saves the parked pallet.
   Smoke! gives its five beside the bin when the smoke stops for good.
+  Tow it home gives its five at the marked bay and saves the repaired coupe there.
   Ordinary inventory parcel deliveries still pay one gem apiece.
 
 ## Progress
@@ -110,7 +114,7 @@ marble run** at the construction playground in place of the dump truck;
 | 10 | Hens are out | **delivered**. All 69 sampled farmsteads (34 outskirts, 35 inter-town). The pen's own hens follow through the existing gate and live inside after the round-up. |
 | 11 | Sort the pallet | **delivered**. All 28 salvage yards in the 54-town sample. Drive, lift and set down the physical pallet, with Recall for missing equipment. |
 | 12 | Smoke! | **delivered**. All 25 fire stations in the 54-town sample. Stop the ladder engine by the smoking bin and Spray from the seat. The cooled bin stays and the ladder keeper keeps their door. |
-| 13 | Tow it home | planned |
+| 13 | Tow it home | **delivered**. All 19 speedway depots in the 54-town sample. One Hook press uses the real lift, and the coupe is released and saved at the bay. |
 | 14 | Fill the hole | planned |
 | 15 | One lap | planned |
 | 16 | Big jump | planned |

@@ -230,6 +230,56 @@ describe("guests' place controls (226)", () => {
     expect(seat.prompts).toEqual(["Get out · Y"]);
   });
 
+  it("Y hooks the marked car from the guest's tow truck seat", async () => {
+    const h = await harness();
+    const pad = new PadActions(1);
+    const seat = await h.seats.join(requester, 2, 2, new ActionSeatInput(pad));
+    const truck = { ...createVehicle("tow-truck", 400, 100), id: 7 };
+    const load = { ...createVehicle("race-coupe", 250, 105), id: 8 };
+    const driver = { ...createPlayer(400, 100), id: 3, parentId: truck.id };
+    h.replica.entities.push(truck, load, driver);
+    h.replica.serverEntities.push(truck, load, driver);
+    h.replica.seats.entities.set(seat.seat, driver.id);
+    const quest: QuestView = {
+      id: "depot:tow-home",
+      kind: "tow-home",
+      offer: "",
+      picture: "race-car",
+      progress: 1,
+      giver: { wx: 300, wy: 200 },
+      steps: [
+        {
+          do: "deliver",
+          spot: "place",
+          at: { wx: 630, wy: 100 },
+          square: 36,
+          trail: [],
+          line: "",
+          delivery: {
+            vehicle: { id: truck.id, at: truck.position },
+            vehiclePicture: "tow-truck",
+            load: { id: load.id, at: load.position },
+            tow: { model: "tow-truck" },
+          },
+        },
+      ],
+    };
+    h.replica.quests = [quest];
+    h.step();
+    expect(seat.prompts).toEqual([
+      { label: "Hook · Y", picture: { item: "race-car", mark: "heart" } },
+    ]);
+    const buttons = (pressed: number[]) =>
+      Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i) }));
+    pad.poll({ connected: true, axes: [0, 0], buttons: buttons([]) }, false);
+    pad.poll({ connected: true, axes: [0, 0], buttons: buttons([3]) }, false);
+    await h.settle();
+    expect(h.host.request).toHaveBeenLastCalledWith(
+      { type: "farm-action", action: "quest-step", questId: quest.id },
+      seat.seat,
+    );
+  });
+
   it.each(["keyboard", "controller"] as const)(
     "works the forks with a local %s guest's own controls and movement packet",
     async (device) => {

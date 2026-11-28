@@ -18,7 +18,7 @@ import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpola
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
 import { gap } from "../shared/gap.js";
-import { deliveryMarks } from "./QuestDeliveryArt.js";
+import { deliveryLoadMark, deliveryMarks } from "./QuestDeliveryArt.js";
 
 /** Edge marks keep clear of the buttons and tracker chips along the top and the
  * hotbar and touch buttons along the bottom. */
@@ -125,7 +125,8 @@ function questMarks(
     const mark: Mark = near
       ? { glyph: "?", tone: "gold", picture: quest.picture, bubble: true }
       : { glyph: "!", tone: "gold" };
-    return [[giver, mark, distance <= OFFER_RANGE]];
+    const load = deliveryLoadMark(quest, quest.steps[0], find, over);
+    return [[giver, mark, distance <= OFFER_RANGE], ...(load ? [load] : [])];
   }
   const step = questStepNow(quest);
   if (!step) return finishedQuestMarks(quest, find, hearted, giverEntity, petEntity);

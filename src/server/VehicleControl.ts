@@ -110,6 +110,7 @@ export class VehicleControl {
     if (!vehicle || !isDrivable(vehicle) || !vehicle.collider || !car)
       throw Error("Vehicle unavailable.");
     if (car.driverId !== undefined) throw Error("Someone is already driving.");
+    if (r.quests.blocksDriving(vehicle)) throw Error("This car needs a tow.");
     if (vehicle.towedBy !== undefined || vehicle.transportedBy !== undefined)
       throw Error("Release this car from its truck first.");
     if (

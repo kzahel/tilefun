@@ -381,6 +381,13 @@ function followerChip(
   }
 }
 
+function towChip(quest: QuestView, step: QuestStepView | undefined) {
+  const delivery = step?.delivery;
+  if (delivery?.tow && !delivery.tow.coupled && isQuestItem(quest.picture))
+    return { item: delivery.vehiclePicture, destination: quest.picture };
+  return undefined;
+}
+
 /** A tracker chip at the top of a view: the pet or the item, then where it goes. */
 export const TRACKER_WIDTH = 148;
 export function drawQuestTracker(
@@ -410,7 +417,8 @@ export function drawQuestTracker(
     return;
   }
   const picture = last?.do === "give" ? last.result?.item : undefined;
-  icon(ctx, drawPet, picture ?? questWants(quest), centre - 28, y, 80);
+  const tow = towChip(quest, now);
+  icon(ctx, drawPet, tow?.item ?? picture ?? questWants(quest), centre - 28, y, 80);
   const step = now?.do;
   if (thanks) heart(ctx, centre + 46, y + 2, 30);
   else if (oneFind || step === "take" || step === "call" || step === "match")
@@ -420,7 +428,8 @@ export function drawQuestTracker(
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;
     ctx.beginPath();
-    const destination = now?.destination ?? (step === "use" ? now?.result?.item : undefined);
+    const destination =
+      tow?.destination ?? now?.destination ?? (step === "use" ? now?.result?.item : undefined);
     if (destination) {
       drawQuestItem(ctx, destination, centre + 51, y, 32);
       ctx.restore();

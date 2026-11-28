@@ -18,14 +18,17 @@ import {
   type QuestDeliveryTarget,
   type QuestDeliveryView,
   questDriverAt,
+  questTowSubject,
   vehicleReachesQuestUse,
 } from "../quests/QuestDelivery.js";
 import { gap } from "../shared/gap.js";
+import { TOW } from "../traffic/Towing.js";
 import { isVehicle } from "../traffic/Vehicle.js";
 import type { VehicleRegistry } from "../traffic/VehicleRegistry.js";
 import { CollisionFlag } from "../world/TileRegistry.js";
 import type { World } from "../world/World.js";
 import type { PlayerSession } from "./PlayerSession.js";
+import { QuestTowing, towNearVenue } from "./QuestTowing.js";
 import type { TrackedQuest } from "./RealmQuestView.js";
 
 export interface DeliveryHost {
@@ -33,7 +36,7 @@ export interface DeliveryHost {
   readonly propManager: PropManager;
   readonly world: World;
   readonly physicsScene: PhysicsScene | undefined;
-  readonly records: Pick<RealmRecords, "changed"> | null;
+  readonly records: Pick<RealmRecords, "changed" | "features"> | null;
   readonly vehicleRegistry: VehicleRegistry | null;
   readonly sessions: ReadonlyMap<string, PlayerSession>;
 }
@@ -42,6 +45,9 @@ const YARD_REACH = 150;
 const DRIVER_REACH = 100;
 const REST_SPEED = 3;
 const GROUND_MARGIN = 1.5;
+
+const atRest = ({ velocity }: Entity) =>
+  Math.hypot(velocity?.vx ?? 0, velocity?.vy ?? 0) <= REST_SPEED;
 
 const target = (entity: Entity | undefined, at: PositionComponent): QuestDeliveryTarget =>
   entity ? { id: entity.id, at: { ...entity.position } } : { at: { wx: at.wx, wy: at.wy } };
@@ -70,7 +76,10 @@ function inYard(entities: readonly Entity[], origin: PositionComponent): Entity[
 
 /** Normal streamed bodies supply the marks and the result; only progress belongs to quest meta. */
 export class QuestDeliveries {
-  constructor(private readonly host: DeliveryHost) {}
+  private readonly towing: QuestTowing;
+  constructor(private readonly host: DeliveryHost) {
+    this.towing = new QuestTowing(host);
+  }
 
   update(
     quest: TrackedQuest,
@@ -79,16 +88,24 @@ export class QuestDeliveries {
     changed?: true;
     arrived?: PositionComponent;
   } {
-    const step = questStepNow({ steps: quest.plan.steps, progress: quest.progress });
+    const first = quest.plan.steps[0];
+    const step =
+      quest.progress === 0 && first?.delivery?.subject.kind === "tow"
+        ? first
+        : questStepNow({ steps: quest.plan.steps, progress: quest.progress });
     const plan = step?.delivery;
     if (!plan || !players.length) return {};
     const at = questSpotAt(quest.plan, step);
     const gear = this.gear(plan);
+    const reach = plan.subject.kind === "tow" ? DRIVER_REACH + plan.halfSize + 40 : DRIVER_REACH;
     const delivered =
-      step.do === "deliver" && players.some((p) => gap(p.position, at) <= DRIVER_REACH)
-        ? this.arrived(plan, at, gear, new Set(players.map(({ id }) => id)))
+      quest.progress > 0 &&
+      step.do === "deliver" &&
+      players.some((p) => gap(p.position, at) <= reach)
+        ? this.arrived(plan, at, gear, new Set(players.map(({ id }) => id)), reach)
         : undefined;
     if (delivered) {
+      if (plan.subject.kind === "tow") this.towing.finish(delivered);
       this.saveDelivery(delivered);
       return { arrived: at };
     }
@@ -105,7 +122,7 @@ export class QuestDeliveries {
     const view: QuestDeliveryView = {
       vehicle: target(choice, vehicle),
       vehiclePicture: plan.vehiclePicture,
-      ...(!gear.localVehicles.length || (subject.kind === "cargo" && !gear.localLoads.length)
+      ...(!gear.localVehicles.length || (subject.kind !== "vehicle" && !gear.localLoads.length)
         ? { recall: true }
         : {}),
     };
@@ -115,10 +132,21 @@ export class QuestDeliveries {
           preferred(gear.loads, subject.spawn, subject.spawn.featureId),
         subject.spawn,
       );
-    if (subject.kind === "tow") view.load = target(gear.loads[0], subject.at);
+    if (subject.kind === "tow") {
+      const coupled = gear.loads.find((load) =>
+        gear.vehicles.some(({ towTargetId }) => towTargetId === load.id),
+      );
+      const load =
+        coupled ??
+        preferred(gear.localLoads, subject.spawn, subject.spawn.identity) ??
+        preferred(gear.loads, subject.spawn, subject.spawn.identity);
+      view.load = target(load, subject.spawn);
+      view.tow = { model: vehicle.model, ...(coupled ? { coupled: true } : {}) };
+    }
     const before = quest.delivery;
     if (
       before?.recall === view.recall &&
+      before?.tow?.coupled === view.tow?.coupled &&
       sameTarget(before?.vehicle, view.vehicle) &&
       sameTarget(before?.load, view.load)
     )
@@ -150,6 +178,10 @@ export class QuestDeliveries {
         return true;
       }
     }
+    if (plan.subject.kind === "tow" && session.player.parentId !== undefined) {
+      this.towing.hook(session, plan.vehicle.model, plan.subject);
+      return false;
+    }
     if (!atKeeper) throw new Error("Move closer to use this.");
     this.recall(plan);
     return false;
@@ -161,7 +193,7 @@ export class QuestDeliveries {
     const { vehicle, subject } = plan;
     const { localVehicles, localLoads } = this.gear(plan);
     const needVehicle = !localVehicles.length;
-    const needLoad = subject.kind === "cargo" && !localLoads.length;
+    const needLoad = subject.kind !== "vehicle" && !localLoads.length;
     if (!needVehicle && !needLoad) throw new Error("The yard already has what you need.");
     const { vehicleRegistry } = this.host;
     if (
@@ -177,6 +209,7 @@ export class QuestDeliveries {
       !parkingChoices(subject.spawn).some((at) => this.replaceCargo(subject.spawn.type, at))
     )
       throw new Error("Clear a space for the load.");
+    if (needLoad && subject.kind === "tow") this.towing.replace(subject);
   }
 
   private gear({ vehicle, subject }: QuestDeliveryPlan) {
@@ -186,13 +219,18 @@ export class QuestDeliveries {
       subject.kind === "cargo"
         ? entities.filter((e) => e.type === subject.spawn.type)
         : subject.kind === "tow"
-          ? entities.filter((e) => e.type === subject.type && e.proceduralId === subject.featureId)
+          ? entities.filter((e) => questTowSubject(e, subject))
           : [];
     return {
       vehicles,
       loads,
       localVehicles: inYard(vehicles, vehicle),
-      localLoads: subject.kind === "cargo" ? inYard(loads, subject.spawn) : loads,
+      localLoads:
+        subject.kind === "cargo"
+          ? inYard(loads, subject.spawn)
+          : subject.kind === "tow"
+            ? loads.filter((load) => towNearVenue(load, subject))
+            : loads,
     };
   }
 
@@ -201,16 +239,19 @@ export class QuestDeliveries {
     at: PositionComponent,
     { vehicles, loads }: { vehicles: readonly Entity[]; loads: readonly Entity[] },
     active: ReadonlySet<number>,
+    reach: number,
   ): Entity | undefined {
-    const parked = (e: Entity) => this.parked(e, at, plan.halfSize);
+    // The rear wheels still support the load, with its front axle on the lift.
+    const margin = GROUND_MARGIN + (plan.subject.kind === "tow" ? TOW.lift : 0);
+    const parked = (e: Entity) => this.parked(e, at, plan.halfSize, margin);
     for (const session of this.host.sessions.values()) {
       if (session.editorEnabled || !active.has(session.player.id)) continue;
       const car = vehicles.find((e) => e.id === session.player.parentId);
-      if (!car || gap(car.position, at) > DRIVER_REACH) continue;
+      if (!car || gap(car.position, at) > reach) continue;
       if (this.host.vehicleRegistry?.states.get(car.id)?.driverId !== session.player.id) continue;
       if (plan.subject.kind === "vehicle" && parked(car)) return car;
       if (plan.subject.kind === "tow") {
-        const tow = loads.find((e) => e.id === car.towTargetId && parked(e));
+        const tow = atRest(car) && loads.find((e) => e.id === car.towTargetId && parked(e));
         if (tow) return tow;
       }
       if (plan.subject.kind === "cargo") {
@@ -231,7 +272,7 @@ export class QuestDeliveries {
     else records?.changed(delivered);
   }
 
-  private parked(entity: Entity, at: PositionComponent, half: number): boolean {
+  private parked(entity: Entity, at: PositionComponent, half: number, margin: number): boolean {
     const state = this.host.physicsScene?.bodyState(entity.id);
     if (!state?.grounded || state.supportId !== undefined || entity.parentId !== undefined)
       return false;
@@ -244,7 +285,7 @@ export class QuestDeliveries {
     if (Math.abs(wx + offsetX - at.wx) > half || Math.abs(wy + offsetY - at.wy) > half)
       return false;
     const ground = getSurfaceZ(at.wx, at.wy, (x, y) => this.host.world.getHeightAt(x, y));
-    return Math.abs(state.z - ground) <= GROUND_MARGIN;
+    return Math.abs(state.z - ground) <= margin;
   }
 
   private replaceCargo(type: string, { wx, wy }: PositionComponent): boolean {

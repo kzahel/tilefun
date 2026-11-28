@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, and Smoke! at fire stations. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, and Tow it home at speedway vehicle depots. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -37,6 +37,8 @@ Hens are out is planned at all 69 farmsteads across the two seven-by-seven
 owner samples, including 34 on town outskirts and 35 along inter-town roads.
 Sort the pallet is planned at all 28 salvage yards in the 54-town sample.
 Smoke! is planned at all 25 fire stations in that sample.
+Tow it home is planned at all 19 speedway depots in that sample, nine in
+seed 2026 and ten in seed 42.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -503,6 +505,36 @@ works during either step, so leaving the truck or losing it after parking
 keeps Spray available once a driver returns. One player can ask for help
 or recall the truck while another drives and sprays.
 
+## Tow it home
+
+Find **Town · Tow it home** on the Map. The mechanic stands on the west
+side of the depot aisle. A race coupe waits on the west infield edge, clear
+of the racing lanes, with a gold exclamation mark and a little steam over
+its bonnet.
+
+1. **Help.** “A car broke down!” Accept to hear “Tow it back here!” The
+   chip shows the tow truck and the coupe, and the gold square appears.
+2. **Hook.** Board the tow truck with Interact and stop beside the coupe
+   with clear space behind the truck. Press **Hook** once with Interact
+   (E or the chosen keyboard layout, controller Y, or the touch button).
+   The lift lines up the nearby car and attaches it. A chime plays and the
+   chip switches to the car and parking square. The car trails on its
+   rear wheels using the ordinary shared towing joint.
+3. **Park.** Bring the coupe's centre into the gold square and stop while
+   still driving. The lift releases it automatically. The mechanic says
+   “You fixed it. Thanks!” and five gems fan out from the bay. The offer
+   leaves the Map. The steam and exclamation mark go away, and the coupe
+   stays parked and can be driven after saving and reopening.
+
+The planner uses each equipped speedway's existing tow truck and a
+separate race coupe so the practice compact stays available. The broad
+one-press hookup handles small angle and position differences at the lift.
+Any tow truck works. **Recall** at the mechanic supplies a saved truck
+when none is near its usual pad or a saved coupe when the marked one is
+missing from the venue. It respects the original's placement and deletion
+records, and waits for a clear pad if space is blocked. A co-op player can
+take over driving an attached pair or fetch equipment while another helps.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -551,12 +583,13 @@ have two people with different quests.
   Campfire is `collect, use`, Buried treasure is one `use` with three things
   and a stick, Ball on the water is `collect, give`, The right flower is
   `match, give`, Hens are out is `call, home` with three followers, and Sort
-  the pallet is one `deliver` step, and Smoke! is `deliver, use`.
+  the pallet and Tow it home each use one `deliver` step. Smoke! is
+  `deliver, use`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
   `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`,
-  `hens-out`, `sort-pallet`, `smoke`) only labels the formula a plan came from, for tests
+  `hens-out`, `sort-pallet`, `smoke`, `tow-home`) only labels the formula a plan came from, for tests
   and the capture runner. Each added verb has a shared shape in `Quest.ts`,
   an authority handler and a way to mark the target.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -631,6 +664,14 @@ have two people with different quests.
   progress. Runtime target positions, resident ids and Recall availability
   ride in `sync-quests`. Completion queues the ordinary physical record
   for the same save as the quest progress, which also keeps the square.
+  A `tow` subject names its generated vehicle's identity and fallback spawn.
+  Active drivers can use `quest-step` to hook it. Authority rechecks the
+  seat, stopped bodies, reach and clearance before aligning the load at
+  the standard lift. The replica gets the named load and current coupling
+  for its Hook prompt and chip. The existing vehicle link saves the attached
+  pair and replicates the joint. A stopped coupled load counts with its rear
+  wheels grounded and its centre in the square. Completion releases and
+  saves both bodies, and the saved quest progress lets the coupe be driven.
 - **A single-place `use` can require a driver's seat.** Putting a
   vehicle delivery plan on the use step identifies the model and preferred
   vehicle and keeps Recall available. The replica checks for a matching
@@ -782,6 +823,13 @@ have two people with different quests.
   `PlaceControls.ts` and `GuestPlaces.ts` route the contextual Interact
   prompt. `ui/QuestSprayArt.ts` draws the engine, bins, arc and steam.
   `audio/QuestSprayAudio.ts` makes the spray sound on the game output bus.
+- `generation/regional/TowHomeQuest.ts` plans the mechanic, car and bay
+  from the speedway depot. The regional generator streams the person and
+  car through ordinary actor and vehicle residency. `OverviewVenues.ts`
+  lists the offer from the same admitted speedways. `server/QuestTowing.ts`
+  aligns, couples, replaces and releases the quest car. `ui/QuestTowArt.ts`
+  draws the vehicle pictures and bonnet steam, and `questPlay.ts` plays
+  the hookup and completion chimes.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.
   `server/RealmQuestView.ts` builds the replicated views.
@@ -802,7 +850,7 @@ have two people with different quests.
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
-  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet` or `smoke`). When it stops early it
+  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet`, `smoke`, or `tow-home`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -1006,6 +1054,21 @@ have two people with different quests.
   `git diff --check` passed. The code-health ratchet reports its three
   pre-existing files.
 
+- Tow it home was played by keyboard from the Map at Oakgrove (seed 2026)
+  in bundled Chromium. The captures show the Hook prompt and bonnet steam,
+  the coupe lifted on the cradle, and the released coupe and gems at the
+  square. All three lines reached speech synthesis, the completed offer left
+  the Map, and there were no page errors or missing responses. The generator
+  tests cover all 19 speedway depots, off-lane car placement, a depot-only
+  Map and the missing-truck layout. The real server test checks Recall after
+  both bodies are deleted, refuses out-of-turn actions and loose delivery,
+  lets a guest drive the replacement pair, pays once and reopens with the
+  repaired coupe driveable. A simulated guest controller routes Y to Hook.
+  The 815 focused quest, vehicle and input tests passed, and all five
+  quest-specific tests passed again after moving the bay. Typecheck,
+  changed-file Biome and both inventories passed. The ratchet reported
+  the same three pre-existing findings.
+
 ## Gaps and next work
 
 - **Nobody sits at the picnic.** People have no sitting pose: the giver and
@@ -1057,6 +1120,9 @@ have two people with different quests.
   play. The chip and action prompt also use the existing first-person UI.
   Physical controller, touch, audible feedback and owner play review remain
   open.
+- **Tow it home** uses top-down world marks and steam. The chip and driving
+  prompt also use the existing first-person UI. Physical controller, touch,
+  audible feedback and child play review remain open.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

@@ -48,6 +48,7 @@ export function guestPlaceView(
     playerEntity: session.prediction?.publishedBody(own.id).body ?? own,
     entities: replica.entities,
     props: replica.props,
+    quests: replica.quests,
     editorEnabled: replica.editorEnabled,
     interior: replica.interior,
     serverPlayerPosition: own.wz === undefined ? { wx, wy } : { wx, wy, wz: own.wz },

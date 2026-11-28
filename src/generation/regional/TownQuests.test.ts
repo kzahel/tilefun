@@ -41,6 +41,7 @@ import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { frontPaths } from "./QuestDoors.js";
 import { questLocations } from "./QuestPeople.js";
+import { RacetrackSource, racetrackRadius } from "./RacetrackPlanner.js";
 import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
 import { rightFlowerQuest } from "./RightFlowerQuest.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
@@ -48,6 +49,7 @@ import { settlementGreenProps } from "./SettlementPets.js";
 import { smokeQuest } from "./SmokeQuest.js";
 import { sortPalletQuest } from "./SortPalletQuest.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
+import { towHomeQuest } from "./TowHomeQuest.js";
 import {
   deliveryQuest,
   fetchQuests,
@@ -58,6 +60,7 @@ import {
   questActors,
   treeRescueQuest,
 } from "./TownQuests.js";
+import { depotSurface, vehicleDepot } from "./VehicleDepotPlanner.js";
 import { regionalWorld } from "./WorldDescriptor.js";
 
 type Town = {
@@ -156,6 +159,87 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("Tow it home at vehicle depots", () => {
+  it.each([
+    [2026, 9],
+    [42, 10],
+  ])("seed %i offers it at all %i sampled speedways", (seed, count) => {
+    const world = regionalWorld(seed);
+    const tracks = new RacetrackSource(world);
+    const generator = createGenerator(createDescriptor("regional", seed));
+    const terrain = generator.terrain as NaturalStrategy;
+    let offers = 0;
+    for (let y = -3; y <= 3; y++)
+      for (let x = -3; x <= 3; x++) {
+        const track = tracks.owner(x, y);
+        if (!track) continue;
+        const depot = vehicleDepot(track);
+        const quest = required(towHomeQuest(depot, seed));
+        const delivery = required(step(quest, 0).delivery);
+        expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["deliver"]);
+        expect(depot.vehicles).toContain(delivery.vehicle);
+        expect(delivery.vehicle.model).toBe("tow-truck");
+        if (delivery.subject.kind !== "tow") throw Error("Expected a race car.");
+        const { spawn } = delivery.subject;
+        for (const dx of [-3, 3])
+          for (const dy of [-2, 2])
+            expect(racetrackRadius(track, spawn.wx / 16 + dx, spawn.wy / 16 + dy)).toBeLessThan(20);
+        expect(
+          terrain.depotVehicles(Math.floor(spawn.wx / 256), Math.floor(spawn.wy / 256)),
+        ).toContainEqual(spawn);
+        const square = questSpotAt(quest, step(quest, 0));
+        for (const dx of [-delivery.halfSize, delivery.halfSize])
+          for (const dy of [-delivery.halfSize, delivery.halfSize])
+            expect(
+              depotSurface(
+                depot,
+                Math.floor((square.wx + dx) / 16),
+                Math.floor((square.wy + dy) / 16),
+              ),
+            ).toBe(RoadType.Asphalt);
+        expectClearGround(generator, quest.giver);
+        expectClearGround(generator, {
+          ...quest.giver,
+          wx: quest.giver.wx - 16,
+          wy: quest.giver.wy + 32,
+        });
+        const cx = Math.floor(quest.giver.wx / 256),
+          cy = Math.floor(quest.giver.wy / 256);
+        expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+        expect(generator.actorAdditions?.(cx, cy)).toContainEqual(quest.giver);
+        offers++;
+      }
+    expect(offers).toBe(count);
+  });
+
+  it("lists the mechanic on a depot-only Map and skips a depot without a tow truck", () => {
+    const world = regionalWorld(2026);
+    const track = required(new RacetrackSource(world).owner(0, 0));
+    const depot = vehicleDepot(track);
+    const quest = required(towHomeQuest(depot, world.seed));
+    const overview = overviewSteps(world, {
+      bounds: depot.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    expect(result.value.outings).toContainEqual({
+      id: quest.id,
+      kind: "quest",
+      name: `${track.name.replace(/ Speedway$/, "")} · Tow it home`,
+      arrival: { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 },
+    });
+    expect(
+      towHomeQuest(
+        { ...depot, vehicles: depot.vehicles.filter((v) => v.model !== "tow-truck") },
+        world.seed,
+      ),
+    ).toBeUndefined();
+  });
+});
 
 describe("Sort the pallet at salvage yards", () => {
   it("offers the existing forklift and pallet in every sampled yard", () => {

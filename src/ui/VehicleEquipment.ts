@@ -39,7 +39,11 @@ function nearest(
 
 /** The nearest stopped, upright, empty vehicle the player can get into. Cars held
  * by a tow truck or transporter stay closed; a car on a deck is reached from the ground. */
-export function driveCandidate(player: Entity, entities: readonly Entity[]): Entity | undefined {
+export function driveCandidate(
+  player: Entity,
+  entities: readonly Entity[],
+  unavailable?: (vehicle: Entity) => boolean,
+): Entity | undefined {
   return entities
     .filter(
       (e) =>
@@ -50,6 +54,7 @@ export function driveCandidate(player: Entity, entities: readonly Entity[]): Ent
         // The whole-list questions (a transporter under it, a rider) last.
         boardingDistance(player, e) <= 32 &&
         Math.abs((e.wz ?? 0) - (player.wz ?? 0)) <= boardingHeightLimit(e, entities) &&
+        !unavailable?.(e) &&
         !entities.some((other) => other.parentId === e.id),
     )
     .sort((a, b) => boardingDistance(player, a) - boardingDistance(player, b) || a.id - b.id)[0];

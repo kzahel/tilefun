@@ -33,6 +33,7 @@ import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
 import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
 import { callFriend, friendWalk, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
 import { type QuestRewardHost, rewardQuest } from "./QuestReward.js";
+import { blocksQuestTow } from "./QuestTowing.js";
 import { questPerson, questView, type TrackedQuest } from "./RealmQuestView.js";
 
 /** Actors are looked for while a player is this close to any part of a quest. */
@@ -139,6 +140,10 @@ export class RealmQuests {
       if (role) return role;
     }
     return undefined;
+  }
+
+  blocksDriving(entity: Entity): boolean {
+    return blocksQuestTow(entity, this.quests, this.plansAt);
   }
 
   protectsPet(animal: Entity): boolean {
@@ -347,7 +352,10 @@ export class RealmQuests {
   perform(session: PlayerSession, action: QuestAction, questId: string): void {
     const quest = this.quests.get(questId);
     const step = quest && questStepNow(this.state(quest));
-    const driverUse = action === "quest-step" && step?.do === "use" && step.delivery;
+    const driverUse =
+      action === "quest-step" &&
+      step?.delivery &&
+      (step.do === "use" || step.delivery.subject.kind === "tow");
     if (
       !quest ||
       session.editorEnabled ||

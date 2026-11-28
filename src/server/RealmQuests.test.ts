@@ -14,9 +14,12 @@ import { hensOutQuest } from "../generation/regional/HensOutQuest.js";
 import { lakeBallQuest } from "../generation/regional/LakeBallQuest.js";
 import { lakeBeach } from "../generation/regional/LakeShore.js";
 import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
+import { RacetrackSource } from "../generation/regional/RacetrackPlanner.js";
 import { rightFlowerQuest } from "../generation/regional/RightFlowerQuest.js";
 import { sortPalletQuest } from "../generation/regional/SortPalletQuest.js";
+import { towHomeQuest } from "../generation/regional/TowHomeQuest.js";
 import { planQuests } from "../generation/regional/TownQuests.js";
+import { vehicleDepot } from "../generation/regional/VehicleDepotPlanner.js";
 import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
 import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL, STICK } from "../inventory/Inventory.js";
 import { actorScope, encodeActor } from "../persistence/ActorRecords.js";
@@ -479,6 +482,154 @@ describe("Smoke!", () => {
       expect(saved.effectFrom).toBeUndefined();
       expect(pictures(saved)).toEqual(["cooled-bin"]);
       expect(await request(reopened, "quest-step", id)).toBeDefined();
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
+
+describe("Tow it home", () => {
+  it("lets a guest hook and tow a recalled race car, parks it repaired and pays once after reopen", async () => {
+    const seed = 2026;
+    const world = regionalWorld(seed);
+    const track = required(new RacetrackSource(world).owner(0, 0));
+    const plan = required(towHomeQuest(vehicleDepot(track), seed));
+    const drive = stepOf(plan, 0);
+    const delivery = required(drive.delivery);
+    if (delivery.subject.kind !== "tow") throw Error("Expected a tow load.");
+    const { spawn } = delivery.subject;
+    const square = questSpotAt(plan, drive);
+    const { id, giver } = plan;
+    const stand = { wx: giver.wx - 16, wy: giver.wy + 32 };
+    const setup = await openWorld(seed);
+    const { server, transport, generation, meta } = setup;
+    const view = () => required(setup.quest(id, "tow-home"));
+    let savedIdentity: string | undefined;
+    let savedAt: PositionComponent | undefined;
+    try {
+      await server.loadWorld(meta.id, { x: stand.wx / 16, y: stand.wy / 16, generation });
+      await wait(server, 90);
+      const { player } = server.getLocalSession();
+      const originalTruck = required(featured(server, delivery.vehicle.identity));
+      const originalLoad = required(featured(server, spawn.identity));
+      expect(view().steps[0]?.delivery?.load?.id).toBe(originalLoad.id);
+      expect(questChoice(player, server.entityManager.entities, [view()])).toMatchObject({
+        label: "Help",
+        picture: { item: "race-car", mark: "?" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+
+      server.entityManager.remove(originalTruck.id, true);
+      server.entityManager.remove(originalLoad.id, true);
+      await wait(server, 16);
+      expect(questChoice(player, server.entityManager.entities, [view()])).toMatchObject({
+        label: "Recall",
+        picture: { item: "tow-truck", mark: "heart" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const gear = required(view().steps[0]?.delivery);
+      const truck = required(server.entityManager.byId.get(required(gear.vehicle.id)));
+      const load = required(server.entityManager.byId.get(required(gear.load?.id)));
+      savedIdentity = load.proceduralId;
+      expect(savedIdentity).not.toBe(spawn.identity);
+      expect(truck.persistentId).toBeDefined();
+
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      const board = async (car: Entity, wx: number, wy: number) => {
+        setBodyPose(guest.player, { wx, wy });
+        await wait(server, 16);
+        const requestId = nextRequest++;
+        transport.clientSend("local", {
+          type: "seat",
+          seat: 1,
+          message: { type: "enter-vehicle", entityId: car.id, requestId },
+        });
+        await wait(server, 24);
+        return transport
+          .messagesOfType("local", "seat")
+          .map(({ message }) => message)
+          .find((msg) => msg.type === "request-error" && msg.requestId === requestId);
+      };
+      expect(await board(load, load.position.wx, load.position.wy + 32)).toBeDefined();
+      expect(guest.player.parentId).toBeUndefined();
+      expect(await board(truck, truck.position.wx + 80, truck.position.wy - 4)).toBeUndefined();
+      expect(guest.player.parentId).toBe(truck.id);
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+
+      teleportBody(load, { ...square, wz: 0 });
+      await wait(server, 30);
+      expect(view().progress).toBe(1); // A loose car on the square never counts.
+      teleportBody(load, { wx: spawn.wx, wy: spawn.wy, wz: 0 });
+      teleportBody(truck, { wx: spawn.wx + 147, wy: spawn.wy + 8, wz: 0 });
+      await wait(server, 40);
+      expect(questChoice(guest.player, server.entityManager.entities, [view()])).toMatchObject({
+        label: "Hook",
+        driver: true,
+        picture: { item: "race-car", mark: "heart" },
+      });
+      expect(await request(setup, "quest-step", id, 1)).toBeUndefined();
+      expect(truck.towTargetId).toBe(load.id);
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+      expect(view().steps[0]?.delivery?.tow?.coupled).toBe(true);
+
+      let seq = 0;
+      const move = (dx: number) => {
+        const idle = { dx: 0, dy: 0, sprinting: false, jump: false };
+        transport.clientSend("local", {
+          type: "player-input",
+          seq: ++seq,
+          ...idle,
+          seats: [{ seat: 1, ...idle, dx, relativeDriving: false }],
+        });
+      };
+      const gems = () => gemsNear(server, square)() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      for (let i = 0; i < 720 && load.position.wx < square.wx - 21; i++) {
+        move(0.65);
+        server.tick(1 / 60);
+        if (i % 30 === 0) await server.settle();
+      }
+      move(0);
+      await wait(server, 90);
+      expect(view().progress, JSON.stringify({ truck: truck.position, load: load.position })).toBe(
+        2,
+      );
+      expect(load.towedBy).toBeUndefined();
+      expect(truck.towTargetId).toBeUndefined();
+      expect(view().steps[0]?.square).toBe(delivery.halfSize);
+      expect(view().steps[0]?.delivery).toBeUndefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      savedAt = { ...load.position };
+    } finally {
+      await server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 75);
+      expect(reopened.quest(id, "tow-home")?.progress).toBe(2);
+      const car = required(featured(reopened.server, required(savedIdentity)));
+      expect(gap(car.position, required(savedAt))).toBeLessThan(1);
+      expect(car.vehicleLink).toBeUndefined();
+      expect(await request(reopened, "quest-accept", id)).toBeDefined();
+      const { player } = reopened.server.getLocalSession();
+      setBodyPose(player, { wx: car.position.wx, wy: car.position.wy - 35 });
+      await wait(reopened.server, 16);
+      reopened.transport.clientSend("local", {
+        type: "enter-vehicle",
+        entityId: car.id,
+        requestId: nextRequest++,
+      });
+      await wait(reopened.server, 24);
+      expect(player.parentId).toBe(car.id);
     } finally {
       await reopened.server.destroy();
     }

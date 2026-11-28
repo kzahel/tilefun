@@ -102,7 +102,7 @@ function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
     at: { wx, wy },
     trail: trail.map((p) => ({ wx: p.wx, wy: p.wy })),
   };
-  if (step.delivery && quest.delivery && quest.plan.steps[quest.progress - 1] === step)
+  if (step.delivery && quest.delivery && quest.plan.steps[Math.max(0, quest.progress - 1)] === step)
     view.delivery = quest.delivery;
   if (actor) view.actorId = actor.id;
   if (things) view.things = things.map((p) => ({ wx: p.wx, wy: p.wy }));

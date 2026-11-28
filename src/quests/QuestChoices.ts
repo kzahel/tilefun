@@ -14,7 +14,7 @@ import {
   questStepNow,
   questWants,
 } from "./Quest.js";
-import { questDriverAt } from "./QuestDelivery.js";
+import { questDriverAt, questHookPose } from "./QuestDelivery.js";
 import { isQuestItem, QUEST_ITEMS, QUEST_TOOLS } from "./QuestItems.js";
 import { QUEST_REACH, questMatchNear, questPlaceReach, questThingNear } from "./QuestTargets.js";
 
@@ -160,6 +160,21 @@ function stepChoices(
 }
 
 /** One quest's prompts for a player, each with the place it belongs to. */
+function hookChoice(
+  player: Entity,
+  entities: readonly Entity[],
+  quest: QuestView,
+  step: QuestStepView,
+): ChoiceAt[] {
+  const { tow, load } = step.delivery ?? {};
+  if (!tow || tow.coupled || load?.id === undefined) return [];
+  const car = byId(entities, load.id);
+  const truck = player.parentId === undefined ? undefined : byId(entities, player.parentId);
+  if (!car || truck?.type !== `vehicle-v1:${tow.model}` || !questHookPose(truck, car)) return [];
+  const [choice, at] = stepChoice(quest, quest.picture, "Hook", car.position);
+  return [[{ ...choice, driver: true }, at]];
+}
+
 function choices(
   player: Entity,
   entities: readonly Entity[],
@@ -172,6 +187,8 @@ function choices(
   };
   const giver = reached(quest.giverId);
   const step = questStepNow(quest);
+  if (player.parentId !== undefined && step?.delivery?.tow)
+    return hookChoice(player, entities, quest, step);
   if (step?.driverModel && player.parentId !== undefined) {
     const vehicle = questDriverAt(player, entities, step.at, step.driverModel);
     if (!vehicle) return [];

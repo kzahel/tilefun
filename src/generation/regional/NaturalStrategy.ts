@@ -28,9 +28,9 @@ import {
 import { racetrackReserved, racetrackSurface } from "./RacetrackPlanner.js";
 import { intersects } from "./RegionalPlanner.js";
 import { settlementPets } from "./SettlementPets.js";
+import { speedwayVehicles } from "./TowHomeQuest.js";
 import { depotPlacements, depotSurface, vehicleDepot } from "./VehicleDepotPlanner.js";
 import type { RegionalWorld } from "./WorldDescriptor.js";
-
 /** Regional natural cover composed with production rail/traffic route sources. */
 export class NaturalStrategy extends RailwayStrategy {
   readonly nature: NaturalLandscape;
@@ -127,7 +127,7 @@ export class NaturalStrategy extends RailwayStrategy {
       ...this.districts
         .query(bounds)
         .flatMap((p) => p.civicSites?.flatMap((s) => s.vehicles) ?? []),
-      ...this.racetracks.query(bounds).flatMap((t) => vehicleDepot(t).vehicles),
+      ...speedwayVehicles(this.racetracks, bounds),
       ...this.motocross
         .query(bounds)
         .flatMap((p) => [...p.vehicles, ...constructionYard(p).vehicles]),

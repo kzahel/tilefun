@@ -12,6 +12,7 @@ import {
 import { NaturalStrategy } from "./regional/NaturalStrategy.js";
 import { outingQuests } from "./regional/OutingRealization.js";
 import { stationQuests } from "./regional/SuitcaseQuest.js";
+import { depotQuestPlans } from "./regional/TowHomeQuest.js";
 import { townQuests } from "./regional/TownQuests.js";
 import { regionalWorld } from "./regional/WorldDescriptor.js";
 import { generateStructuresForChunk, type StructurePlacement } from "./StructureGenerator.js";
@@ -80,11 +81,13 @@ export function createGenerator(
       const stations = stationQuests(terrain.railways, world.seed);
       const outings = outingQuests(terrain.nature);
       const farms = farmQuests(terrain.nature.farms);
+      const depots = (cx: number, cy: number) => depotQuestPlans(terrain.racetracks, cx, cy);
       const questPeople = (cx: number, cy: number) => [
         ...quests.actors(cx, cy),
         ...stations.actors(cx, cy),
         ...outings.actors(cx, cy),
         ...farms(cx, cy).map((quest) => quest.giver),
+        ...depots(cx, cy).map((quest) => quest.giver),
       ];
       return {
         descriptor,
@@ -94,6 +97,7 @@ export function createGenerator(
           ...stations.at(cx, cy),
           ...outings.at(cx, cy),
           ...farms(cx, cy),
+          ...depots(cx, cy),
         ],
         actors: (cx, cy) => [
           ...terrain.actors(cx, cy),

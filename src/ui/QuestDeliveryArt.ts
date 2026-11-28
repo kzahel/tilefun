@@ -42,7 +42,7 @@ export function deliveryMarks(
 ): Placed[] {
   const delivery = step.delivery;
   if (!delivery) return [];
-  const { vehicle, load, vehiclePicture, recall } = delivery;
+  const { vehicle, vehiclePicture, recall, tow } = delivery;
   const markAt = vehicle.id === undefined && recall ? quest.giver : vehicle.at;
   const marks: Placed[] = [
     [
@@ -62,13 +62,26 @@ export function deliveryMarks(
       true,
     ],
   ];
-  if (load?.id !== undefined)
-    marks.push([
-      over(find(load.id), load.at, 21),
-      { glyph: "!", tone: "gold", picture: quest.picture },
-      true,
-    ]);
+  if (tow?.coupled) marks.shift();
+  const loadMark = deliveryLoadMark(quest, step, find, over);
+  if (loadMark) marks.push(loadMark);
   return marks;
+}
+
+export function deliveryLoadMark(
+  quest: QuestView,
+  step: QuestStepView | undefined,
+  find: (id: number | undefined) => Entity | undefined,
+  over: (entity: Entity | undefined, at: PositionComponent, height: number) => Anchor,
+): Placed | undefined {
+  const { load, tow } = step?.delivery ?? {};
+  const entity = find(load?.id);
+  if (!load || (!entity && (!tow || questOffered(quest)))) return undefined;
+  return [
+    over(entity, load.at, tow ? 36 : 21),
+    { glyph: "!", tone: "gold", picture: quest.picture },
+    !questOffered(quest) && !tow?.coupled,
+  ];
 }
 
 export const DELIVERY_ART = {

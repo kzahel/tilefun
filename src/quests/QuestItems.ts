@@ -54,6 +54,8 @@ export const QUEST_ITEMS = {
   "fire-engine": { name: "Fire engine" },
   "smoking-bin": { name: "Smoking bin" },
   "cooled-bin": { name: "Cooled bin" },
+  "race-car": { name: "Race car" },
+  "tow-truck": { name: "Tow truck" },
   forklift: { name: "A forklift" },
   "drop-square": { name: "A sorting square" },
 } as const;

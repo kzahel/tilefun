@@ -69,7 +69,8 @@ export type QuestKind =
   | "right-flower"
   | "hens-out"
   | "sort-pallet"
-  | "smoke";
+  | "smoke"
+  | "tow-home";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };

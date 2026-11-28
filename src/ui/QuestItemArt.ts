@@ -3,6 +3,7 @@ import { DELIVERY_ART } from "./QuestDeliveryArt.js";
 import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
 import { drawHen, drawHenPen } from "./QuestHenArt.js";
 import { SPRAY_ART } from "./QuestSprayArt.js";
+import { TOW_ART } from "./QuestTowArt.js";
 
 /**
  * The pictures of the things quests are about, drawn as shapes rather than
@@ -139,6 +140,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
   "hen-pen": drawHenPen,
   ...DELIVERY_ART,
   ...SPRAY_ART,
+  ...TOW_ART,
   // A red box, a gold ribbon and a bow.
   present(ctx, to) {
     to.rect(-0.43, -0.2, 0.86, 0.66, "#e8404f");
