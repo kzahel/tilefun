@@ -29,6 +29,7 @@ export interface TrackedQuest {
   holderId?: number | undefined;
   matchMiss?: QuestView["matchMiss"];
   delivery?: QuestStepView["delivery"];
+  effectFrom?: PositionComponent;
 }
 
 export function questView(quest: TrackedQuest, treed: boolean): QuestView {
@@ -50,6 +51,15 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
     ...(plan.spread ? { spread: at(plan.spread) } : {}),
     giver: at(plan.giver),
     ...(giver ? { giverId: giver.id } : {}),
+    ...(plan.witnesses
+      ? {
+          witnessIds: plan.witnesses.flatMap(({ featureId }) => {
+            const actor = quest.people.get(featureId);
+            return actor ? [actor.id] : [];
+          }),
+        }
+      : {}),
+    ...(quest.effectFrom ? { effectFrom: at(quest.effectFrom) } : {}),
     ...(plan.handed ? { handed: plan.handed } : {}),
     ...(plan.showHandoffs ? { showHandoffs: true as const } : {}),
     steps: plan.steps.map((step) => stepView(quest, step)),
@@ -87,7 +97,8 @@ function stepView(quest: TrackedQuest, step: QuestStepPlan): QuestStepView {
   const view: QuestStepView = {
     ...presentation,
     spot: who,
-    ...(step.delivery ? { square: step.delivery.halfSize } : {}),
+    ...(step.delivery && step.do === "deliver" ? { square: step.delivery.halfSize } : {}),
+    ...(step.delivery && step.do === "use" ? { driverModel: step.delivery.vehicle.model } : {}),
     at: { wx, wy },
     trail: trail.map((p) => ({ wx: p.wx, wy: p.wy })),
   };

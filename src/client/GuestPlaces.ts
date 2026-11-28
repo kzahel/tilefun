@@ -111,7 +111,22 @@ class GuestPlace {
       return;
     }
     const busy = host.doorPresentation.busy;
-    this.vehicle = vehicleChoice(view, ready && host.playing);
+    const replica = host.session.replica;
+    const sync = replica.seats.session(seat.seat, replica.serverTick);
+    const inventory = sync?.inventory;
+    const placeAllowed =
+      ready &&
+      host.playing &&
+      !host.overlayOpen &&
+      !busy &&
+      !host.inputBlocked &&
+      !host.storagePaused &&
+      !view.editorEnabled &&
+      !view.interior;
+    const quest = placeAllowed
+      ? questChoice(view.playerEntity, view.entities, replica.quests, inventory)
+      : undefined;
+    this.vehicle = vehicleChoice(view, ready && host.playing && !quest?.driver);
     if (this.vehicleLocked || host.overlayOpen || this.forks !== seat.forkliftControlsId)
       seat.forkliftControlsId = undefined;
     const doorAllowed =
@@ -120,9 +135,6 @@ class GuestPlace {
     const walking = seat.composer.lastMovement;
     if (this.walk.update(view, this.door, doorAllowed, busy || host.inputBlocked, walking, dt))
       this.goThrough(true);
-    const replica = host.session.replica;
-    const sync = replica.seats.session(seat.seat, replica.serverTick);
-    const inventory = sync?.inventory;
     this.hotbarReady = ready && !view.editorEnabled && view.playerEntity.parentId === undefined;
     const allowed = this.hotbarAllowed;
     this.hotbar.update(inventory, !!region && !!sync && allowed, allowed, dt);
@@ -136,15 +148,8 @@ class GuestPlace {
       );
     }
     this.farm =
-      doorAllowed &&
-      !this.door.request &&
-      host.playing &&
-      !busy &&
-      !host.inputBlocked &&
-      !host.storagePaused &&
-      !view.editorEnabled &&
-      !view.interior
-        ? (questChoice(view.playerEntity, view.entities, replica.quests, inventory) ??
+      placeAllowed && doorAllowed && !this.door.request
+        ? (quest ??
           postalChoice(view.playerEntity, view.props, inventory) ??
           farmGateChoice(view.playerEntity, view.props) ??
           farmChoice(view.playerEntity, view.entities, inventory))

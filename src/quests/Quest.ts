@@ -68,7 +68,8 @@ export type QuestKind =
   | "lake-ball"
   | "right-flower"
   | "hens-out"
-  | "sort-pallet";
+  | "sort-pallet"
+  | "smoke";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -78,6 +79,8 @@ export interface QuestChoice {
   label: string;
   status?: string;
   picture?: QuestPromptPicture;
+  /** A contextual action from the driver’s seat takes the Interact button. */
+  driver?: true;
   /** The verb belongs to the tool in hand, so the prompt names the use button. */
   use?: true;
 }
@@ -139,6 +142,7 @@ export interface QuestStepPlan {
   readonly parts?: readonly QuestPartPlan[];
   /** `match`: the pictured choices and the friendly line for a different pick. */
   readonly match?: QuestMatch;
+  /** Equipment to deliver, or the required driver’s seat for a single-place use. */
   readonly delivery?: QuestDeliveryPlan;
   /** `use`: the picture left at each completed place. When provided, `item`
    * shows there at the same size until done. `give`: the picture left
@@ -147,7 +151,7 @@ export interface QuestStepPlan {
   /** For a multi-place use, one result per action in completion order. */
   readonly resultsInOrder?: readonly QuestResult[];
   /** Replaces the ordinary star pop for this step's completed things. */
-  readonly effect?: "sand";
+  readonly effect?: "sand" | "spray";
   /** The tracker and edge picture for a `give` destination other than home. */
   readonly destination?: QuestItem;
   /** The prompt's one word, where the verb's own does not say it ("Water"). */
@@ -195,6 +199,8 @@ export interface QuestPlan {
   readonly picture: string;
   /** The stationary giver, a generated actor of its own. */
   readonly giver: ActorPlacement;
+  /** Stationary bystanders who celebrate the result. */
+  readonly witnesses?: readonly ActorPlacement[];
   /** What the giver hands over when the quest is accepted. */
   readonly handed?: QuestItem;
   /** Show items with their actors while waiting to be handed to a player. */
@@ -216,8 +222,8 @@ export interface QuestFeedback {
 }
 
 /** The people a quest's steps and parts are asked of, besides its giver. */
-export function questPeople(plan: Pick<QuestPlan, "steps">): ActorPlacement[] {
-  const people = new Map<string, ActorPlacement>();
+export function questPeople(plan: Pick<QuestPlan, "steps" | "witnesses">): ActorPlacement[] {
+  const people = new Map(plan.witnesses?.map((actor) => [actor.featureId, actor]));
   for (const step of plan.steps)
     for (const { spot } of [step, ...(step.parts ?? [])])
       if (spot.who === "person") people.set(spot.actor.featureId, spot.actor);
@@ -267,6 +273,7 @@ export interface QuestStepView {
   parts?: QuestPartView[];
   match?: QuestMatch;
   delivery?: QuestDeliveryView;
+  driverModel?: string;
   /** Half the width of a delivery step’s painted ground square. */
   square?: number;
   result?: QuestResult;
@@ -299,6 +306,9 @@ export interface QuestView {
   giver: PositionComponent;
   /** Runtime entity ids while the actors are resident on authority. */
   giverId?: number;
+  witnessIds?: number[];
+  /** Live origin of a completed effect. Progress alone restores the lasting result. */
+  effectFrom?: PositionComponent;
   handed?: QuestItem;
   showHandoffs?: true;
   steps: QuestStepView[];
@@ -434,7 +444,13 @@ export function questBitSpots(
  * or the pet. On offer and once done, the picture the quest is known by. */
 export function questWants(quest: QuestView): string {
   const step = questStepNow(quest);
-  if ((step?.do === "take" || step?.do === "collect" || step?.do === "match") && step.item)
+  if (
+    (step?.do === "take" ||
+      step?.do === "collect" ||
+      step?.do === "match" ||
+      step?.do === "deliver") &&
+    step.item
+  )
     return step.item;
   if (step?.do === "use" && step.tool && step.item) return step.item;
   // What was gathered is handed in as the one thing the quest is known by.

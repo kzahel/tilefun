@@ -17,7 +17,7 @@ export function questLocations(quest: QuestPlan): PositionComponent[] {
     ...[step, ...(step.parts ?? [])].flatMap((s) => [questSpotAt(quest, s), ...(s.things ?? [])]),
     ...(step.match?.options ?? []).map(({ at }) => at),
   ]);
-  places.push(quest.giver);
+  places.push(quest.giver, ...(quest.witnesses ?? []));
   if (quest.pet?.tree) places.push(quest.pet.tree);
   if (quest.spread) places.push(quest.spread, questSeat(quest.spread, 0));
   return places;

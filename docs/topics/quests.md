@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, and Sort the pallet at salvage yards. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, and Smoke! at fire stations. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -36,6 +36,7 @@ The right flower is planned at all 20 garden parks in the same 54-town sample.
 Hens are out is planned at all 69 farmsteads across the two seven-by-seven
 owner samples, including 34 on town outskirts and 35 along inter-town roads.
 Sort the pallet is planned at all 28 salvage yards in the 54-town sample.
+Smoke! is planned at all 25 fire stations in that sample.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -470,6 +471,38 @@ pad near its usual spot. Recall supplies an ordinary saved replacement
 and preserves equipment elsewhere. If all pads are blocked, clear one
 and ask again. One co-op player can accept or recall while another drives.
 
+## Smoke!
+
+Find **Town · Smoke!** on the Map. The firefighter waits off to one side of
+the bay and says “Smoke! Take the fire engine!” Smoke is already rising from
+the bin down the street.
+
+1. **Help.** Accept and hear “Drive to the smoke and stop!” The chip shows
+   the ladder engine and bin. Follow the marks to the truck and the gold
+   parking square on the street. Drive the truck's centre into the square
+   and let it stop.
+2. **Spray.** “Stay in the truck. Spray it!” Press **Spray** once from the
+   driver's seat with Interact (E or the current keyboard layout's equivalent,
+   controller Y, or a tap on the pictured button). A water arc crosses from
+   the engine to the bin, followed by steam and a hiss. The bystanders
+   show hearts and cheer “Yay! The smoke is gone!”
+3. **Done.** Five gems appear beside the bin. It stays cooled after saving
+   and reopening, and the offer leaves the Map.
+
+The planner needs the bay engine, its street and a clear stretch of sidewalk.
+It puts the square and bin about 450–930 world pixels from the bay along the
+street, with two bystanders on the sidewalk. The firefighter uses a separate
+stand beside the apron, leaving the fire station's door to the ladder keeper
+when the tree rescue uses it. The firefighter and bystanders use the
+existing standing person sprites.
+
+The bay engine's mark follows its live position while resident. Any matching
+ladder engine works. If there is none near the bay, **Recall** at the
+firefighter supplies an ordinary saved replacement on a clear pad. Recall
+works during either step, so leaving the truck or losing it after parking
+keeps Spray available once a driver returns. One player can ask for help
+or recall the truck while another drives and sprays.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -499,11 +532,12 @@ have two people with different quests.
   | `take` | a person hands something over | gold `!` over them |
   | `call` | the quest's pets are called and follow | gold `!` over each |
   | `give` | what is carried goes to a person | gold `?` over them |
-  | `use` | what is carried is used at a place | gold `?` at the place |
+  | `use` | use a carried item, a tool or nearby equipment at a place | gold `?` at the place |
   | `home` | the pets are walked to their destination; no button | gold `?` at the destination |
   | `collect` | several things are walked over; no button | each thing on a gold ring |
   | `gather` | a list of parts in any order, each done its own way | one mark per part still to do, each with its picture |
   | `match` | press beside the pictured thing that matches the request | all options on gold rings and the wanted picture in the giver's near bubble and chip |
+  | `deliver` | stop the vehicle or its load in a square while driving | gold square and vehicle or load marks |
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
@@ -517,12 +551,12 @@ have two people with different quests.
   Campfire is `collect, use`, Buried treasure is one `use` with three things
   and a stick, Ball on the water is `collect, give`, The right flower is
   `match, give`, Hens are out is `call, home` with three followers, and Sort
-  the pallet is one `deliver` step.
+  the pallet is one `deliver` step, and Smoke! is `deliver, use`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
   `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`,
-  `hens-out`, `sort-pallet`) only labels the formula a plan came from, for tests
+  `hens-out`, `sort-pallet`, `smoke`) only labels the formula a plan came from, for tests
   and the capture runner. Each added verb has a shared shape in `Quest.ts`,
   an authority handler and a way to mark the target.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -589,11 +623,23 @@ have two people with different quests.
   shared physics body's ground support and speed. A loose load counts when
   its centre is within the square, it is at rest on the ground and clear of
   the driver's rig. The next ordinary quest update advances the step.
+  A driven vehicle uses its ground centre for the square and its horizontal
+  speed while grounded, so its orientation and suspension settle do not
+  change the required stop.
   The keeper's reach-checked Recall uses the usual quest-step
   request when there is missing gear. It supplies equipment without advancing
   progress. Runtime target positions, resident ids and Recall availability
   ride in `sync-quests`. Completion queues the ordinary physical record
   for the same save as the quest progress, which also keeps the square.
+- **A single-place `use` can require a driver's seat.** Putting a
+  vehicle delivery plan on the use step identifies the model and preferred
+  vehicle and keeps Recall available. The replica checks for a matching
+  vehicle within reach of the fixture and offers its word on Interact in
+  place of Get out. Authority also checks actual driver ownership. A
+  successful `effect: "spray"` replicates the live vehicle position for the
+  transient water arc. The bin's picture follows the ordinary `use` result
+  and saved progress. A plan's `witnesses` stream as ordinary quest actors
+  whose resident ids let the completion marks show hearts above them.
 - **A called friend follows as befriended characters do**
   (`wanderAI.following`, set in `server/QuestFriends.ts`). Who is walking along
   is `led`, one bit per part, replicated and not saved. `RealmQuests` decides
@@ -620,7 +666,7 @@ have two people with different quests.
   step's line and the Map name; nothing downstream words a quest from its kind.
 - **A spot is the giver, the pet, another generated person, or a place.** A
   place has no body. Ordinary place actions use on-foot reach. A delivery
-  checks the subject and driver at its square instead.
+  checks its subject at the square, and a driver use checks the rig at the fixture.
 - **A carried item is quest state, not an inventory item.** It cannot be
   dropped or lost, and it is shared like the rest of the quest. What is in hand
   is derived from the steps done: the last thing taken, until it is given or used.
@@ -729,6 +775,13 @@ have two people with different quests.
   and delivery subject. `server/QuestDeliveries.ts` resolves bodies, checks
   arrival and supplies missing gear. `ui/QuestDeliveryArt.ts` draws the square,
   the marks' pictures and the canvas icons used by the chip and prompts.
+- `generation/regional/SmokeQuest.ts` selects a clear stop, bin and
+  bystander positions from the fire station's street, using the same town
+  planning path for chunk discovery and the Map. `QuestDeliveries.ts` and
+  `QuestDelivery.ts` share driver-seat reach with `QuestChoices.ts`.
+  `PlaceControls.ts` and `GuestPlaces.ts` route the contextual Interact
+  prompt. `ui/QuestSprayArt.ts` draws the engine, bins, arc and steam.
+  `audio/QuestSprayAudio.ts` makes the spray sound on the game output bus.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.
   `server/RealmQuestView.ts` builds the replicated views.
@@ -749,7 +802,7 @@ have two people with different quests.
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
-  `lake-ball`, `right-flower`, `hens-out` or `sort-pallet`). When it stops early it
+  `lake-ball`, `right-flower`, `hens-out`, `sort-pallet` or `smoke`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -937,6 +990,22 @@ have two people with different quests.
   typecheck, changed-file Biome and both inventory generators passed. The
   code-health ratchet reports its three existing files outside this change.
 
+- Smoke! was played by keyboard in bundled Chromium from the Map at
+  Oakgrove (seed 2026). The captures show the offer, smoke, Spray prompt,
+  water arc, steam, bystander hearts, five gems and the cooled bin. Four
+  lines reached speech synthesis, the offer left the Map, and the capture
+  reported zero page errors and missing responses. Generator tests cover
+  25 of 25 fire stations across 54 towns, clear approaches, distinct
+  people, and the Map offer. The server test checks that an unattended
+  engine cannot advance the quest, Recall supplies a saved engine,
+  out-of-turn, distant and on-foot attempts are refused, a second seat
+  can park and spray, the reward pays once, and the bin stays cooled upon
+  reopening. The guest input test checks simulated controller Y and its
+  pictured hint in the seat. All 828 focused quest, replication and input
+  tests passed. Typecheck, changed-file Biome, both inventory generators and
+  `git diff --check` passed. The code-health ratchet reports its three
+  pre-existing files.
+
 ## Gaps and next work
 
 - **Nobody sits at the picnic.** People have no sitting pose: the giver and
@@ -984,6 +1053,10 @@ have two people with different quests.
 - **Sort the pallet** draws the square and world marks in top-down play.
   The chip remains visible in first person and headsets. Physical controller,
   touch and audible feedback still await hands-on play.
+- **Smoke!** draws the bin, smoke, spray and bystander hearts in top-down
+  play. The chip and action prompt also use the existing first-person UI.
+  Physical controller, touch, audible feedback and owner play review remain
+  open.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.

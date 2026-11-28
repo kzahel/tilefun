@@ -53,7 +53,11 @@ export function deliveryMarks(
     ],
     [
       spot,
-      { glyph: "?", tone: "gold", ...(step.destination ? { picture: step.destination } : {}) },
+      {
+        glyph: "?",
+        tone: "gold",
+        ...((step.destination ?? step.item) ? { picture: step.destination ?? step.item } : {}),
+      },
       true,
       true,
     ],

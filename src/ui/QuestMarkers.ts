@@ -128,22 +128,7 @@ function questMarks(
     return [[giver, mark, distance <= OFFER_RANGE]];
   }
   const step = questStepNow(quest);
-  if (!step) {
-    // Done: hearts over everyone the quest ended with.
-    const last = quest.steps.at(-1);
-    const friend = last?.spot === "person" ? find(last.actorId) : undefined;
-    // Friends who were brought are part of the ending too.
-    const brought = quest.steps.flatMap((s) =>
-      (s.parts ?? []).filter((part) => part.do === "bring").map((part) => find(part.actorId)),
-    );
-    return [
-      ...hearted(giverEntity, GIVER_HEAD),
-      ...hearted(friend, GIVER_HEAD),
-      ...brought.flatMap((entity) => hearted(entity, GIVER_HEAD)),
-      ...hearted(petEntity, PET_HEAD),
-      ...(quest.followers ?? []).flatMap((follower) => hearted(find(follower.id), PET_HEAD)),
-    ];
-  }
+  if (!step) return finishedQuestMarks(quest, find, hearted, giverEntity, petEntity);
   const height = step.spot === "pet" ? PET_HEAD : step.spot === "place" ? PLACE_HEAD : GIVER_HEAD;
   const spot = step.spot === "giver" ? giver : over(find(step.actorId), step.at, height);
   const reminder =
@@ -175,6 +160,29 @@ function questMarks(
   if (step.delivery) return [...waiting, ...deliveryMarks(quest, step, spot, find, over)];
   if (step.parts) return [...waiting, ...partMarks(quest, step, find, alpha)];
   return stepMarks(quest, step, spot, waiting, hearted(petEntity, PET_HEAD));
+}
+
+/** The giver, pets and people who took part celebrate at the end. */
+function finishedQuestMarks(
+  quest: QuestView,
+  find: (id: number | undefined) => Entity | undefined,
+  hearted: (entity: Entity | undefined, height: number) => Placed[],
+  giver: Entity | undefined,
+  pet: Entity | undefined,
+): Placed[] {
+  const last = quest.steps.at(-1);
+  const recipient = last?.spot === "person" ? last.actorId : undefined;
+  const friends = quest.steps.flatMap((step) =>
+    (step.parts ?? []).filter((part) => part.do === "bring").map((part) => part.actorId),
+  );
+  return [
+    ...hearted(giver, GIVER_HEAD),
+    ...[recipient, ...friends, ...(quest.witnessIds ?? [])].flatMap((id) =>
+      hearted(find(id), GIVER_HEAD),
+    ),
+    ...hearted(pet, PET_HEAD),
+    ...(quest.followers ?? []).flatMap(({ id }) => hearted(find(id), PET_HEAD)),
+  ];
 }
 
 /** A list's marks: one for each part still to do, wherever it is, each with

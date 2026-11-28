@@ -14,6 +14,7 @@ import {
   questStepNow,
   questWants,
 } from "./Quest.js";
+import { questDriverAt } from "./QuestDelivery.js";
 import { isQuestItem, QUEST_ITEMS, QUEST_TOOLS } from "./QuestItems.js";
 import { QUEST_REACH, questMatchNear, questPlaceReach, questThingNear } from "./QuestTargets.js";
 
@@ -171,7 +172,14 @@ function choices(
   };
   const giver = reached(quest.giverId);
   const step = questStepNow(quest);
-  const found = step ? stepChoices(player, quest, step, inventory, reached) : [];
+  if (step?.driverModel && player.parentId !== undefined) {
+    const vehicle = questDriverAt(player, entities, step.at, step.driverModel);
+    if (!vehicle) return [];
+    const [choice, at] = stepChoice(quest, questWants(quest), step.word ?? WORDS.use, step.at);
+    return [[{ ...choice, driver: true, status: step.line }, at]];
+  }
+  const found =
+    step && !step.driverModel ? stepChoices(player, quest, step, inventory, reached) : [];
   if (giver && questOffered(quest))
     found.push([
       {
@@ -188,7 +196,7 @@ function choices(
     found.push([
       {
         request: null,
-        ...(step.do === "match" || step.do === "deliver" || quest.followers
+        ...(step.do === "match" || step.do === "deliver" || step.driverModel || quest.followers
           ? promptPicture(questWants(quest), "?", step.line)
           : {
               label: [step.do === "call" ? "🐾" : questGlyph(questWants(quest)), step.line]

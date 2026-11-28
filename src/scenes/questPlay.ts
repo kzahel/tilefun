@@ -1,3 +1,4 @@
+import { playQuestSpray } from "../audio/QuestSprayAudio.js";
 import { PIXEL_SCALE } from "../config/constants.js";
 import type { GameContext } from "../core/GameScene.js";
 import { Direction, type PositionComponent } from "../entities/Entity.js";
@@ -40,7 +41,7 @@ import { faunaProfile } from "../wildlife/Fauna.js";
 const THANKS_SECONDS = 5;
 const OFFER_REPEAT_SECONDS = 8;
 /** A pop of stars where something has just been done. */
-const BURST_SECONDS = 0.7;
+const burstSeconds = (effect: QuestBurst["effect"]) => (effect === "spray" ? 1.15 : 0.7);
 const WOBBLE_SECONDS = 0.6;
 const RETRY_HEARING_RANGE = 192;
 /** The standing animal within a fauna frame, as fractions of it: the side view
@@ -173,7 +174,12 @@ class QuestPlay {
   private readonly led = new Map<string, number>();
   private readonly followerCalls = new Map<string, number>();
   private readonly misses = new Map<string, { revision: number; from: number }>();
-  private bursts: { at: PositionComponent; from: number; effect?: QuestBurst["effect"] }[] = [];
+  private bursts: {
+    at: PositionComponent;
+    from: number;
+    effect?: QuestBurst["effect"];
+    origin?: PositionComponent;
+  }[] = [];
   private thanks: { quest: QuestView; until: number } | undefined;
   /** The offer already read aloud on this approach. */
   private heard: string | undefined;
@@ -216,7 +222,9 @@ class QuestPlay {
       this.misses.clear();
       this.followerCalls.clear();
     }
-    this.bursts = this.bursts.filter(({ from }) => gc.time.elapsed < from + BURST_SECONDS);
+    this.bursts = this.bursts.filter(
+      ({ from, effect }) => gc.time.elapsed < from + burstSeconds(effect),
+    );
     for (const quest of quests) {
       const before = this.progress.get(quest.id);
       const had = this.got.get(quest.id) ?? 0;
@@ -307,9 +315,7 @@ class QuestPlay {
       if (buffer) gc.audioManager.playOneShot({ buffer, volume: 0.5, pitch: 0.85 });
     }
     if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
-    if (moved && step?.do === "deliver") this.bursts.push({ at: step.at, from: gc.time.elapsed });
-    if (moved && step?.result && !step.things)
-      this.bursts.push({ at: step.result.at ?? step.at, from: gc.time.elapsed });
+    if (moved && step) this.popStepResult(gc, quest, step);
     const picked = moved && step?.match?.options.find(({ item }) => item === step.item);
     if (picked) this.bursts.push({ at: picked.at, from: gc.time.elapsed });
     // A picnic that has just been laid pops on its blanket.
@@ -321,6 +327,19 @@ class QuestPlay {
         at: { wx: quest.giver.wx, wy: quest.giver.wy - 20 },
         from: gc.time.elapsed,
       });
+  }
+
+  private popStepResult(gc: GameContext, quest: QuestView, step: QuestView["steps"][number]) {
+    const from = gc.time.elapsed;
+    if (step.do === "deliver") this.bursts.push({ at: step.at, from });
+    if (step.result && !step.things)
+      this.bursts.push({
+        at: step.result.at ?? step.at,
+        from,
+        effect: step.effect,
+        ...(quest.effectFrom ? { origin: quest.effectFrom } : {}),
+      });
+    if (step.effect === "spray" && gc.audioManager.output) playQuestSpray(gc.audioManager.output);
   }
 
   /** One view's quest overlays, drawn inside its region: world markers in a
@@ -365,10 +384,18 @@ class QuestPlay {
       );
       drawQuestBursts(
         ctx,
-        this.bursts.map(({ at, from, effect }) => {
+        this.bursts.map(({ at, from, effect, origin }) => {
           const { sx: x, sy: y } = projectWorld(view.camera, at.wx, at.wy, 6);
-          const age = (gc.time.elapsed - from) / BURST_SECONDS;
-          return { x, y, age, effect, scale: PIXEL_SCALE * view.camera.zoom };
+          const age = (gc.time.elapsed - from) / burstSeconds(effect);
+          const source = origin && projectWorld(view.camera, origin.wx, origin.wy, 32);
+          return {
+            x,
+            y,
+            age,
+            effect,
+            scale: PIXEL_SCALE * view.camera.zoom,
+            origin: source && { x: source.sx, y: source.sy },
+          };
         }),
       );
     }

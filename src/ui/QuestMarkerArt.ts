@@ -11,6 +11,7 @@ import {
 } from "../quests/Quest.js";
 import { drawQuestItem, GOLD, GREY, INK } from "./QuestItemArt.js";
 import type { QuestHeld, QuestMarker, QuestSpread, QuestThing } from "./QuestMarkers.js";
+import { drawQuestSpray } from "./QuestSprayArt.js";
 
 /**
  * Quest marks on the UI canvas: the ! and ? over actors, edge arrows toward
@@ -171,11 +172,16 @@ export interface QuestBurst {
   /** World scale: pixel scale times zoom. */
   scale: number;
   effect?: QuestStepView["effect"];
+  origin?: { x: number; y: number } | undefined;
 }
 
-/** Gold stars or sand flying out of each pop and fading. */
+/** Stars, sand or spray at the completed spot. */
 export function drawQuestBursts(ctx: Ctx, bursts: readonly QuestBurst[]): void {
-  for (const { x, y, age, scale, effect } of bursts) {
+  for (const { x, y, age, scale, effect, origin } of bursts) {
+    if (effect === "spray" && origin) {
+      drawQuestSpray(ctx, x, y, origin, age, scale);
+      continue;
+    }
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - age * age);
     for (let i = 0; i < 8; i++) {

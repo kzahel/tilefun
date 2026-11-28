@@ -16,6 +16,7 @@ import { lakeBeach } from "../generation/regional/LakeShore.js";
 import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
 import { rightFlowerQuest } from "../generation/regional/RightFlowerQuest.js";
 import { sortPalletQuest } from "../generation/regional/SortPalletQuest.js";
+import { planQuests } from "../generation/regional/TownQuests.js";
 import { regionalWorld } from "../generation/regional/WorldDescriptor.js";
 import { EMPTY_INVENTORY, ITEMS, itemCount, PARCEL, STICK } from "../inventory/Inventory.js";
 import { actorScope, encodeActor } from "../persistence/ActorRecords.js";
@@ -371,6 +372,115 @@ describe("Sort the pallet", () => {
       expect(salvageView(setup, id).progress).toBe(2);
     } finally {
       await server.destroy();
+    }
+  }, 120_000);
+});
+
+describe("Smoke!", () => {
+  it("requires a driver, lets a guest spray with a recalled engine and saves the cooled bin", async () => {
+    const seed = 2026;
+    const setup = await openWorld(seed);
+    const { server, transport, meta, generation } = setup;
+    const town = required(
+      (createGenerator(generation).terrain as NaturalStrategy).districts.owner(0, 0),
+    );
+    const plan = required(planQuests(town, seed).find(({ kind }) => kind === "smoke"));
+    const { id, giver } = plan;
+    const drive = stepOf(plan, 0);
+    const delivery = required(drive.delivery);
+    const square = questSpotAt(plan, drive);
+    const bin = questSpotAt(plan, stepOf(plan, 1));
+    const view = () => required(setup.quest(id, "smoke"));
+    const roadside = { x: bin.wx, y: bin.wy, zoom: 1, viewportWidth: 800, viewportHeight: 600 };
+    const pictures = (quest: QuestView) =>
+      collectQuestThings(roadside, [quest]).map(({ item }) => item);
+    try {
+      await server.loadWorld(meta.id, { x: giver.wx / 16 - 1, y: giver.wy / 16 + 2, generation });
+      await wait(server, 90);
+      const { player } = server.getLocalSession();
+      const engine = required(featured(server, delivery.vehicle.identity));
+      expect(view().progress).toBe(0);
+      expect(pictures(view())).toEqual(["smoking-bin"]);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(questChoice(player, server.entityManager.entities, [view()])).toMatchObject({
+        label: "Help",
+        picture: { item: "smoking-bin", mark: "?" },
+      });
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(view().progress).toBe(1);
+
+      teleportBody(engine, { ...square, wz: 0 });
+      setBodyPose(player, bin);
+      await wait(server, 45);
+      expect(view().progress).toBe(1);
+      expect(view().steps[0]?.delivery).toMatchObject({ recall: true, vehicle: { id: engine.id } });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      setBodyPose(player, { wx: giver.wx - 16, wy: giver.wy + 32 });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const replacementId = required(view().steps[0]?.delivery?.vehicle.id);
+      const truck = required(server.entityManager.byId.get(replacementId));
+      expect(truck.id).not.toBe(engine.id);
+      expect(truck.persistentId).toBeDefined();
+
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      const board = async (vehicle: Entity) => {
+        setBodyPose(guest.player, { wx: vehicle.position.wx, wy: vehicle.position.wy + 88 });
+        await wait(server, 16);
+        transport.clientSend("local", {
+          type: "seat",
+          seat: 1,
+          message: { type: "enter-vehicle", entityId: vehicle.id, requestId: nextRequest++ },
+        });
+        await wait(server, 24);
+        expect(guest.player.parentId).toBe(vehicle.id);
+      };
+      await board(truck);
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+      // The browser capture drives the full route. Here physics settles a real, driven body.
+      server.entityManager.remove(engine.id, true);
+      teleportBody(truck, { ...square, wz: 0 });
+      await wait(server, 45);
+      expect(view().progress).toBe(2);
+      expect(pictures(view())).toEqual(["smoking-bin"]);
+      expect(view().witnessIds).toHaveLength(2);
+      expect(questChoice(guest.player, server.entityManager.entities, [view()])).toMatchObject({
+        label: "Spray",
+        driver: true,
+        picture: { item: "smoking-bin", mark: "heart" },
+      });
+      teleportBody(truck, { wx: square.wx + 200, wy: square.wy, wz: 0 });
+      await wait(server, 30);
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+      teleportBody(truck, { ...square, wz: 0 });
+      setBodyPose(player, bin);
+      await wait(server, 30);
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      const gems = () => gemsNear(server, bin)() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      expect(await request(setup, "quest-step", id, 1)).toBeUndefined();
+      expect(view().progress).toBe(3);
+      expect(pictures(view())).toEqual(["cooled-bin"]);
+      expect(gap(required(view().effectFrom), square)).toBeLessThan(10);
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      expect(await request(setup, "quest-step", id, 1)).toBeDefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 75);
+      const saved = required(reopened.quest(id, "smoke"));
+      expect(saved.progress).toBe(3);
+      expect(saved.effectFrom).toBeUndefined();
+      expect(pictures(saved)).toEqual(["cooled-bin"]);
+      expect(await request(reopened, "quest-step", id)).toBeDefined();
+    } finally {
+      await reopened.server.destroy();
     }
   }, 120_000);
 });

@@ -12,13 +12,16 @@ import type { PropManager } from "../entities/PropManager.js";
 import type { RealmRecords } from "../persistence/RealmRecords.js";
 import type { PhysicsScene } from "../physics/PhysicsScene.js";
 import { getSurfaceZ, placementGroundZ } from "../physics/surfaceHeight.js";
-import { questSpotAt, questStepNow } from "../quests/Quest.js";
-import type {
-  QuestDeliveryPlan,
-  QuestDeliveryTarget,
-  QuestDeliveryView,
+import { type QuestStepPlan, questSpotAt, questStepNow } from "../quests/Quest.js";
+import {
+  type QuestDeliveryPlan,
+  type QuestDeliveryTarget,
+  type QuestDeliveryView,
+  questDriverAt,
+  vehicleReachesQuestUse,
 } from "../quests/QuestDelivery.js";
 import { gap } from "../shared/gap.js";
+import { isVehicle } from "../traffic/Vehicle.js";
 import type { VehicleRegistry } from "../traffic/VehicleRegistry.js";
 import { CollisionFlag } from "../world/TileRegistry.js";
 import type { World } from "../world/World.js";
@@ -81,16 +84,22 @@ export class QuestDeliveries {
     if (!plan || !players.length) return {};
     const at = questSpotAt(quest.plan, step);
     const gear = this.gear(plan);
-    const delivered = players.some((p) => gap(p.position, at) <= DRIVER_REACH)
-      ? this.arrived(plan, at, gear, new Set(players.map(({ id }) => id)))
-      : undefined;
+    const delivered =
+      step.do === "deliver" && players.some((p) => gap(p.position, at) <= DRIVER_REACH)
+        ? this.arrived(plan, at, gear, new Set(players.map(({ id }) => id)))
+        : undefined;
     if (delivered) {
       this.saveDelivery(delivered);
       return { arrived: at };
     }
 
     const { vehicle, subject } = plan;
+    const ready =
+      step.do === "use"
+        ? gear.vehicles.filter((e) => vehicleReachesQuestUse(e, at, vehicle.model))
+        : [];
     const choice =
+      preferred(ready, at, vehicle.identity) ??
       preferred(gear.localVehicles, vehicle, vehicle.identity) ??
       preferred(gear.vehicles, vehicle, vehicle.identity);
     const view: QuestDeliveryView = {
@@ -118,9 +127,37 @@ export class QuestDeliveries {
     return { changed: true };
   }
 
+  /** A driven use step can be pressed by any driver at the fixture. Other
+   * presses belong to the keeper's recall prompt and cannot advance a step. */
+  perform(
+    quest: TrackedQuest,
+    step: QuestStepPlan,
+    session: PlayerSession,
+    atKeeper: boolean,
+  ): boolean {
+    const plan = step.delivery;
+    if (!plan) return false;
+    if (step.do === "use") {
+      const truck = questDriverAt(
+        session.player,
+        this.host.entityManager.entities,
+        questSpotAt(quest.plan, step),
+        plan.vehicle.model,
+      );
+      const car = truck && this.host.vehicleRegistry?.states.get(truck.id);
+      if (truck && car?.driverId === session.player.id) {
+        if (step.effect) quest.effectFrom = { ...truck.position };
+        return true;
+      }
+    }
+    if (!atKeeper) throw new Error("Move closer to use this.");
+    this.recall(plan);
+    return false;
+  }
+
   /** Recheck current yard stock after the keeper's reach check. One loaner per
    * missing kind is enough, even when two players ask during the same tick. */
-  recall(plan: QuestDeliveryPlan): void {
+  private recall(plan: QuestDeliveryPlan): void {
     const { vehicle, subject } = plan;
     const { localVehicles, localLoads } = this.gear(plan);
     const needVehicle = !localVehicles.length;
@@ -198,9 +235,12 @@ export class QuestDeliveries {
     const state = this.host.physicsScene?.bodyState(entity.id);
     if (!state?.grounded || state.supportId !== undefined || entity.parentId !== undefined)
       return false;
-    if (Math.hypot(state.vx, state.vy, state.vz) > REST_SPEED) return false;
+    const vehicle = isVehicle(entity);
+    // The grounded suspension has a small vertical settling velocity. The
+    // vehicle origin is its ground center, independent of the collider envelope.
+    if (Math.hypot(state.vx, state.vy, vehicle ? 0 : state.vz) > REST_SPEED) return false;
     const { wx, wy } = entity.position;
-    const { offsetX = 0, offsetY = 0 } = entity.collider ?? {};
+    const { offsetX = 0, offsetY = 0 } = vehicle ? {} : (entity.collider ?? {});
     if (Math.abs(wx + offsetX - at.wx) > half || Math.abs(wy + offsetY - at.wy) > half)
       return false;
     const ground = getSurfaceZ(at.wx, at.wy, (x, y) => this.host.world.getHeightAt(x, y));

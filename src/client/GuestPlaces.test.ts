@@ -176,6 +176,60 @@ describe("guests' place controls (226)", () => {
     expect(h.requests.at(-1)).toEqual({ message: { type: "enter-vehicle", entityId: 9 }, seat: 2 });
   });
 
+  it("Y sprays from the guest's driver seat and returns to Get out on completion", async () => {
+    const h = await harness();
+    const pad = new PadActions(1);
+    const seat = await h.seats.join(requester, 2, 2, new ActionSeatInput(pad));
+    const truck = { ...createVehicle("fire-truck-ladder-1", 400, 100), id: 7 };
+    const driver = { ...createPlayer(400, 100), id: 3, parentId: truck.id };
+    h.replica.entities.push(truck, driver);
+    h.replica.serverEntities.push(truck, driver);
+    h.replica.seats.entities.set(seat.seat, driver.id);
+    const quest: QuestView = {
+      id: "station:smoke",
+      kind: "smoke",
+      offer: "",
+      picture: "smoking-bin",
+      progress: 1,
+      giver: { wx: 300, wy: 200 },
+      steps: [
+        {
+          do: "use",
+          spot: "place",
+          at: { wx: 400, wy: 180 },
+          driverModel: "fire-truck-ladder-1",
+          word: "Spray",
+          trail: [],
+          line: "",
+        },
+      ],
+    };
+    h.replica.quests = [quest];
+    h.step();
+    expect(seat.prompts).toEqual([
+      { label: "Spray · Y", picture: { item: "smoking-bin", mark: "heart" } },
+    ]);
+    const poll = (interact: boolean) =>
+      pad.poll(
+        {
+          connected: true,
+          axes: [0, 0],
+          buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: interact && i === 3 })),
+        },
+        false,
+      );
+    poll(false);
+    poll(true);
+    await h.settle();
+    expect(h.host.request).toHaveBeenLastCalledWith(
+      { type: "farm-action", action: "quest-step", questId: quest.id },
+      seat.seat,
+    );
+    h.replica.quests = [{ ...quest, progress: 2 }];
+    h.step();
+    expect(seat.prompts).toEqual(["Get out · Y"]);
+  });
+
   it.each(["keyboard", "controller"] as const)(
     "works the forks with a local %s guest's own controls and movement packet",
     async (device) => {

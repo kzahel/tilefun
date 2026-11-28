@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -42,6 +42,7 @@ const treasure = wanted === "buried-treasure";
 const lakeBall = wanted === "lake-ball";
 const flower = wanted === "right-flower";
 const salvage = wanted === "sort-pallet";
+const smoke = wanted === "smoke";
 const hens = wanted === "hens-out";
 const kind =
   easy ||
@@ -56,7 +57,8 @@ const kind =
   lakeBall ||
   flower ||
   hens ||
-  salvage
+  salvage ||
+  smoke
     ? wanted
     : present
       ? "delivery"
@@ -88,7 +90,7 @@ try {
     channel: "chromium",
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  if (flower || hens || salvage)
+  if (flower || hens || salvage || smoke)
     await page.addInitScript(() => {
       const say = speechSynthesis.speak.bind(speechSynthesis);
       window.questSpeech = [];
@@ -110,7 +112,7 @@ try {
   const seed = Number(
     option(
       "seed",
-      suitcase || treasure || lakeBall || flower || hens || salvage
+      suitcase || treasure || lakeBall || flower || hens || salvage || smoke
         ? "2026"
         : mail
           ? "23"
@@ -166,6 +168,16 @@ try {
                   at:
                     g.stateView.entities.find((e) => e.id === follower.id)?.position ?? follower.at,
                 })),
+              }
+            : {}),
+          ...(kind === "smoke"
+            ? {
+                delivery: quest?.steps[0]?.delivery,
+                bin: quest?.steps[1]?.at,
+                mount: g.stateView.playerEntity.parentId,
+                engine: g.stateView.entities
+                  .filter((e) => e.type === "vehicle-v1:fire-truck-ladder-1")
+                  .map((e) => ({ id: e.id, ...e.position, heading: e.vehicleHeading })),
               }
             : {}),
           ...(kind === "sort-pallet"
@@ -234,9 +246,10 @@ try {
     "right-flower": "The right flower",
     "hens-out": "Hens are out",
     "sort-pallet": "Sort the pallet",
+    smoke: "Smoke!",
   }[kind];
   const places = page.locator('[data-testid="world-map-outing"]', { hasText: mapName });
-  if (treasure || lakeBall || flower || hens || salvage) {
+  if (treasure || lakeBall || flower || hens || salvage || smoke) {
     const settledMap = page.locator('[data-testid="world-map"][data-settled="true"]');
     await settledMap.waitFor();
     for (let i = 0; i < 2 && !(await places.count()); i++) {
@@ -252,7 +265,7 @@ try {
       ? places.and(page.locator(`[data-outing-id="${(await state()).quest}"]`))
       : places.nth(Number(town));
   const questName = await pick.textContent();
-  if (campfire || treasure || lakeBall || flower || hens || salvage)
+  if (campfire || treasure || lakeBall || flower || hens || salvage || smoke)
     questId = await pick.getAttribute("data-outing-id");
   await pick.click();
   await shoot("0-map-with-quests");
@@ -316,11 +329,73 @@ try {
     report.stages.push(wanted);
   };
 
+  const holdUntil = async (keys, reached) => {
+    for (const key of keys) await page.keyboard.down(key);
+    try {
+      for (let i = 0; i < 250; i++) {
+        if (await reached()) return;
+        await page.waitForTimeout(20);
+      }
+      throw new Error(`Did not reach the target with ${keys}: ${JSON.stringify(await state())}`);
+    } finally {
+      for (const key of keys) await page.keyboard.up(key);
+    }
+  };
+
   await page.waitForTimeout(2000);
   await shoot("1-arrived-from-the-map");
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  if (smoke) {
+    await stage(1);
+    await page.waitForFunction(
+      (id) =>
+        document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id)?.steps[0]
+          ?.delivery?.vehicle.id !== undefined,
+      questId,
+    );
+    const { delivery, place } = await state();
+    const { vehicle } = delivery;
+    await shoot("3-engine-and-stop-marked");
+    // Approach the front of the engine from the apron, outside the bay walls.
+    await walkTo({ wx: vehicle.at.wx, wy: quest.giver.wy + 18 });
+    await walkTo({ wx: vehicle.at.wx, wy: vehicle.at.wy + 88 });
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      (id) => document.querySelector("#game").__game.stateView.playerEntity.parentId === id,
+      vehicle.id,
+    );
+    const car = async () => (await state()).engine.find(({ id }) => id === vehicle.id);
+    const east = place.wx > vehicle.at.wx;
+    const turn = east ? "KeyA" : "KeyD";
+    const heading = east ? 0 : Math.PI;
+    await holdUntil(["KeyW"], async () => (await car()).wy >= place.wy - 97);
+    await holdUntil(["KeyW", turn], async () => {
+      const angle = (await car()).heading - heading;
+      return Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) < 0.045;
+    });
+    await holdUntil(["KeyW"], async () => ((await car()).wx - place.wx) * (east ? 1 : -1) >= -26);
+    await stage(2);
+    await page.locator(".farm-control button").filter({ hasText: "Spray" }).waitFor();
+    await shoot("4-smoking-bin-and-spray-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("5-water-and-steam", 100);
+    await shoot("6-cooled-bin-and-cheers", 1400);
+    report.speech = await page.evaluate(() => window.questSpeech);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    for (const line of [
+      "Smoke! Take the fire engine!",
+      "Drive to the smoke and stop!",
+      "Stay in the truck. Spray it!",
+      "Yay! The smoke is gone!",
+    ])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    throw "finished";
+  }
   if (salvage) {
     await stage(1);
     await page.waitForFunction((id) => {
@@ -333,18 +408,6 @@ try {
     const forklift = delivery.vehicle;
     const pallet = delivery.load;
     const gear = async (id) => (await state()).gear.find((entity) => entity.id === id);
-    const holdUntil = async (key, reached) => {
-      await page.keyboard.down(key);
-      try {
-        for (let i = 0; i < 200; i++) {
-          if (await reached()) return;
-          await page.waitForTimeout(20);
-        }
-        throw new Error(`Did not reach the target with ${key}: ${JSON.stringify(await state())}`);
-      } finally {
-        await page.keyboard.up(key);
-      }
-    };
     await shoot("3-pallet-and-square-marked");
     await walkTo({ wx: forklift.at.wx, wy: forklift.at.wy + 32 });
     await page.keyboard.press("KeyE");
@@ -352,18 +415,18 @@ try {
       (id) => document.querySelector("#game").__game.stateView.playerEntity.parentId === id,
       forklift.id,
     );
-    await holdUntil("KeyW", async () => (await gear(forklift.id)).wx >= forklift.at.wx + 25);
+    await holdUntil(["KeyW"], async () => (await gear(forklift.id)).wx >= forklift.at.wx + 25);
     await page.waitForTimeout(400);
     await page.keyboard.press("KeyF");
-    await holdUntil("KeyI", async () => (await gear(pallet.id)).z >= 12);
+    await holdUntil(["KeyI"], async () => (await gear(pallet.id)).z >= 12);
     await shoot("4-pallet-on-forks");
     await page.keyboard.press("Escape");
-    await holdUntil("KeyS", async () => (await gear(pallet.id)).wx <= place.wx + 5);
+    await holdUntil(["KeyS"], async () => (await gear(pallet.id)).wx <= place.wx + 5);
     await page.waitForTimeout(400);
     await page.keyboard.press("KeyF");
-    await holdUntil("KeyK", async () => (await gear(pallet.id)).z < 1.5);
+    await holdUntil(["KeyK"], async () => (await gear(pallet.id)).z < 1.5);
     await page.keyboard.press("Escape");
-    await holdUntil("KeyS", async () => (await state()).progress === 2);
+    await holdUntil(["KeyS"], async () => (await state()).progress === 2);
     await stage(2);
     await shoot("5-pallet-sorted");
     report.speech = await page.evaluate(() => window.questSpeech);

@@ -346,15 +346,20 @@ export class RealmQuests {
   /** The authority rechecks the prompt's player, place, reach and progress. */
   perform(session: PlayerSession, action: QuestAction, questId: string): void {
     const quest = this.quests.get(questId);
+    const step = quest && questStepNow(this.state(quest));
+    const driverUse = action === "quest-step" && step?.do === "use" && step.delivery;
     if (
       !quest ||
       session.editorEnabled ||
       session.debugPaused ||
-      session.gameplaySession.mountId !== null
+      (session.gameplaySession.mountId !== null && !driverUse)
     )
       throw new Error(TOO_FAR);
     if (action === "quest-accept") this.accept(quest, session.player);
-    else if (!this.doStep(quest, session.player, heldItem(session.gameplaySession.inventory)))
+    else if (step?.delivery) {
+      const atKeeper = !!this.reached(session.player, quest.giver, quest.plan.giver.featureId);
+      if (!this.deliveries.perform(quest, step, session, atKeeper)) return;
+    } else if (!this.doStep(quest, session.player, heldItem(session.gameplaySession.inventory)))
       return;
     this.advance(quest);
   }
@@ -430,12 +435,7 @@ export class RealmQuests {
     const { plan } = quest;
     const step = questStepNow(this.state(quest));
     if (!step || step.do === "home" || step.do === "collect") throw new Error(CHANGED);
-    if (step.do === "deliver") {
-      if (!step.delivery || !this.reached(player, quest.giver, plan.giver.featureId))
-        throw new Error(TOO_FAR);
-      this.deliveries.recall(step.delivery);
-      return false;
-    }
+    if (step.do === "deliver") throw new Error(CHANGED);
     if (step.do === "call" && quest.followers.length) {
       if (!this.followers.call(quest, player)) throw new Error(TOO_FAR);
       this.revision++;

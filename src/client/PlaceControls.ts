@@ -127,9 +127,22 @@ export class PlaceControls {
   update(dt: number, ready: boolean): void {
     const { host } = this;
     const busy = host.doorPresentation.busy;
+    const view = host.stateView;
+    const placeAllowed =
+      ready &&
+      host.playing &&
+      !host.overlayOpen &&
+      !busy &&
+      !host.inputBlocked &&
+      !host.storagePaused &&
+      !view.editorEnabled &&
+      !view.interior;
+    const quest = placeAllowed
+      ? questChoice(view.playerEntity, view.entities, view.quests, view.inventory)
+      : undefined;
     const vehiclePrompt = this.vehicle.update(
-      host.stateView,
-      ready && host.playing,
+      view,
+      ready && host.playing && !quest?.driver,
       busy || host.inputBlocked || host.storagePaused,
       host.movementMode,
       host.carDriving,
@@ -141,22 +154,12 @@ export class PlaceControls {
       dt,
       busy || host.inputBlocked,
     );
-    const view = host.stateView;
     const walking = ready && this.hotbarAllowed;
     this.hotbar.update(view.inventory, walking, walking, dt);
     this.hotbar.hold(heldStep(this.actions), dt);
     this.farm.update(
-      ready &&
-        host.playing &&
-        !host.overlayOpen &&
-        !busy &&
-        !host.inputBlocked &&
-        !host.storagePaused &&
-        !vehiclePrompt &&
-        !doorPrompt &&
-        !view.editorEnabled &&
-        !view.interior
-        ? (questChoice(view.playerEntity, view.entities, view.quests, view.inventory) ??
+      placeAllowed && !vehiclePrompt && !doorPrompt
+        ? (quest ??
             postalChoice(view.playerEntity, view.props, view.inventory) ??
             farmGateChoice(view.playerEntity, view.props) ??
             farmChoice(view.playerEntity, view.entities, view.inventory))

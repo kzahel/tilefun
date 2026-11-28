@@ -51,6 +51,9 @@ export const QUEST_ITEMS = {
   hen: { name: "A hen" },
   "hen-pen": { name: "A hen pen" },
   pallet: { name: "A pallet" },
+  "fire-engine": { name: "Fire engine" },
+  "smoking-bin": { name: "Smoking bin" },
+  "cooled-bin": { name: "Cooled bin" },
   forklift: { name: "A forklift" },
   "drop-square": { name: "A sorting square" },
 } as const;

@@ -30,7 +30,7 @@ import { ProceduralProps } from "../ProceduralProps.js";
 import { buriedTreasureQuest } from "./BuriedTreasureQuest.js";
 import { campfireQuest } from "./CampfireQuest.js";
 import { civicPaving } from "./CivicSites.js";
-import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
+import { type DenseDistrictPlan, denseSurfaceAt } from "./DenseDistrictPlanner.js";
 import type { Farmstead } from "./FarmsteadPlanner.js";
 import { hensOutQuest } from "./HensOutQuest.js";
 import { lakeBallQuest } from "./LakeBallQuest.js";
@@ -45,6 +45,7 @@ import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
 import { rightFlowerQuest } from "./RightFlowerQuest.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
 import { settlementGreenProps } from "./SettlementPets.js";
+import { smokeQuest } from "./SmokeQuest.js";
 import { sortPalletQuest } from "./SortPalletQuest.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
 import {
@@ -220,6 +221,86 @@ describe("Sort the pallet at salvage yards", () => {
     expect(
       sortPalletQuest({ ...plan, civicSites: [{ ...yard, vehicles: [] }] }, seed),
     ).toBeUndefined();
+  });
+});
+
+describe("Smoke! at fire stations", () => {
+  it("uses the bay engine and a clear kerb on the same street, with separate quest people", () => {
+    const totals = new Map<number, number>();
+    for (const [seed, , { plan, quests, generator }] of TOWNS) {
+      const station = plan.civicSites?.find(({ kind }) => kind === "fire");
+      const offered = quests.find(({ kind }) => kind === "smoke");
+      if (!station) {
+        expect(offered).toBeUndefined();
+        continue;
+      }
+      const quest = required(offered);
+      const drive = step(quest, 0);
+      const spray = step(quest, 1);
+      const delivery = required(drive.delivery);
+      const park = questSpotAt(quest, drive);
+      const bin = questSpotAt(quest, spray);
+      expect(drive.do).toBe("deliver");
+      expect(delivery.subject.kind).toBe("vehicle");
+      expect(station.vehicles).toContain(delivery.vehicle);
+      expect(delivery.vehicle.model).toBe("fire-truck-ladder-1");
+      expect(spray).toMatchObject({
+        do: "use",
+        delivery,
+        word: "Spray",
+        item: "smoking-bin",
+        result: { item: "cooled-bin" },
+      });
+      expect(Math.abs(park.wx - delivery.vehicle.wx)).toBeGreaterThanOrEqual(28 * 16);
+      expect(Math.abs(park.wx - delivery.vehicle.wx)).toBeLessThanOrEqual(58 * 16);
+      expect(park.wx).toBe(bin.wx);
+      expect(gap(park, bin)).toBeLessThan(128);
+      const surface = (at: PositionComponent) =>
+        denseSurfaceAt(plan, Math.floor(at.wx / 16), Math.floor(at.wy / 16));
+      expect([RoadType.CityAsphalt, RoadType.CityLineHBottom]).toContain(surface(park));
+      expect(surface(bin)).toBe(RoadType.CityPavement);
+      expectClearGround(generator, { ...quest.giver, ...bin });
+      const arrival = { wx: quest.giver.wx - 16, wy: quest.giver.wy + 32 };
+      expectClearGround(generator, { ...quest.giver, ...arrival });
+      const others = quests.filter((q) => q !== quest).flatMap(questActors);
+      for (const actor of questActors(quest)) {
+        expectClearGround(generator, actor);
+        expect(others.every((person) => gap(person, actor) >= 44)).toBe(true);
+        expect(
+          generator.actors?.(Math.floor(actor.wx / 256), Math.floor(actor.wy / 256)),
+        ).toContainEqual(actor);
+      }
+      expect(quest.witnesses).toHaveLength(2);
+      totals.set(seed, (totals.get(seed) ?? 0) + 1);
+    }
+    expect(TOWNS).toHaveLength(54);
+    expect([...totals.values()]).toEqual([14, 11]);
+  });
+
+  it("lists the firefighter on the Map and requires both the engine and its street", () => {
+    const [seed, name, { plan, quests }] = required(
+      TOWNS.find(([, , town]) => town.quests.some(({ kind }) => kind === "smoke")),
+    );
+    const station = required(plan.civicSites?.find(({ kind }) => kind === "fire"));
+    const quest = required(quests.find(({ kind }) => kind === "smoke"));
+    const overview = overviewSteps(regionalWorld(seed), {
+      bounds: plan.bounds,
+      detail: "region",
+      sampleStep: 16,
+      limits: QUERY_LIMITS,
+    });
+    let result = overview.next();
+    while (!result.done) result = overview.next();
+    expect(result.value.outings).toContainEqual({
+      id: quest.id,
+      kind: "quest",
+      name: `${name} · Smoke!`,
+      arrival: { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 },
+    });
+    expect(
+      smokeQuest({ ...plan, civicSites: [{ ...station, vehicles: [] }] }, seed, []),
+    ).toBeUndefined();
+    expect(smokeQuest({ ...plan, streets: [] }, seed, [])).toBeUndefined();
   });
 });
 
@@ -1361,6 +1442,7 @@ describe("a town's whole set of quests", () => {
               "teddy-clinic",
               "mail-round",
               "sort-pallet",
+              "smoke",
             ].includes(quest.kind),
         ),
       ).toEqual([
