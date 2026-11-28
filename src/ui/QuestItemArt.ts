@@ -77,6 +77,43 @@ function flame(to: Shapes, y: number) {
   );
 }
 
+/** Fluffy stuffing sticks out of the torn sleeve; the mended arm has a white wrap. */
+function teddy(ctx: Ctx, to: Shapes, bandaged: boolean) {
+  const fur = "#bc7746";
+  to.oval(-0.29, 0.12, 0.16, 0.12, fur);
+  if (bandaged) {
+    to.oval(0.29, 0.12, 0.17, 0.12, fur);
+    to.rect(0.24, 0.013, 0.14, 0.21, "#fff6e3", 0.02);
+  } else {
+    to.path(
+      [
+        [0.14, 0.04],
+        [0.34, 0.02],
+        [0.33, 0.09],
+        [0.42, 0.13],
+        [0.32, 0.17],
+        [0.35, 0.24],
+        [0.14, 0.21],
+      ],
+      "#fff6e3",
+    );
+  }
+  to.oval(0, 0.22, 0.25, 0.23, fur);
+  to.oval(-0.2, 0.42, 0.15, 0.105, fur);
+  to.oval(0.2, 0.42, 0.15, 0.105, fur);
+  to.oval(-0.24, -0.39, 0.13, 0.13, fur);
+  to.oval(0.24, -0.39, 0.13, 0.13, fur);
+  to.oval(0, -0.19, 0.325, 0.27, fur);
+  ctx.fillStyle = "#efbd84";
+  ctx.beginPath();
+  ctx.ellipse(0, -0.08, 0.15, 0.11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = INK;
+  ctx.fillRect(-0.16, -0.25, 0.055, 0.07);
+  ctx.fillRect(0.105, -0.25, 0.055, 0.07);
+  ctx.fillRect(-0.055, -0.12, 0.11, 0.055);
+}
+
 /** Each item in a unit box (-0.5 to 0.5 each way), drawn large and plain. */
 const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
   // A red box, a gold ribbon and a bow.
@@ -337,6 +374,18 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
   },
   "lit-lantern"(ctx, to) {
     lantern(ctx, to, true);
+  },
+  "torn-teddy"(ctx, to) {
+    teddy(ctx, to, false);
+  },
+  "bandaged-teddy"(ctx, to) {
+    teddy(ctx, to, true);
+  },
+  clinic(ctx, to) {
+    to.rect(-0.46, -0.39, 0.92, 0.8, "#fff6e3", 0.06);
+    ctx.fillStyle = "#b51636";
+    ctx.fillRect(-0.085, -0.27, 0.17, 0.56);
+    ctx.fillRect(-0.28, -0.075, 0.56, 0.17);
   },
 };
 

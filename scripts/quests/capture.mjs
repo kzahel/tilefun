@@ -3,12 +3,12 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|teddy-clinic]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
 // `--quest` chooses a lost pet (the default), a delivery, a fetch, a cat in a tree,
-// one of the easy ones in a park, the picnic, planting a tree, or lighting lanterns;
+// one of the easy ones in a park, the picnic, planting a tree, lighting lanterns, or mending Teddy;
 // `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -34,8 +34,9 @@ const easy = wanted in EASY;
 const picnic = wanted === "picnic";
 const planting = wanted === "plant-tree";
 const lanterns = wanted === "light-lanterns";
+const teddy = wanted === "teddy-clinic";
 const kind =
-  easy || picnic || planting || lanterns
+  easy || picnic || planting || lanterns || teddy
     ? wanted
     : present
       ? "delivery"
@@ -77,7 +78,7 @@ try {
     if (response.status() >= 400) report.missing.push(`${response.status()} ${response.url()}`);
   });
   await page.goto(`${origin}/tools.html`);
-  const seed = Number(option("seed", planting ? "4" : "1"));
+  const seed = Number(option("seed", planting || teddy ? "4" : "1"));
   const generation = await page.evaluate(async (seed) => {
     const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
     return createDescriptor("regional", seed);
@@ -147,8 +148,9 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText:
-      planting || lanterns
+    hasText: teddy
+      ? "Teddy clinic"
+      : planting || lanterns
         ? lanterns
           ? "Light the lanterns"
           : "Plant a tree"
@@ -239,6 +241,30 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (teddy) {
+    const beside = (at) => walkTo({ wx: at.wx - 4, wy: at.wy + 20 });
+    const press = async (word, next) => {
+      if (!(await state()).prompt.includes(word)) throw new Error(`Missing ${word} prompt`);
+      await page.keyboard.press("KeyE");
+      await stage(next);
+    };
+    await stage(1);
+    await shoot("3-torn-teddy-overhead");
+    for (const point of quest.trail.slice(1, -1)) await walkTo(point, 8);
+    await beside(quest.friend);
+    await shoot("4-doctor-and-give-prompt");
+    await press("Give", 2);
+    await shoot("5-bandaged-teddy-and-take-prompt");
+    await press("Take", 3);
+    await shoot("6-bandaged-teddy-overhead");
+    for (const point of [...quest.trail].reverse().slice(1, -1)) await walkTo(point, 8);
+    await beside(quest.giver);
+    await shoot("7-child-and-give-prompt");
+    await press("Give", 4);
+    await shoot("8-thanks-and-gems", 120);
+    await shoot("9-teddy-stays-with-the-child", 6000);
+    throw "finished";
+  }
   if (lanterns) {
     await stage(1);
     await shoot("3-taper-overhead");

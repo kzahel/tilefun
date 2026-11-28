@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries and Light the lanterns at memorial gardens with room. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, and Teddy clinic at hospitals and clinics with room. Owner play review pending.
 Updated: 2026-11-28.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -22,6 +22,8 @@ A town with a plant nursery and a clear grass spot in a park offers Plant a tree
 (38 of 54 sampled towns, including all 38 with a nursery).
 A town with a memorial garden and room along its path offers Light the
 lanterns (26 of 54 sampled towns, including all 26 with a memorial garden).
+Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
+and 13 clinics in the sample.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -223,6 +225,31 @@ The planner needs a stone gate, a clear approach and room for all three
 lanterns away from memorial markers, props and other quests. The lanterns
 are drawn quest objects with no colliders.
 
+## Teddy clinic
+
+Find **Town · Teddy clinic** on the Map. A child waits with a torn teddy on
+a free edge of a home's front path. When home paths are occupied, the child
+waits beside the medical entrance. The doctor stands on an open edge of
+the hospital or clinic path, or beside that path when both edges are taken.
+
+1. **Help.** The child says "Teddy is hurt!" The offer and Help prompt show
+   the teddy's torn arm. Accepting puts Teddy overhead and starts the line
+   "Take Teddy to the doctor!" Gold dots lead along the sidewalks, and the
+   chip shows Teddy pointing to a clinic cross.
+2. **Give and take.** Give Teddy to the doctor. The doctor holds up the
+   bandaged teddy and says "All better! Take Teddy!" A second press on Take
+   carries the mended teddy. The repair is immediate.
+3. **Return.** Follow the dots back to the child and press Give. The child
+   says "Teddy feels better! Thank you!" Five gems appear, the quest leaves
+   the Map, and the child keeps the bandaged teddy through reloads.
+
+Each handoff uses Interact (E, controller Y, or tap), and the ordinary
+quest chimes accompany the new steps and reward. Any co-op player can do
+any of the handoffs. Of the 32 offers sampled, 14 children wait at a home
+and 18 at the medical entrance. Both actors need clear ground and
+enough separation for a walk. Existing standing person sprites represent
+the child and doctor, with Teddy drawn at chest height.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each quest happens once per town, and
@@ -262,10 +289,11 @@ have two people with different quests.
   dropped things are `collect, give`; watering and clearing are one `use`; a
   high five has no steps and is done by accepting it; a picnic is
   `gather, give`; planting is one `use` with a sapling handed over on accepting,
-  and lighting is one `use` at three lanterns with a taper handed over on accepting.
+  lighting is one `use` at three lanterns with a taper handed over on accepting,
+  and Teddy clinic is `give, take, give` with the torn teddy handed over on accepting.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
-  `clear`, `picnic`, `plant-tree`, `light-lanterns`) only labels the formula a
+  `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -282,6 +310,12 @@ have two people with different quests.
   size for good. Replicas get the result in the step view and use `got` for
   the active step and `progress` for finished steps. A quest ending with this
   step puts the reward at the place that completed it.
+- **A `give` can leave a `result` with its recipient.** After that step,
+  the view draws the picture on the resident actor at chest height. The
+  authority keeps resolving the recipient after completion, including
+  when the actor streams back in. The item is derived from `progress` and
+  the plan. A `give` can also name a `destination` picture for the tracker
+  and edge arrow.
 - **A plan can set its feedback.** `feedback.quiet` uses a soft note in place
   of stars and the ordinary chimes, rising as a step's things are finished.
   `feedback.thanks` sets the closing spoken line.
@@ -311,6 +345,9 @@ have two people with different quests.
   dropped or lost, and it is shared like the rest of the quest. What is in hand
   is derived from the steps done: the last thing taken, until it is given or used.
   A list fills the hands part by part (`questHolding`), and all of it is shown.
+  Giving one picture and taking a different item back changes what is carried
+  using those same steps. A plan with `showHandoffs` shows the offered item
+  with its giver and the active `take` item's picture with its keeper.
 - **A carried item is seen.** It is drawn over the head of the player who took
   it (`holderId`; authority moves it to another player if that one leaves). That
   is presentation only: any player can still do the next step. A thing just used
@@ -357,7 +394,8 @@ have two people with different quests.
   (`ParkQuests.ts`: the easy quests and their park plots; `PicnicQuest.ts`:
   the picnic's blanket, apples, keeper and friend; `PlantTreeQuest.ts`: nursery
   giver and clear planting spot; `LanternQuest.ts`: garden gate and clear
-  lantern spots; `QuestWalks.ts`: shared trails and clearance checks;
+  lantern spots; `TeddyClinicQuest.ts`: medical entrance and child placement;
+  `QuestWalks.ts`: shared trails and clearance checks;
   `QuestDoors.ts`: front paths
   people can wait on; `QuestPeople.ts`: a waiting neighbour and a quest's actors; `lostPetQuest`: home, park pet, sidewalk trail, front yard; `deliveryQuest`:
   two front paths and the sidewalk trail between them; `fetchQuests`: a shop's
@@ -379,7 +417,8 @@ have two people with different quests.
   rendered terrain changes.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
-  `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree` or `light-lanterns`). When it stops early it
+  `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`
+  or `teddy-clinic`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -416,6 +455,11 @@ have two people with different quests.
   and repeat actions. Two players light the lanterns out of order, the first
   flame and taper survive reopening mid-quest, the finish pays once at the
   last lantern, and all three flames draw after reopening again.
+  For Teddy clinic on seed 4, the server refuses premature, misplaced
+  and repeat actions. A guest can give and take at the doctor while the
+  host stays home. Replication switches the held picture to the bandaged
+  teddy, which returns after reopening mid-quest. The final handoff pays
+  once and the saved teddy draws with the child after reopening.
 - `wildlife/PetLead.test.ts`, `wildlife/TreedPet.test.ts`,
   `generation/regional/TownQuests.test.ts` (every town in two regions, every
   quest: clear ground, sidewalk-only trails, nobody standing on anybody else, at
@@ -424,7 +468,9 @@ have two people with different quests.
   of every other quest, the picnic's blanket, people and apples each in a place
   of their own, the nursery quest's clear grass and trail in 38 of 54 towns,
   the clear gate and lanterns in all 26 memorial gardens with omission when
-  the gate is missing or the path blocked, and Map listing), `quests/Quest.test.ts`,
+  the gate is missing or the path blocked, children and doctors at all 32
+  medical sites with clear fronts and omission when an entrance or a free
+  spot is missing, and Map listing), `quests/Quest.test.ts`,
   `ui/QuestMarkers.test.ts`, and a prompt case
   in `client/PlaceControls.test.ts`.
 
@@ -449,6 +495,12 @@ have two people with different quests.
   or missing responses. The 748 focused quest and input tests, typecheck and
   changed-file Biome checks passed. Physical controller and touch, audible
   speech and note balance await hands-on review.
+- Teddy clinic was played by keyboard from the Map to the reward in Brookhaven
+  in bundled Chromium (2026-11-28, seed 4). The capture shows the drawn prompts,
+  the clinic chip, the change of teddy at the doctor and the mended teddy staying
+  with the child, with zero page errors or missing responses. All 757 focused
+  quest, trail and input tests passed. Audible speech and chimes, physical
+  controller and touch, and owner play review remain open.
 
 ## Gaps and next work
 

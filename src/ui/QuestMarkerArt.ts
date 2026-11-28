@@ -346,7 +346,9 @@ export function drawQuestTracker(
     ctx.restore();
     return;
   }
-  icon(ctx, drawPet, questWants(quest), centre - 28, y, 80);
+  const last = thanks ? quest.steps.at(-1) : undefined;
+  const picture = last?.do === "give" ? last.result?.item : undefined;
+  icon(ctx, drawPet, picture ?? questWants(quest), centre - 28, y, 80);
   const step = now?.do;
   if (thanks) heart(ctx, centre + 46, y + 2, 30);
   else if (step === "take" || step === "call") glyph(ctx, "?", centre + 46, y + 1, 36, GOLD);
@@ -355,8 +357,9 @@ export function drawQuestTracker(
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;
     ctx.beginPath();
-    if (now?.result) {
-      drawQuestItem(ctx, now.result.item, centre + 51, y, 32);
+    const destination = now?.destination ?? (step === "use" ? now?.result?.item : undefined);
+    if (destination) {
+      drawQuestItem(ctx, destination, centre + 51, y, 32);
       ctx.restore();
       return;
     }

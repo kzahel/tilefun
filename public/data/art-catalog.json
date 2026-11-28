@@ -13105,7 +13105,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:354"
+          "source": "src/generation/regional/TownQuests.ts:333"
         },
         {
           "system": "Gameplay",
@@ -31603,7 +31603,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:193"
+          "source": "src/generation/regional/TownQuests.ts:172"
         },
         {
           "system": "Interiors",
@@ -40898,6 +40898,10 @@
         {
           "system": "Shared asset loader (registered)",
           "source": "src/assets/GameAssets.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/TeddyClinicQuest.ts:89"
         }
       ]
     },
@@ -40978,6 +40982,10 @@
         {
           "system": "Shared asset loader (registered)",
           "source": "src/assets/GameAssets.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/TeddyClinicQuest.ts:92"
         }
       ]
     },
@@ -41677,7 +41685,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:354"
+          "source": "src/generation/regional/TownQuests.ts:333"
         },
         {
           "system": "Gameplay",

@@ -17,7 +17,7 @@ import {
 } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
 import { required } from "../shared/required.js";
-import { collectQuestThings } from "../ui/QuestMarkers.js";
+import { collectQuestHeld, collectQuestThings } from "../ui/QuestMarkers.js";
 import { GameServer } from "./GameServer.js";
 
 type Setup = Awaited<ReturnType<typeof createTestSetup>>;
@@ -1033,6 +1033,111 @@ describe("the memorial garden's lanterns", () => {
       const saved = required(reopened.quest(id, "light-lanterns"));
       expect(saved.progress).toBe(2);
       expect(things(saved)).toEqual([lit, lit, lit]);
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
+
+describe("Teddy clinic", () => {
+  it("shares the handoffs, restores the mended teddy and rewards its return once", async () => {
+    const seed = 4;
+    const setup = await openWorld(seed);
+    const { server, transport } = setup;
+    const beside = (at: PositionComponent) => ({ wx: at.wx, wy: at.wy + 24 });
+    let plan: QuestPlan;
+    try {
+      await wait(server, 90);
+      plan = planOf(seed, required(setup.quest(undefined, "teddy-clinic")));
+      const { id, giver } = plan;
+      const doctor = personOf(plan, 0);
+      const quest = () => required(setup.quest(id, "teddy-clinic"));
+      await server.loadWorld(setup.meta.id, {
+        x: giver.wx / 16 - 1,
+        y: giver.wy / 16 + 2,
+        generation: setup.generation,
+      });
+      const player = server.getLocalSession().player;
+      setBodyPose(player, beside(giver));
+      await wait(server, 30);
+      const prompt = (player: Entity) =>
+        questChoice(player, server.entityManager.entities, [quest()]);
+      expect(prompt(player)).toMatchObject({
+        label: "Help",
+        picture: { item: "torn-teddy", mark: "?" },
+        status: "Teddy is hurt!",
+      });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(quest()).toMatchObject({ progress: 1, holderId: player.id });
+      expect(questCarried(quest())).toBe("torn-teddy");
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1)).player;
+      for (const point of stepOf(plan, 0).trail.slice(1, -1)) await walk(server, guest, point, 128);
+      await walk(server, guest, beside(doctor), 128);
+      expect(prompt(guest)).toMatchObject({
+        label: "Give",
+        picture: { item: "torn-teddy", mark: "heart" },
+      });
+      const giveOrTake = () => request(setup, "quest-step", id, 1);
+      expect(await giveOrTake()).toBeUndefined();
+      expect(quest().progress).toBe(2);
+      expect(quest().holderId).toBeUndefined();
+      expect(questCarried(quest())).toBeUndefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(prompt(guest)).toMatchObject({
+        label: "Take",
+        picture: { item: "bandaged-teddy", mark: "heart" },
+      });
+      expect(await giveOrTake()).toBeUndefined();
+      expect(quest()).toMatchObject({ progress: 3, holderId: guest.id });
+      expect(questCarried(quest())).toBe("bandaged-teddy");
+      expect(await giveOrTake()).toBeDefined();
+    } finally {
+      await server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    const { id, giver } = plan;
+    try {
+      const { server } = resumed;
+      const player = server.getLocalSession().player;
+      const quest = () => required(resumed.quest(id, "teddy-clinic"));
+      setBodyPose(player, beside(giver));
+      await wait(server, 30);
+      expect(quest()).toMatchObject({ progress: 3, holderId: player.id });
+      expect(questCarried(quest())).toBe("bandaged-teddy");
+      expect(questChoice(player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Give",
+        picture: { item: "bandaged-teddy", mark: "heart" },
+      });
+      const gems = gemsNear(server, giver);
+      const before = gems();
+      expect(await request(resumed, "quest-step", id)).toBeUndefined();
+      expect(await request(resumed, "quest-step", id)).toBeDefined();
+      expect(await request(resumed, "quest-accept", id)).toBeDefined();
+      expect(quest().progress).toBe(4);
+      expect(questCarried(quest())).toBeUndefined();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      const { server } = reopened;
+      await wait(server, 30);
+      const saved = required(reopened.quest(id, "teddy-clinic"));
+      const child = required(featured(server, giver.featureId));
+      expect(saved).toMatchObject({ progress: 4, giverId: child.id });
+      const view = { x: giver.wx, y: giver.wy, zoom: 1, viewportWidth: 800, viewportHeight: 600 };
+      expect(collectQuestHeld(view, [saved], [child], 1)).toEqual([
+        expect.objectContaining({ item: "bandaged-teddy" }),
+      ]);
     } finally {
       await reopened.server.destroy();
     }

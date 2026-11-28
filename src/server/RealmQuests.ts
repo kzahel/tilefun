@@ -156,6 +156,7 @@ export class RealmQuests {
         giver: at(plan.giver),
         ...(giver ? { giverId: giver.id } : {}),
         ...(plan.handed ? { handed: plan.handed } : {}),
+        ...(plan.showHandoffs ? { showHandoffs: true as const } : {}),
         steps: plan.steps.map((step) => this.stepView(quest, step)),
         ...(plan.pet
           ? {
@@ -189,6 +190,7 @@ export class RealmQuests {
     if (step.things) view.things = step.things.map((p) => ({ wx: p.wx, wy: p.wy }));
     if (step.tool) view.tool = step.tool;
     if (step.result) view.result = step.result;
+    if (step.destination) view.destination = step.destination;
     if (step.parts)
       view.parts = step.parts.map((part) => {
         const person = this.person(quest, part);
@@ -247,9 +249,12 @@ export class RealmQuests {
     if (this.host.interior) return;
     if (this.updates++ % DISCOVER_EVERY === 0)
       for (const { position } of players) this.discover(position);
-    for (const quest of this.quests.values())
-      if (quest.progress <= quest.plan.steps.length) this.follow(quest, players);
-      else if (quest.plan.spread) this.keep(quest, players);
+    for (const quest of this.quests.values()) {
+      const done = quest.progress > quest.plan.steps.length;
+      if (!done || quest.plan.steps.some((step) => step.do === "give" && step.result))
+        this.follow(quest, players);
+      if (done && quest.plan.spread) this.keep(quest, players);
+    }
   }
 
   /** Quests whose giver stands in the chunks around a player become known. */
@@ -290,6 +295,7 @@ export class RealmQuests {
       quest.people = people;
       this.revision++;
     }
+    if (quest.progress > plan.steps.length) return;
     // What is carried shows in the hands of someone who is here.
     if (quest.holderId !== undefined && !players.some((p) => p.id === quest.holderId)) {
       quest.holderId = undefined;

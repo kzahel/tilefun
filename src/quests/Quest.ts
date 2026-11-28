@@ -46,7 +46,8 @@ export type QuestKind =
   | "clear"
   | "picnic"
   | "plant-tree"
-  | "light-lanterns";
+  | "light-lanterns"
+  | "teddy-clinic";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -86,6 +87,9 @@ export const QUEST_ITEMS = {
   taper: { name: "A taper" },
   lantern: { name: "A lantern" },
   "lit-lantern": { name: "A lit lantern" },
+  "torn-teddy": { name: "A torn teddy" },
+  "bandaged-teddy": { name: "A bandaged teddy" },
+  clinic: { name: "A clinic" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
@@ -95,7 +99,7 @@ export interface QuestPromptPicture {
   mark: "?" | "heart";
 }
 
-/** The picture left permanently at a use place or each of a step's things. */
+/** The picture left permanently at a use place, on each thing, or with a recipient. */
 export interface QuestResult {
   readonly item: QuestItem;
   /** Height of the picture in world pixels. */
@@ -141,8 +145,11 @@ export interface QuestStepPlan {
   /** `gather`: what there is to do, in any order. */
   readonly parts?: readonly QuestPartPlan[];
   /** `use`: the picture left at each completed place. With things, `item`
-   * shows there at the same size until each is done. */
+   * shows there at the same size until each is done. `give`: the picture left
+   * with the recipient. */
   readonly result?: QuestResult;
+  /** The tracker and edge picture for a `give` destination other than home. */
+  readonly destination?: QuestItem;
   /** The prompt's one word, where the verb's own does not say it ("Water"). */
   readonly word?: string;
   /** Walkable corner route to this step, for the trail marks; empty for none. */
@@ -181,6 +188,8 @@ export interface QuestPlan {
   readonly giver: ActorPlacement;
   /** What the giver hands over when the quest is accepted. */
   readonly handed?: QuestItem;
+  /** Show items with their actors while waiting to be handed to a player. */
+  readonly showHandoffs?: true;
   readonly steps: readonly QuestStepPlan[];
   readonly pet?: QuestPet;
   /** The middle of a blanket where the quest ends: what was gathered is laid
@@ -197,11 +206,11 @@ export interface QuestFeedback {
 
 /** The people a quest's steps and parts are asked of, besides its giver. */
 export function questPeople(plan: Pick<QuestPlan, "steps">): ActorPlacement[] {
-  return plan.steps.flatMap((step) =>
-    [step, ...(step.parts ?? [])].flatMap(({ spot }) =>
-      spot.who === "person" ? [spot.actor] : [],
-    ),
-  );
+  const people = new Map<string, ActorPlacement>();
+  for (const step of plan.steps)
+    for (const { spot } of [step, ...(step.parts ?? [])])
+      if (spot.who === "person") people.set(spot.actor.featureId, spot.actor);
+  return [...people.values()];
 }
 
 /** Where a step or part is planned to be done: a pet's is where it waits to be found. */
@@ -244,6 +253,7 @@ export interface QuestStepView {
   tool?: QuestTool;
   parts?: QuestPartView[];
   result?: QuestResult;
+  destination?: QuestItem;
   word?: string;
   trail: PositionComponent[];
   line: string;
@@ -269,6 +279,7 @@ export interface QuestView {
   /** Runtime entity ids while the actors are resident on authority. */
   giverId?: number;
   handed?: QuestItem;
+  showHandoffs?: true;
   steps: QuestStepView[];
   pet?: { type: string; at: PositionComponent; id?: number; treed?: true };
   /** The player whose hands show what is carried. Any player can do any step. */

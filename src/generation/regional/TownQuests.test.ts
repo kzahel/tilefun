@@ -22,10 +22,12 @@ import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import { lanternQuest } from "./LanternQuest.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
+import { frontPaths } from "./QuestDoors.js";
 import { questLocations } from "./QuestPeople.js";
 import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
 import { greenSurfaceAt } from "./SettlementGreen.js";
 import { settlementGreenProps } from "./SettlementPets.js";
+import { teddyClinicQuest } from "./TeddyClinicQuest.js";
 import {
   deliveryQuest,
   fetchQuests,
@@ -281,6 +283,103 @@ describe("lighting a memorial garden's lanterns", () => {
   });
 });
 
+describe("Teddy clinic", () => {
+  it("finds a child and doctor in all 32 towns with a hospital or clinic", () => {
+    let hospitals = 0;
+    let clinics = 0;
+    let atHome = 0;
+    for (const [, name, { generator, plan, quests }] of TOWNS) {
+      const site = plan.civicSites?.find(({ kind }) => kind === "hospital" || kind === "clinic");
+      const teddy = quests.find(({ kind }) => kind === "teddy-clinic");
+      expect(Boolean(teddy), name).toBe(Boolean(site));
+      if (!teddy || !site) continue;
+      if (site.kind === "hospital") hospitals++;
+      else clinics++;
+      const doctor = person(teddy, 0);
+      const clinic = required(
+        frontPaths(plan, false).find(({ block }) => site.id === `${block.id}:${site.kind}`),
+      );
+      const home = frontPaths(plan, true).find(({ stand, west }) =>
+        [stand, west].some(({ x, y }) => teddy.giver.wx === x * 16 && teddy.giver.wy === y * 16),
+      );
+      if (home) atHome++;
+      expect(teddy).toMatchObject({
+        name: "Teddy clinic",
+        handed: "torn-teddy",
+        showHandoffs: true,
+      });
+      expect(teddy.steps.map(({ do: verb }) => verb)).toEqual(["give", "take", "give"]);
+      expect(person(teddy, 1)).toEqual(doctor);
+      expect(step(teddy, 1).item).toBe("bandaged-teddy");
+      expect(step(teddy, 2)).toMatchObject({
+        spot: { who: "giver" },
+        result: { item: "bandaged-teddy" },
+      });
+      expect(questActors(teddy)).toEqual([teddy.giver, doctor]);
+      expect(gap(doctor, teddy.giver)).toBeGreaterThan(QUEST_REACH);
+      for (const actor of home ? [doctor] : [doctor, teddy.giver]) {
+        expect(actor.wy).toBe(clinic.stand.y * 16);
+        expect(Math.abs(actor.wx / 16 - clinic.lot.entrance.x)).toBeLessThanOrEqual(3.5);
+      }
+      for (const actor of questActors(teddy)) {
+        expectClearGround(generator, actor);
+        for (const other of quests.filter((q) => q !== teddy).flatMap(questActors))
+          expect(gap(actor, other)).toBeGreaterThanOrEqual(20);
+      }
+      const { trail } = step(teddy, 0);
+      expect(trail[0]).toEqual({ wx: teddy.giver.wx, wy: teddy.giver.wy });
+      expect(trail.at(-1)).toEqual({ wx: doctor.wx, wy: doctor.wy });
+      expect(step(teddy, 2).trail).toEqual([...trail].reverse());
+      expectSidewalkTrail(plan, trail);
+    }
+    expect({ hospitals, clinics, atHome }).toEqual({ hospitals: 19, clinics: 13, atHome: 14 });
+  });
+
+  it("skips a clinic with no entrance path or no room for the child", () => {
+    const [seed, , { plan, quests }] = required(
+      TOWNS.find(([, , town]) => town.quests.some(({ kind }) => kind === "teddy-clinic")),
+    );
+    const others = quests.filter(({ kind }) => kind !== "teddy-clinic");
+    const site = required(
+      plan.civicSites?.find(({ kind }) => kind === "clinic" || kind === "hospital"),
+    );
+    const clinic = required(
+      frontPaths(plan, false).find(({ block }) => site.id === `${block.id}:${site.kind}`),
+    );
+    const paths = required(plan.entrancePaths);
+    expect(
+      teddyClinicQuest(
+        { ...plan, entrancePaths: paths.filter(({ lotId }) => lotId !== clinic.lot.id) },
+        seed,
+        others,
+      ),
+    ).toBeUndefined();
+    // Only the clinic path survives, and a person fills its entire east side.
+    const actors = [
+      clinic.stand,
+      clinic.west,
+      { x: clinic.lot.entrance.x + 3.5, y: clinic.stand.y },
+    ].map(({ x, y }, i) => ({
+      featureId: `blocked:${i}`,
+      type: "person1",
+      wx: x * 16,
+      wy: y * 16,
+      route: [],
+    }));
+    expect(
+      teddyClinicQuest(
+        {
+          ...plan,
+          actors,
+          entrancePaths: paths.filter(({ lotId }) => lotId === clinic.lot.id),
+        },
+        seed,
+        others,
+      ),
+    ).toBeUndefined();
+  });
+});
+
 describe("a lost-pet quest in every town", () => {
   it("covers villages and cities, each town with its own quest", () => {
     expect(TOWNS.length).toBeGreaterThan(30);
@@ -425,7 +524,8 @@ describe("a town's whole set of quests", () => {
       expect(town.fetches.length, name).toBeLessThanOrEqual(2);
       expect(
         town.quests.filter(
-          (quest) => !["picnic", "plant-tree", "light-lanterns"].includes(quest.kind),
+          (quest) =>
+            !["picnic", "plant-tree", "light-lanterns", "teddy-clinic"].includes(quest.kind),
         ),
       ).toEqual([
         town.quest,

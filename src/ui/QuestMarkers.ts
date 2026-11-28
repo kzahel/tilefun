@@ -200,7 +200,8 @@ function stepMarks(
       ...(step.do === "collect" ? waiting : []),
       [spot, { glyph: "!", tone: "gold", picture: questWants(quest) }, true, true],
     ];
-  if (step.result) return [[spot, { ...QUESTION, picture: questWants(quest) }, true, true]];
+  if (step.do === "use" && step.result)
+    return [[spot, { ...QUESTION, picture: questWants(quest) }, true, true]];
   switch (step.do) {
     case "collect":
     case "gather":
@@ -212,7 +213,9 @@ function stepMarks(
     case "give":
     case "use":
       // What is carried goes to the friend, back to the giver, or to its place.
-      return [[spot, { glyph: "?", tone: "gold" }, true]];
+      return [
+        [spot, { ...QUESTION, ...(step.destination ? { picture: step.destination } : {}) }, true],
+      ];
     case "home":
       // A found pet goes home with a heart overhead.
       return [[giver, { glyph: "?", tone: "gold" }, true], ...heart];
@@ -299,9 +302,24 @@ export interface QuestHeld {
   standing?: true;
 }
 
+/** Things a person is holding out, or keeps after a handoff. */
+function actorItems(quest: QuestView) {
+  const items = quest.steps.flatMap((step, i) =>
+    step.do === "give" && step.result && quest.progress > i + 1
+      ? [{ actorId: step.actorId, ...step.result }]
+      : [],
+  );
+  const now = questStepNow(quest);
+  if (quest.showHandoffs && questOffered(quest) && quest.handed)
+    items.push({ actorId: quest.giverId, item: quest.handed, size: 16 });
+  if (quest.showHandoffs && now?.do === "take" && now.item)
+    items.push({ actorId: now.actorId, item: now.item, size: 16 });
+  return items;
+}
+
 /**
  * What is seen of the things quests carry: each one over the head of the player
- * who holds it, and a thing just used standing at its place (a ladder against
+ * who holds it, held out by an actor, or standing at its place (a ladder against
  * its tree) while its quest goes on or is being thanked.
  */
 export function collectQuestHeld(
@@ -315,6 +333,13 @@ export function collectQuestHeld(
   const scale = PIXEL_SCALE * view.zoom;
   const held: QuestHeld[] = [];
   for (const quest of quests) {
+    for (const { actorId, item, size } of actorItems(quest)) {
+      const actor = find(actorId);
+      if (!actor) continue;
+      const { wx, wy, z } = head(actor, 14, alpha);
+      const { sx, sy } = projectWorld(view, wx + 7, wy + 3, z);
+      held.push({ item, x: sx, y: sy, size: size * scale });
+    }
     const items = questHolding(quest);
     const holder = items.length ? find(quest.holderId) : undefined;
     if (holder) {
@@ -374,7 +399,7 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
       // Steps before the current one are done whole; later ones not at all.
       const past = quest.progress > i + 1,
         now = quest.progress === i + 1;
-      const { result } = step;
+      const result = step.do === "use" ? step.result : undefined;
       if (result && step.things)
         return step.things.flatMap((at, n) => {
           const done = past || (now && questGot(quest, n));

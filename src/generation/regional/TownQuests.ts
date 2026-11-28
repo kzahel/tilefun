@@ -11,9 +11,10 @@ import { picnicQuest } from "./PicnicQuest.js";
 import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { type Door, type FrontPath, frontPaths } from "./QuestDoors.js";
 import { neighbour, questActors } from "./QuestPeople.js";
-import { corners, KERB, parkSideTrail } from "./QuestWalks.js";
+import { corners, frontPathTrail, KERB, parkSideTrail } from "./QuestWalks.js";
 import type { Point } from "./RegionalPlanner.js";
 import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
+import { teddyClinicQuest } from "./TeddyClinicQuest.js";
 
 /** A town's quests: a lost pet where there is a home and a park pet, something
  * to deliver where two more buildings have front paths, up to two things to
@@ -21,7 +22,8 @@ import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
  * where a park has a cat to spare, the easy ones in its parks, and a picnic
  * to gather where a park has room left for the blanket. A nursery with a
  * clear spot in a park also asks for a tree to plant, and a memorial garden
- * with room along its path asks for its lanterns to be lit. */
+ * with room along its path asks for its lanterns to be lit. Towns with a
+ * clinic and available front paths can also mend a teddy. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -39,6 +41,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   if (planting) quests.push(planting);
   const lanterns = lanternQuest(plan, seed, quests);
   if (lanterns) quests.push(lanterns);
+  const teddy = teddyClinicQuest(plan, seed, quests);
+  if (teddy) quests.push(teddy);
   return quests;
 }
 
@@ -90,31 +94,6 @@ function sidewalkTrail(stand: Point, home: DistrictBlock, park: DistrictBlock, p
           { x: pet.x, y: edge },
         ];
   return corners([stand, { x: stand.x, y: row }, ...way, pet]);
-}
-
-/**
- * The corner route between two buildings' front paths, on sidewalks all the way:
- * along the first one's sidewalk, down the side street beside the second
- * one's block and along its own sidewalk.
- */
-function homeTrail(from: Door, to: Door) {
-  const row = from.block.bounds.maxY + KERB,
-    last = to.block.bounds.maxY + KERB;
-  const west = to.block.bounds.minX - KERB,
-    east = to.block.bounds.maxX + KERB;
-  const side = Math.abs(from.stand.x - west) <= Math.abs(from.stand.x - east) ? west : east;
-  return corners([
-    from.stand,
-    { x: from.stand.x, y: row },
-    ...(row === last
-      ? []
-      : [
-          { x: side, y: row },
-          { x: side, y: last },
-        ]),
-    { x: to.stand.x, y: last },
-    to.stand,
-  ]);
 }
 
 /** The home's front garden and the sidewalk before it, short of the road. */
@@ -262,7 +241,7 @@ export function deliveryQuest(
       {
         do: "give",
         spot: { who: "person", actor: neighbour(`${id}:friend`, to.stand, seed) },
-        trail: homeTrail(from, to),
+        trail: frontPathTrail(from, to),
         line: "Take it to my friend!",
       },
     ],
@@ -306,7 +285,7 @@ export function fetchQuests(
     taken.add(shop).add(home);
     const id = `quest:fetch:${plan.settlementId}:${item}`;
     const { name } = QUEST_ITEMS[item];
-    const trail = homeTrail({ block: home.block, stand: home.west }, keeper);
+    const trail = frontPathTrail({ block: home.block, stand: home.west }, keeper);
     quests.push({
       id,
       kind: "fetch",

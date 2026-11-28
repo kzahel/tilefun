@@ -1,6 +1,7 @@
 import { aabbOverlapsPropWalls } from "../../entities/collision.js";
 import type { Prop } from "../../entities/Prop.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
+import type { Door } from "./QuestDoors.js";
 import type { Point } from "./RegionalPlanner.js";
 
 /** A block's sidewalk runs this far outside its bounds. */
@@ -22,6 +23,31 @@ export function parkSideTrail(stand: Point, home: DistrictBlock, park: DistrictB
     { x: side, y: row },
     { x: side, y: spot.y },
     spot,
+  ]);
+}
+
+/**
+ * The corner route between two buildings' front paths, on sidewalks all the way:
+ * along the first one's sidewalk, down the side street beside the second
+ * one's block and along its own sidewalk.
+ */
+export function frontPathTrail(from: Door, to: Door) {
+  const row = from.block.bounds.maxY + KERB,
+    last = to.block.bounds.maxY + KERB;
+  const west = to.block.bounds.minX - KERB,
+    east = to.block.bounds.maxX + KERB;
+  const side = Math.abs(from.stand.x - west) <= Math.abs(from.stand.x - east) ? west : east;
+  return corners([
+    from.stand,
+    { x: from.stand.x, y: row },
+    ...(row === last
+      ? []
+      : [
+          { x: side, y: row },
+          { x: side, y: last },
+        ]),
+    { x: to.stand.x, y: last },
+    to.stand,
   ]);
 }
 

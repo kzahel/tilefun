@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress, 2 of 17 delivered · 2026-11-28. Owner request: "Each special area like school
+Status: in progress, 3 of 17 delivered · 2026-11-28. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -63,7 +63,7 @@ marble run** at the construction playground in place of the dump truck;
 - **Rewards.** Every quest gives five gems. The treasure gives more; a sticker
   per place waits for the sticker book. Plant a tree gives its five at the
   planting ring. Light the lanterns gives its five at whichever lantern is
-  lit last.
+  lit last. Teddy clinic gives its five beside the child on the final handoff.
 
 ## Progress
 
@@ -71,7 +71,7 @@ marble run** at the construction playground in place of the dump truck;
 | --- | --- | --- |
 | 1 | Plant a tree | **delivered**. 38 of 54 towns, including all 38 nurseries. The keeper hands over the sapling on acceptance, then one Plant action leaves a young tree. |
 | 2 | Light the lanterns | **delivered**. 26 of 54 towns, including all 26 memorial gardens. The caretaker hands over a taper at the stone gate and each lantern stays lit. |
-| 3 | Teddy clinic | planned |
+| 3 | Teddy clinic | **delivered**. 32 of 54 towns, including all 19 hospitals and 13 clinics. Fourteen children wait at home and eighteen wait near the medical entrance. Teddy stays with the child after an immediate repair and a second press at the doctor. |
 | 4 | Mail round | planned |
 | 5 | Forgotten suitcase | planned |
 | 6 | Campfire | planned |
