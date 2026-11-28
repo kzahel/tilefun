@@ -310,6 +310,7 @@ export class PlayScene implements GameScene {
       gc.stateView.entities,
       gc.stateView.playerEntity.position,
       !inputLocked && !gc.debugPanel.paused && !document.hidden,
+      gc.stateView.sky?.now?.time,
     );
     tick.input.sharedScreen = this.sharedScreen;
     gc.transport.send(tick.input);

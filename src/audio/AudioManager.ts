@@ -57,9 +57,10 @@ export class AudioManager {
     entities: readonly Entity[],
     listener: PositionComponent,
     enabled: boolean,
+    worldTime?: number,
   ): void {
     if (!enabled) this.stopCreatureCalls();
-    if (this.ctx) this.recordedAnimals().update(entities, listener, enabled);
+    if (this.ctx) this.recordedAnimals().update(entities, listener, enabled, worldTime);
     const live = new Set<number>(),
       hunters = new Set<number>(),
       small = new Set<number>();

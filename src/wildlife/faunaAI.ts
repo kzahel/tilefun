@@ -1,8 +1,9 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
-import { isFarmFowl } from "../farming/FarmFowl.js";
+import { DOMESTIC_HEN, isFarmFowl } from "../farming/FarmFowl.js";
 import type { AiPlanningScheduler } from "../server/AiPlanningScheduler.js";
 import { lcgNext } from "../shared/Determinism.js";
 import { gap } from "../shared/gap.js";
+import { dayBirdsRoost } from "./birdSchedule.js";
 import { faunaProfile } from "./Fauna.js";
 import {
   restoreFaunaPose,
@@ -46,7 +47,7 @@ export function updateFaunaAI(
     : undefined;
   if (ai.state !== "recover" && (nearby || herdAlarm))
     startleFauna(animal, nearby ?? herdAlarm ?? animal.position);
-  if (environment.animalWork?.(animal, dt, planning)) return;
+  if (handleFaunaWork(animal, dt, environment, planning)) return;
   if (ai.motion) return;
   velocity.vx = velocity.vy = 0;
   ai.timer -= dt;
@@ -158,6 +159,36 @@ export function updateFaunaAI(
   };
   if (animal.wanderAI) animal.wanderAI.state = escaping ? "scared" : "walking";
   restoreFaunaPose(animal);
+}
+
+function handleFaunaWork(
+  animal: Entity,
+  dt: number,
+  environment: WildlifeEnvironment,
+  planning?: AiPlanningScheduler,
+): boolean {
+  const ai = animal.fauna;
+  if (
+    !dayBirdsRoost(environment.hour) ||
+    !isFarmFowl(animal.type) ||
+    !ai ||
+    ai.alarmFrom ||
+    ai.state === "recover" ||
+    animal.parentId !== undefined ||
+    animal.wanderAI?.following ||
+    environment.protectsPrey?.(animal)
+  )
+    return environment.animalWork?.(animal, dt, planning) ?? false;
+  if (
+    animal.type === DOMESTIC_HEN &&
+    environment.nearScatteredCorn?.(animal) &&
+    environment.animalWork?.(animal, dt, planning)
+  )
+    return true;
+  const task = animal.animalWork;
+  if (task && task.state !== "idle") environment.cancelWork?.(animal);
+  if (ai.state !== "rest" || ai.motion) settleFauna(animal);
+  return true;
 }
 
 /** Check every footprint tile along aquatic paths, including edited shallow/deep edges. */

@@ -2,7 +2,8 @@ import type { Entity, PositionComponent } from "../entities/Entity.js";
 import type { AiPlanningScheduler } from "../server/AiPlanningScheduler.js";
 import { lcgNext } from "../shared/Determinism.js";
 import { gap } from "../shared/gap.js";
-import type { RobinPerch } from "./Robin.js";
+import { dayBirdsRoost } from "./birdSchedule.js";
+import type { RobinBehavior, RobinPerch } from "./Robin.js";
 import type { RobinWorkBudget } from "./RobinWorkBudget.js";
 import { restoreRobinPose, robinMotionZ, settleRobin, startleRobin } from "./robinInteractions.js";
 import { solidWithin } from "./SolidNeighbours.js";
@@ -26,13 +27,20 @@ export function updateRobinAI(
     return ai.randomState / 4294967296;
   };
   if (ai.motion) return;
-  if (environment.animalWork?.(bird, dt, planning)) return;
+  const roosting = dayBirdsRoost(environment.hour);
+  if (roosting && !ai.alarmFrom) {
+    roostRobin(bird, ai, environment, animals, budget, planning, random);
+    return;
+  }
+  if (ai.state === "roost" || ai.state === "wake") {
+    wakeRobin(bird, ai, dt, environment.hour);
+    return;
+  }
+  if (!roosting && environment.animalWork?.(bird, dt, planning)) return;
+  const mayStartle = !roosting && players.some((p) => gap(p, bird.position) < 26);
   // Current crowns matter for decisions and the smaller perched alarm radius.
   // A distant player cannot alarm either pose, so idle waits need no prop query.
-  if (
-    ai.timer > dt &&
-    (ai.state === "recover" || !players.some((p) => gap(p, bird.position) < 26))
-  ) {
+  if (ai.timer > dt && (ai.state === "recover" || !mayStartle)) {
     velocity.vx = velocity.vy = 0;
     ai.timer -= dt;
     return;
@@ -41,10 +49,9 @@ export function updateRobinAI(
   let perched = false;
   const sensePerches = () => {
     perches = environment.perches?.(ai.home, ai.radius) ?? [];
-    perched = perches.some((p) => gap(p, bird.position) < 2 && Math.abs(p.z - (bird.wz ?? 0)) < 1);
+    perched = perches.some((p) => atPerch(bird, p));
   };
-  const nearPlayer = players.some((p) => gap(p, bird.position) < 26);
-  if (nearPlayer) {
+  if (mayStartle) {
     // Current crowns determine the immediate perched alarm radius.
     sensePerches();
     const nearby = players.find((p) => gap(p, bird.position) < (perched ? 12 : 26));
@@ -61,7 +68,7 @@ export function updateRobinAI(
     restoreRobinPose(bird);
   };
   if (ai.state === "recover" || ai.state === "action") {
-    if (!nearPlayer) sensePerches();
+    if (!mayStartle) sensePerches();
     rest();
     return;
   }
@@ -69,7 +76,7 @@ export function updateRobinAI(
   if (!planning && budget && (budget.starts <= 0 || budget.candidates <= 0 || budget.samples <= 0))
     return;
   if (planning && !planning.claim(bird, escaping)) return;
-  if (!nearPlayer) sensePerches();
+  if (!mayStartle) sensePerches();
   if (!escaping) {
     ai.activity++;
     if (ai.activity % 3 === 0) {
@@ -124,39 +131,13 @@ export function updateRobinAI(
       (escaping && gain < 10)
     )
       continue;
-    let clear = true;
-    const steps = Math.ceil(length / 3);
-    // Reserve the entire route and its final endpoint. Never accept an unchecked
-    // suffix when work runs out; previously completed candidates remain usable.
-    if (budget && (steps + 1 > samplesLeft || steps + 1 > budget.samples)) continue;
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps,
-        point = {
-          wx: bird.position.wx + (p.wx - bird.position.wx) * t,
-          wy: bird.position.wy + (p.wy - bird.position.wy) * t,
-        };
-      const z = robinMotionZ(flying ? "flight" : "hop", bird.wz ?? 0, p.z, t);
-      body.wz = z;
-      if (budget) {
-        budget.samples--;
-        samplesLeft--;
-      }
-      if (
-        environment.isWater(point) ||
-        !environment.canOccupy(body, point) ||
-        (!flying && Math.abs((environment.surfaceZ?.(point) ?? 0) - (bird.wz ?? 0)) > 4)
-      ) {
-        clear = false;
-        break;
-      }
-    }
-    if (!clear) continue;
-    body.wz = p.z;
+    const limit = budget ? Math.min(samplesLeft, budget.samples) : Infinity;
+    const route = checkRobinRoute(bird, p, body, environment, flying, limit);
     if (budget) {
-      budget.samples--;
-      samplesLeft--;
+      budget.samples -= route.samples;
+      samplesLeft -= route.samples;
     }
-    if (!environment.canOccupy(body, p)) continue;
+    if (!route.clear) continue;
     const score = escaping ? gain + (p.z > 4 ? 12 : 0) : p.z > 4 ? 2 + random() : random();
     if (score > best) {
       best = score;
@@ -168,6 +149,95 @@ export function updateRobinAI(
     else rest();
     return;
   }
+  launchRobin(bird, ai, target, flying, escaping);
+}
+
+function atPerch(bird: Entity, perch: RobinPerch): boolean {
+  return gap(perch, bird.position) < 2 && Math.abs(perch.z - (bird.wz ?? 0)) < 1;
+}
+
+function roostRobin(
+  bird: Entity,
+  ai: RobinBehavior,
+  environment: WildlifeEnvironment,
+  animals: readonly Entity[],
+  budget: RobinWorkBudget | undefined,
+  planning: AiPlanningScheduler | undefined,
+  random: () => number,
+): void {
+  if (ai.state === "roost") return;
+  const task = bird.animalWork;
+  const working = task && task.state !== "idle";
+  if (working) environment.cancelWork?.(bird);
+  if (ai.state !== "rest" || working) {
+    settleRobin(bird, bird.wz ?? 0);
+    // Remain available for a planning start even if the perch search is deferred.
+    ai.state = "rest";
+  }
+  if (planning && !planning.claim(bird, false)) return;
+  if (budget && !planning && (budget.starts <= 0 || budget.candidates <= 0 || budget.samples <= 0))
+    return;
+  if (budget && !planning) budget.starts--;
+  ai.state = "roost";
+  ai.timer = 0.75 + 6 * random();
+  const perch = findRobinRoost(bird, ai, environment, animals, budget);
+  if (perch) launchRobin(bird, ai, perch, true, false, true);
+}
+
+function findRobinRoost(
+  bird: Entity,
+  ai: RobinBehavior,
+  environment: WildlifeEnvironment,
+  animals: readonly Entity[],
+  budget: RobinWorkBudget | undefined,
+): RobinPerch | undefined {
+  const body: WildlifeBody = { collider: bird.collider, wz: bird.wz ?? 0 };
+  const perches = environment.perches?.(ai.home, ai.radius) ?? [];
+  if (perches.some((p) => atPerch(bird, p))) return;
+  const candidates = perches
+    .filter((p) => gap(p, ai.home) <= ai.radius - 8 && gap(p, bird.position) <= 144)
+    .sort((a, b) => gap(a, bird.position) - gap(b, bird.position))
+    .slice(0, 4);
+  for (const p of candidates) {
+    if (budget && budget.candidates <= 0) break;
+    if (budget) budget.candidates--;
+    if (
+      environment.isWater(p) ||
+      solidWithin(animals, bird, p, 12, (a) => Math.abs((a.wz ?? 0) - p.z) < 10) ||
+      animals.some((a) => a.robin?.motion?.roosting && gap(a.robin.target, p) < 12)
+    )
+      continue;
+    const route = checkRobinRoute(bird, p, body, environment, true, budget?.samples ?? Infinity);
+    if (budget) budget.samples -= route.samples;
+    if (route.clear) return p;
+  }
+  return undefined;
+}
+
+function wakeRobin(bird: Entity, ai: RobinBehavior, dt: number, hour: number | undefined): void {
+  if (hour === undefined || hour >= 7) {
+    settleRobin(bird, bird.wz ?? 0);
+    return;
+  }
+  ai.timer -= dt;
+  if (ai.timer > 0) return;
+  if (ai.state === "wake") {
+    settleRobin(bird, bird.wz ?? 0);
+    return;
+  }
+  ai.state = "wake";
+  ai.timer = 0.72;
+  restoreRobinPose(bird);
+}
+
+function launchRobin(
+  bird: Entity,
+  ai: RobinBehavior,
+  target: RobinPerch,
+  flying: boolean,
+  escaping: boolean,
+  roosting?: true,
+) {
   ai.target = target;
   ai.state = flying ? "flight" : "hop";
   ai.motion = {
@@ -176,7 +246,38 @@ export function updateRobinAI(
     startZ: bird.wz ?? 0,
     endZ: target.z,
     escaping,
+    ...(roosting && { roosting }),
   };
   if (bird.wanderAI) bird.wanderAI.state = escaping ? "scared" : "walking";
   restoreRobinPose(bird);
+}
+
+function checkRobinRoute(
+  bird: Entity,
+  to: RobinPerch,
+  body: WildlifeBody,
+  environment: WildlifeEnvironment,
+  flying: boolean,
+  limit: number,
+): { clear: boolean; samples: number } {
+  const startZ = bird.wz ?? 0;
+  const steps = Math.max(1, Math.ceil(gap(to, bird.position) / 3));
+  // Reserve the whole route and its endpoint before probing it.
+  if (steps + 1 > limit) return { clear: false, samples: 0 };
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const point = {
+      wx: bird.position.wx + (to.wx - bird.position.wx) * t,
+      wy: bird.position.wy + (to.wy - bird.position.wy) * t,
+    };
+    body.wz = robinMotionZ(flying ? "flight" : "hop", startZ, to.z, t);
+    if (
+      environment.isWater(point) ||
+      !environment.canOccupy(body, point) ||
+      (!flying && Math.abs((environment.surfaceZ?.(point) ?? 0) - startZ) > 4)
+    )
+      return { clear: false, samples: i };
+  }
+  body.wz = to.z;
+  return { clear: environment.canOccupy(body, to), samples: steps + 1 };
 }

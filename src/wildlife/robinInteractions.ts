@@ -1,6 +1,14 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { setSpriteClip, setSpriteClipElapsed } from "../entities/spriteAnimation.js";
 import { directionFromVelocity } from "../entities/wanderAI.js";
+import type { RobinBehavior } from "./Robin.js";
+
+const ROBIN_POSE: Partial<Record<RobinBehavior["state"], number>> = {
+  hop: 1,
+  flight: 2,
+  action: 3,
+  wake: 3,
+};
 
 export function robinMotionPhase(state: string, elapsed: number, duration: number): number {
   return state === "hop"
@@ -21,10 +29,7 @@ export function restoreRobinPose(bird: Entity): void {
     );
     bird.sprite.frameRow = bird.sprite.direction;
   }
-  setSpriteClip(
-    bird,
-    ai.state === "hop" ? 1 : ai.state === "flight" ? 2 : ai.state === "action" ? 3 : 0,
-  );
+  setSpriteClip(bird, ROBIN_POSE[ai.state] ?? 0);
   setSpriteClipElapsed(bird, ai.motion ? Math.round(ai.motion.elapsed * 1000) : undefined);
 }
 export function startleRobin(bird: Entity, from: PositionComponent): boolean {
@@ -62,9 +67,11 @@ export function settleRobin(bird: Entity, groundZ: number): void {
   const ai = bird.robin;
   if (!ai) return;
   const alarm = !!ai.alarmFrom,
-    queued = alarm && ai.motion?.escaping === false;
-  ai.state = queued ? "startle" : alarm ? "recover" : groundZ > 4 ? "perch" : "rest";
-  ai.timer = queued ? 0.12 : alarm ? 2.5 : groundZ > 4 ? 3 : 0.7;
+    queued = alarm && ai.motion?.escaping === false,
+    roosting = ai.motion?.roosting && !alarm;
+  const atHeight = groundZ > 4;
+  ai.state = roosting ? "roost" : landingState(queued, alarm, atHeight);
+  if (!roosting) ai.timer = queued ? 0.12 : alarm ? 2.5 : atHeight ? 3 : 0.7;
   delete ai.motion;
   if (!queued) delete ai.alarmFrom;
 
@@ -72,4 +79,8 @@ export function settleRobin(bird: Entity, groundZ: number): void {
   if (bird.motionIntent) bird.motionIntent.vx = bird.motionIntent.vy = 0;
   if (bird.wanderAI) bird.wanderAI.state = alarm ? "scared" : "idle";
   restoreRobinPose(bird);
+}
+
+function landingState(queued: boolean, alarm: boolean, atHeight: boolean): RobinBehavior["state"] {
+  return queued ? "startle" : alarm ? "recover" : atHeight ? "perch" : "rest";
 }

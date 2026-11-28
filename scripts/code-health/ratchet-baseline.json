@@ -28,12 +28,12 @@
       "overLimit": 1
     },
     "src/audio/AnimalAudio.ts": {
-      "lines": 342,
-      "worst": 71,
+      "lines": 358,
+      "worst": 75,
       "overLimit": 1
     },
     "src/audio/AudioManager.ts": {
-      "lines": 521,
+      "lines": 522,
       "worst": 46,
       "overLimit": 2
     },
@@ -728,7 +728,7 @@
       "overLimit": 0
     },
     "src/wildlife/faunaAI.ts": {
-      "lines": 192,
+      "lines": 223,
       "worst": 80,
       "overLimit": 1
     },
@@ -773,8 +773,8 @@
       "overLimit": 1
     },
     "src/wildlife/GardenWork.ts": {
-      "lines": 292,
-      "worst": 113,
+      "lines": 305,
+      "worst": 116,
       "overLimit": 1
     },
     "src/wildlife/HerdWork.ts": {
@@ -803,8 +803,8 @@
       "overLimit": 1
     },
     "src/wildlife/predatorAI.ts": {
-      "lines": 524,
-      "worst": 251,
+      "lines": 564,
+      "worst": 252,
       "overLimit": 1
     },
     "src/wildlife/PredatorMotion.ts": {
@@ -823,8 +823,8 @@
       "overLimit": 1
     },
     "src/wildlife/robinAI.ts": {
-      "lines": 182,
-      "worst": 106,
+      "lines": 283,
+      "worst": 86,
       "overLimit": 1
     },
     "src/wildlife/ThreatWork.ts": {

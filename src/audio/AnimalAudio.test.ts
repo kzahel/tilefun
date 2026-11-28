@@ -8,8 +8,10 @@ import gardenReceipt from "../../art-source/animal-audio/garden-v1/manifest.json
 import { createBall } from "../entities/Ball.js";
 import { ENTITY_DEFS } from "../entities/EntityDefs.js";
 import { createPlayer } from "../entities/Player.js";
+import { setSpriteClip } from "../entities/spriteAnimation.js";
 import { required } from "../shared/required.js";
 import { deserializeEntity, serializeEntity } from "../shared/serialization.js";
+import { DAY_SECONDS } from "../sky/Sky.js";
 import { createDeer } from "../wildlife/Deer.js";
 import { createFauna } from "../wildlife/Fauna.js";
 import { createForageItem } from "../wildlife/ForageResources.js";
@@ -91,6 +93,32 @@ function harness() {
   };
   return { audio, ctx, sources, gains, pans, fetcher, sheep, listener, pose, flush };
 }
+
+it("swaps resting hen calls for tawny owl hoots at night in clocked worlds", async () => {
+  const { audio, ctx, fetcher, listener, flush } = harness();
+  const hen = createFauna("chicken", 90, 0);
+  const owl = createPredator("owl", 110, 0);
+  hen.id = 1;
+  owl.id = 4;
+  setSpriteClip(owl, 5);
+  const noon = DAY_SECONDS / 2;
+  const night = (21 * DAY_SECONDS) / 24;
+
+  audio.update([hen, owl], listener, true, noon);
+  ctx.currentTime = 21;
+  audio.update([hen, owl], listener, true, noon);
+  await flush();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenNthCalledWith(1, expect.stringMatching(/\/chicken-\d\.ogg$/));
+
+  ctx.currentTime = 75;
+  setSpriteClip(owl, 0);
+  audio.update([hen, owl], listener, true, night);
+  await flush();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher).toHaveBeenNthCalledWith(2, expect.stringMatching(/\/owl-\d\.ogg$/));
+  expect(audio.diagnostics.played).toBe(2);
+});
 
 it("maps recorded browser identities, preserves inheritance and pins every retained source/export", () => {
   const covered = ANIMAL_BROWSER_ENTRIES.filter((a) => animalVoiceForType(a.type));

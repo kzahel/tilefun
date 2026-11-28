@@ -20,6 +20,7 @@ export { clearPredatorFlight } from "./PredatorPaths.js";
 import { directionFromVelocity } from "../entities/wanderAI.js";
 import { durableId } from "../persistence/ActorRecords.js";
 import type { AiPlanningScheduler } from "../server/AiPlanningScheduler.js";
+import { owlIsActiveAtNight } from "./birdSchedule.js";
 import { DEER_TYPE } from "./Deer.js";
 import { startleDeer } from "./deerInteractions.js";
 import { faunaProfile } from "./Fauna.js";
@@ -197,6 +198,24 @@ function finishPredatorPause(e: Entity, kind: string | undefined): void {
   else enter(e, "rest", 1 + random(e) * 2);
 }
 
+function owlRests(species: string | undefined, hour: number | undefined): boolean {
+  return species === "owl" && hour !== undefined && !owlIsActiveAtNight(hour);
+}
+
+function restOwlByDay(e: Entity, dt: number): boolean {
+  const ai = required(e.predator);
+  if (ai.flight) {
+    // Let the physical landing finish without carrying a pursuit into morning.
+    ai.flight.attack = false;
+    return true;
+  }
+  if (ai.state === "evade" || ai.state === "scared" || (ai.state === "feed" && ai.timer > 0))
+    return false;
+  ai.cooldown = Math.max(0, ai.cooldown - dt);
+  if (ai.state !== "sleep" || ai.timer !== 0) enter(e, "sleep", 0);
+  return true;
+}
+
 /** All decisions use admitted logical dt and the Realm's bounded planning budget. */
 export function updatePredatorAI(
   e: Entity,
@@ -212,6 +231,7 @@ export function updatePredatorAI(
   if (!ai || !v || !e.sprite) return;
   const profile = required(predatorProfile(e.type)),
     fierce = profile.fierce;
+  if (owlRests(profile.species, env.hour) && restOwlByDay(e, dt)) return;
   if (fierce && ["dragon", "griffin", "spider"].includes(fierce.kind) && !ai.denPlaced)
     env.ensurePredatorDen?.(e);
   if (ai.flight) {
@@ -426,13 +446,14 @@ export function updatePredatorAI(
       target || ai.targetId
         ? undefined
         : nearestPredatorPerch(fierce?.kind, ai.home, ai.radius, env);
+    const nightOwl = profile.species === "owl" && owlIsActiveAtNight(env.hour);
     if (target) {
       if (clearPredatorPath(e, target, env, planning)) ai.aim = { ...target };
       else {
         ai.cooldown = 3;
         enter(e, "rest", 1);
       }
-    } else if (!ai.targetId && perch) {
+    } else if (!ai.targetId && perch && !(nightOwl && ai.state === "perch" && !ai.cooldown)) {
       returnToPredatorPerch(e, fierce?.kind === "griffin", perch, env, planning);
     } else if (!ai.targetId && fierce?.kind === "raptor" && ai.cooldown > 0) {
       enter(e, "sleep", 2.5);
@@ -456,6 +477,13 @@ export function updatePredatorAI(
         wx: ai.home.wx + Math.cos(angle) * 48,
         wy: ai.home.wy + Math.sin(angle) * 48,
       };
+      if (nightOwl) {
+        const height = env.surfaceZ?.(point) ?? 0;
+        if (clearPredatorFlight(e, point, height, env, planning)) {
+          launchPredatorFlight(e, point, height, false);
+          return;
+        }
+      }
       if (
         (!planning || planning.candidate(e)) &&
         !players.some((p) => gap(p, point) < 24) &&
@@ -521,7 +549,8 @@ export function resolvePredatorCatches(
       ai?.state !== "pounce" ||
       ai.elapsed < 0.48 ||
       !hunter.collider ||
-      !manager.byId.has(hunter.id)
+      !manager.byId.has(hunter.id) ||
+      owlRests(predatorProfile(hunter.type)?.species, env.hour)
     )
       continue;
     const prey = active.find(

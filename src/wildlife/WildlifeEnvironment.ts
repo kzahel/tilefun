@@ -8,10 +8,14 @@ import type { ClimbTree } from "./TreeClimbing.js";
 export type WildlifeBody = Pick<Entity, "collider" | "wz">;
 
 export interface WildlifeEnvironment {
+  /** Local hour on the authoritative world clock, when that world has a sky. */
+  hour?: number | undefined;
   /** Ready local actors, excluding inert materials; acquisition still has its normal quota. */
   huntCandidates?(hunter: Entity, radius: number): readonly Entity[];
   protectsPrey?(prey: Entity): boolean;
   lureChicken?(animal: Entity): boolean;
+  nearScatteredCorn?(animal: Entity): boolean;
+  cancelWork?(animal: Entity): void;
   animalWork?(animal: Entity, dt: number, planning?: AiPlanningScheduler): boolean;
   ensurePredatorDen?(animal: Entity): void;
   predatorPerches?(home: PositionComponent, radius: number): readonly RobinPerch[];

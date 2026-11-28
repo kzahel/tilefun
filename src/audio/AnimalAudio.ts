@@ -1,4 +1,6 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
+import { hourOfDay } from "../sky/Sky.js";
+import { dayBirdsRoost, owlIsActiveAtNight } from "../wildlife/birdSchedule.js";
 import {
   ANIMAL_RECORDINGS,
   ANIMAL_VOICES,
@@ -27,6 +29,7 @@ export class AnimalAudio {
   private loading = new Map<string, Promise<AudioBuffer | undefined>>();
   private listener: PositionComponent = { wx: 0, wy: 0 };
   private enabled = false;
+  private worldHour: number | undefined;
   private epoch = 0;
   private nextAmbient = 0;
   private nextCricket = 0;
@@ -51,9 +54,15 @@ export class AnimalAudio {
     if (state) state.next = 0;
   }
 
-  update(entities: readonly Entity[], listener: PositionComponent, enabled: boolean): void {
+  update(
+    entities: readonly Entity[],
+    listener: PositionComponent,
+    enabled: boolean,
+    worldTime?: number,
+  ): void {
     this.listener = listener;
     this.enabled = enabled && this.ctx.state === "running";
+    this.worldHour = worldTime === undefined ? undefined : hourOfDay(worldTime);
     if (!this.enabled) this.stop();
     const now = this.ctx.currentTime;
     this.actors.clear();
@@ -99,6 +108,7 @@ export class AnimalAudio {
         this.states.set(actor.id, state);
       }
       state.pose = pose;
+      if (previous === "sleep" && voice === "owl") state.next = now + ((actor.id >>> 0) % 4);
       const releasedBall =
         state.heldBall === undefined ? undefined : this.balls.get(state.heldBall);
       state.heldBall = heldBalls.get(actor.id);
@@ -183,7 +193,13 @@ export class AnimalAudio {
 
   private ambientEligible(actor: Entity, voice: AnimalVoice): boolean {
     const profile = ANIMAL_VOICES[voice];
-    if (profile.ambient === false || actor.wanderAI?.state === "scared") return false;
+    const scheduledOwl = voice === "owl" && this.worldHour !== undefined;
+    if (
+      (scheduledOwl ? !owlIsActiveAtNight(this.worldHour) : profile.ambient === false) ||
+      (voice === "chicken" && dayBirdsRoost(this.worldHour)) ||
+      actor.wanderAI?.state === "scared"
+    )
+      return false;
     return profile.flightBuzz
       ? animalAudioPose(actor) === "fly" && !!actor.sprite?.moving
       : animalAudioPose(actor) === "idle" && !actor.sprite?.moving;

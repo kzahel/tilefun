@@ -18,6 +18,12 @@ lightning), how replicas show and sound it, and the player's phone.
 - **Night.** The world is tinted blue and darker. Each player carries a lantern:
   a warm circle of normal light around them, so play stays readable. In first
   person the lantern lights the middle of the view.
+- **Birds.** Robins and chickens settle from 7 PM to 5:30 AM. Robins use a
+  reachable free tree crown or rest where they are, then call at staggered
+  intervals around dawn. Chickens in their pens settle in place, and birds
+  led elsewhere rest there. Corn and quest interactions still work.
+  Tawny owls sleep by day and fly, hunt and hoot between 8 PM and 4:30 AM.
+  [Bird activity](../tactical/277-day-night-bird-activity.md).
 - **Weather.** Clear, cloudy, rain or a thunderstorm, chosen for every three
   game hours and turning gradually into the next. About half of the periods are
   clear. A storm follows cloud or rain, never a clear sky. A new world stays
@@ -101,7 +107,8 @@ lightning), how replicas show and sound it, and the player's phone.
   follows the game's master volume and stops while the page is hidden.
 - **Labs and tests.** A realm has a sky only where a server's `RealmDirectory`
   gives it clocks. Workshop labs, recipe worlds and scenario sessions have none
-  and show plain daylight, so review captures do not change with time.
+  and show plain daylight, so review captures and their animal AI do not
+  change with time.
 
 ## Known gaps
 
@@ -111,8 +118,7 @@ lightning), how replicas show and sound it, and the player's phone.
   placed on a flat screen. Not seen in a headset.
 - Split screen and the shared screen show one phone, seat 0's. Only seat 0's
   key, pad or the button opens it.
-- Weather changes nothing in the simulation: crops, animals and traffic ignore
-  it, and nobody sleeps.
+- Rain and storms have no effect on crops, animals or traffic.
 - Roofs, decks and vehicles get flecks but no ripples: a drop's splash is placed
   at its square's ground height, and the scene hides it under whatever stands
   there. Rain also falls on the ground under a bridge.
@@ -136,6 +142,6 @@ lightning), how replicas show and sound it, and the player's phone.
 - Phone controls for a creative world (make it rain, skip to morning), with a
   decision on who may use them in multiplayer.
 - Lights at night: street lamps, windows and headlights as more lanterns.
-- Gameplay that follows the sky: rain watering crops, animals sheltering,
-  sleeping through the night.
+- Expand the bird schedules to pigeons, crows and bats after play review.
+- Rain watering crops and animals sheltering during storms.
 - Seasons, as [ideas](../ideas.md) suggests.

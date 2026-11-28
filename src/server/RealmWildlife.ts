@@ -12,6 +12,7 @@ import { CORN, handItem } from "../inventory/Inventory.js";
 import { durableId } from "../persistence/ActorRecords.js";
 import { setBodyPose } from "../physics/PhysicalEdits.js";
 import { getSurfaceZ } from "../physics/surfaceHeight.js";
+import { hourOfDay } from "../sky/Sky.js";
 import type { WorkContext } from "../wildlife/AnimalWorkSystem.js";
 import { browsingRocks } from "../wildlife/BrowsingRocks.js";
 import { lureChicken } from "../wildlife/ChickenLure.js";
@@ -28,7 +29,7 @@ import type { Realm } from "./Realm.js";
 export function createRealmWorkContext(
   realm: Pick<
     Realm,
-    "world" | "entityManager" | "propManager" | "streaming" | "animalWork" | "quests"
+    "world" | "entityManager" | "propManager" | "streaming" | "animalWork" | "quests" | "sky"
   >,
   entityTickDts: ReadonlyMap<Entity, number>,
   sessions: readonly PlayerSession[],
@@ -55,7 +56,18 @@ export function createRealmWorkContext(
         if (!realm.world.getChunkIfLoaded(cx, cy)) return false;
     return true;
   };
+  const nearScatteredCorn = (hen: Entity) => {
+    const { wx, wy } = hen.position;
+    return realm.entityManager.spatialHash
+      .queryRadius(wx, wy, 110)
+      .some(
+        (e) => e.type === SCATTERED_CORN && ((e.workItem?.units ?? 0) > 0 || e.workItem?.claimedBy),
+      );
+  };
   const wildlifeEnvironment: WildlifeEnvironment = {
+    hour: realm.sky.clock ? hourOfDay(realm.sky.clock.time) : undefined,
+    nearScatteredCorn,
+    cancelWork: (animal) => realm.animalWork.cancel(animal, 0),
     protectsPrey: (animal) => realm.quests.protectsPet(animal),
     huntCandidates: (hunter, radius) =>
       realm.entityManager.spatialHash
@@ -79,17 +91,7 @@ export function createRealmWorkContext(
         hen,
         carriers,
         wildlifeEnvironment,
-        () => {
-          if (!hen.fauna?.lured && carriers.length === 0) return false;
-          const { wx, wy } = hen.position;
-          return realm.entityManager.spatialHash
-            .queryRadius(wx, wy, 110)
-            .some(
-              (e) =>
-                e.type === SCATTERED_CORN &&
-                ((e.workItem?.units ?? 0) > 0 || e.workItem?.claimedBy),
-            );
-        },
+        () => (hen.fauna?.lured || carriers.length > 0) && nearScatteredCorn(hen),
         () => realm.animalWork.cancel(hen, 0),
       ),
     // A quest pet being walked home follows its leader instead of working.

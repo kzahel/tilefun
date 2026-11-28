@@ -2,7 +2,7 @@
 
 Topic: wildlife-audio
 Status: 64-animal sound campaign delivered; owner listening review pending.
-Updated: 2026-10-22.
+Updated: 2026-11-28.
 
 Owner asked to catalogue current animal SFX and plan wider coverage before more
 signature behavior work. This topic owns sound selection, audible triggers,
@@ -60,6 +60,9 @@ Peacock calls only on its existing courtship display; other bird contact calls
 are sparse. Macaw/African-penguin source interpretations remain explicit.
 Owl, eagle and hawk now use tawny owl, bald eagle and red-tailed hawk recordings
 on fresh existing displays; the former synthesized shared raptor route is suppressed.
+In worlds with a clock, tawny owls also hoot at rest after dark, resting hens
+go quiet, and robins reuse their chirp for the dawn call.
+[Bird schedules](day-night-and-weather.md).
 Bison's nasal huff is an explicit non-vocal breath sound. Warthog grunts and
 camel groans are sparse, with camel also using its existing generic action.
 Ostrich, emu, cassowary, toucan, great blue heron and puffin have sparse stationary

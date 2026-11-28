@@ -56,6 +56,7 @@ import { fnv1a32 } from "../shared/Determinism.js";
 import { gap } from "../shared/gap.js";
 import type { Movement } from "../shared/Movement.js";
 import { required } from "../shared/required.js";
+import { DAY_SECONDS } from "../sky/Sky.js";
 import { DUMP_BED } from "../traffic/DumpBed.js";
 import { isForklift } from "../traffic/Forklift.js";
 import { collectQuestHeld, collectQuestMarkers, collectQuestThings } from "../ui/QuestMarkers.js";
@@ -1115,7 +1116,7 @@ describe("Tow it home", () => {
 });
 
 describe("Hens are out", () => {
-  it("shares calls, keeps the line waiting, and saves the original hens back inside the pen", async () => {
+  it("shares calls at night, keeps the line waiting, and saves the original hens back inside the pen", async () => {
     const seed = 2026;
     const setup = await openWorld(seed);
     const { farms, world } = (createGenerator(setup.generation).terrain as NaturalStrategy).nature;
@@ -1150,6 +1151,7 @@ describe("Hens are out", () => {
         y: giver.wy / 16 + 2,
         generation: setup.generation,
       });
+      required(server.skyOf(server.getLocalSession())).time = (21 * DAY_SECONDS) / 24;
       await wait(server, 90);
       const { player } = server.getLocalSession();
       expect(quest(setup).progress).toBe(0);

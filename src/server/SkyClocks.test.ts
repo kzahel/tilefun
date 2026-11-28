@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createChicken } from "../entities/Chicken.js";
+import { createProp } from "../entities/PropFactories.js";
+import { FARM_EGG, FARM_FACTORIES, SCATTERED_CORN } from "../farming/FarmActors.js";
+import { CORN } from "../inventory/Inventory.js";
+import { decodeActor, encodeActor } from "../persistence/ActorRecords.js";
 import type { SavedMeta } from "../persistence/SaveManager.js";
 import type { ServerMessage, SyncSkyMessage } from "../shared/protocol.js";
+import { required } from "../shared/required.js";
 import { DAY_SECONDS, START_SECONDS } from "../sky/Sky.js";
+import { createFauna } from "../wildlife/Fauna.js";
+import { createPredator } from "../wildlife/Predator.js";
+import { createRobin } from "../wildlife/Robin.js";
 import type { GameServer } from "./GameServer.js";
+import { setInventory } from "./PlayerInventory.js";
 import { SkyClocks } from "./SkyClocks.js";
 import { memoryServer } from "./test/MemoryServer.js";
 
@@ -107,5 +117,104 @@ describe("the world's clock on a server", () => {
     await server.flushAsync();
     const saved = (await stores.get("test")?.get("meta", "state")) as SavedMeta;
     expect(saved.skyTime).toBeCloseTo(DAY_SECONDS / 2 + 0.5, 6);
+  });
+
+  it("settles robins on reachable crowns or on the ground and wakes them at dawn", async () => {
+    const { server, rcon } = await start();
+    const { wx, wy } = server.getLocalSession().player.position;
+    const tree = server.propManager.add(createProp("prop-oak-tree", wx + 64, wy));
+    const perched = server.entityManager.spawn(createRobin(tree.position.wx + 40, wy));
+    const ground = server.entityManager.spawn(createRobin(wx - 64, wy));
+    rcon("time night");
+    for (let i = 0; i < 180; i++) server.tick(1 / 60);
+    expect(perched.robin?.state).toBe("roost");
+    expect(perched.wz).toBeGreaterThan(16);
+    expect(ground.robin?.state).toBe("roost");
+    expect(ground.wz ?? 0).toBeCloseTo(0);
+    expect(decodeActor(encodeActor(perched))).toMatchObject({
+      robin: { state: "roost", timer: perched.robin?.timer },
+      sprite: { clip: 0, moving: false },
+    });
+
+    rcon("time 6");
+    const heard = new Map<number, number>();
+    for (let i = 0; i < 450 && heard.size < 2; i++) {
+      server.tick(1 / 60);
+      for (const bird of [perched, ground])
+        if (bird.robin?.state === "wake" && !heard.has(bird.id)) {
+          expect(bird.sprite?.clip).toBe(3);
+          heard.set(bird.id, i);
+        }
+    }
+    expect(heard.size).toBe(2);
+    expect(heard.get(perched.id)).not.toBe(heard.get(ground.id));
+  });
+
+  it("rests the tawny owl by day and flies at night", async () => {
+    const { server, rcon } = await start();
+    const { wx, wy } = server.getLocalSession().player.position;
+    const owl = server.entityManager.spawn(createPredator("owl", wx + 90, wy));
+    for (let i = 0; i < 120; i++) server.tick(1 / 60);
+    expect(owl.predator?.state).toBe("sleep");
+    expect(owl.sprite?.clip).toBe(5);
+    expect(owl.position.wx).toBeCloseTo(wx + 90);
+    rcon("time night");
+    let height = 0;
+    for (let i = 0; i < 240 && height < 8; i++) {
+      server.tick(1 / 60);
+      height = owl.wz ?? 0;
+    }
+    expect(owl.predator?.state).toBe("flight");
+    expect(height).toBeGreaterThanOrEqual(8);
+    rcon("time morning");
+    for (let i = 0; i < 180; i++) server.tick(1 / 60);
+    expect(owl.predator?.state).toBe("sleep");
+    expect(Math.abs(owl.wz ?? 0)).toBeLessThan(0.1);
+  });
+
+  it("keeps fowl still at night while preserving corn lures and egg interactions", async () => {
+    const { server, transport, messages, rcon } = await start();
+    const session = server.getLocalSession();
+    session.editorEnabled = false;
+    const player = session.player;
+    const { wx, wy } = player.position;
+    const manager = server.entityManager;
+    const hen = manager.spawn(createFauna("chicken", wx + 56, wy));
+    const rooster = manager.spawn(createFauna("rooster", wx + 56, wy - 40));
+    const chick = manager.spawn(createFauna("chick", wx + 56, wy + 40));
+    const legacy = manager.spawn(createChicken(wx - 56, wy));
+    rcon("time night");
+    for (let i = 0; i < 180; i++) server.tick(1 / 60);
+    for (const fowl of [hen, rooster, chick, legacy]) {
+      expect(fowl.wanderAI?.state).toBe("idle");
+      expect(fowl.position.wx).toBeCloseTo(fowl === legacy ? wx - 56 : wx + 56);
+    }
+
+    const egg = manager.spawn(required(FARM_FACTORIES[FARM_EGG])(wx + 18, wy));
+    transport.clientSide.send({
+      type: "farm-action",
+      requestId: 2,
+      action: "break-egg",
+      entityId: egg.id,
+    });
+    await server.settle();
+    expect(messages).toContainEqual({ type: "farm-action-done", requestId: 2 });
+
+    setInventory(session, { slots: [{ item: CORN, count: 1 }], selected: 0 });
+    for (let i = 0; i < 30; i++) server.tick(1 / 60);
+    expect(hen.fauna?.lured).toBe(true);
+    expect(hen.position.wx).toBeLessThan(wx + 56);
+    transport.clientSide.send({
+      type: "farm-action",
+      requestId: 3,
+      action: "feed",
+      entityId: hen.id,
+    });
+    await server.settle();
+    expect(messages).toContainEqual({ type: "farm-action-done", requestId: 3 });
+    const corn = manager.entities.filter((e) => e.type === SCATTERED_CORN);
+    for (let i = 0; i < 360 && !hen.animalWork?.eaten; i++) server.tick(1 / 60);
+    expect(corn.some((e) => e.workItem?.units === 0)).toBe(true);
+    expect(hen.animalWork?.eaten).toBe(1);
   });
 });

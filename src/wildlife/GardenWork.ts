@@ -6,6 +6,7 @@ import type { AiPlanningScheduler } from "../server/AiPlanningScheduler.js";
 import { gap } from "../shared/gap.js";
 import type { AnimalWorkSystem, WorkContext } from "./AnimalWorkSystem.js";
 import { actionSocket } from "./BehaviorArt.js";
+import { dayBirdsRoost } from "./birdSchedule.js";
 import { faunaProfile } from "./Fauna.js";
 import { createForageItem, restoreWorkItemPose, sourceType } from "./ForageResources.js";
 import { startleFauna } from "./faunaInteractions.js";
@@ -20,6 +21,15 @@ function gardenKind(a: Entity) {
       : undefined;
 }
 export const isGardenWorker = (a: Entity) => !!gardenKind(a);
+
+function gardenSource(
+  type: string,
+  kind: NonNullable<ReturnType<typeof gardenKind>>,
+  onlyCorn: boolean,
+) {
+  if (kind !== "chicken") return type === sourceType("nectar-flower");
+  return type === SCATTERED_CORN || (!onlyCorn && type === sourceType("scratch-patch"));
+}
 
 /** A paid cross-flower visit can advance one real crop, with a saved destination cap. */
 export function pollinateFlower(
@@ -95,6 +105,7 @@ export class GardenWork {
     const kind = gardenKind(a),
       ai = a.fauna;
     if (!kind || !ai) return false;
+    const onlyCorn = kind === "chicken" && dayBirdsRoost(c.environment.hour);
     a.animalWork ??= freshWork(kind);
     const t = a.animalWork,
       prior = t.elapsed;
@@ -102,6 +113,10 @@ export class GardenWork {
     t.cooldown = Math.max(0, t.cooldown - dt);
     const target = this.kit.find(t.targetId),
       held = this.kit.find(t.heldId);
+    if (onlyCorn && t.state !== "idle" && target?.type !== SCATTERED_CORN) {
+      this.stop(a, 0);
+      return false;
+    }
     if (
       a.parentId !== undefined ||
       a.wanderAI?.following ||
@@ -244,9 +259,7 @@ export class GardenWork {
     const sources = this.nearby(a)
       .filter(
         (e) =>
-          (kind === "chicken"
-            ? e.type === SCATTERED_CORN || e.type === sourceType("scratch-patch")
-            : e.type === sourceType("nectar-flower")) &&
+          gardenSource(e.type, kind, onlyCorn) &&
           e.workItem &&
           e.workItem.units > 0 &&
           e.parentId === undefined &&

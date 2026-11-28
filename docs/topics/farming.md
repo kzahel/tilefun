@@ -2,7 +2,7 @@
 
 Topic: farming
 Status: garden, woodlot, hotbar and the chicken life cycle in Play
-Updated: 2026-11-22
+Updated: 2026-11-28
 
 Open **Map**, select a 🌽 farm and choose **Travel to selected point**. The
 first farm button also works when the destination is outside the visible map.
@@ -45,6 +45,9 @@ Use **E**, controller **Y**, or the on-screen action in Play.
 - At farms offering [Hens are out](quests.md#hens-are-out), the three hens
   start on the grass south of the pen. Call them and lead them through the
   gate to restore the flock. The rooster stays inside during the quest.
+- From 7 PM to 5:30 AM, chickens settle where they are and stop scratching.
+  Held corn can still lead them, scattered corn still feeds hens, and eggs
+  stay accessible. Quest calls still work after dark.
 - Visiting the pen starts the hens' laying timers. A hen lays its first egg
   after about 20 seconds and can lay again after another 55 seconds. A pen
   holds up to four unbroken eggs at a time.

@@ -1,6 +1,7 @@
 import type { Entity } from "../entities/Entity.js";
 import { updateRouteAI } from "../entities/routeAI.js";
 import { updateBehaviorAI, updateWanderAI } from "../entities/wanderAI.js";
+import { dayBirdsRoost } from "../wildlife/birdSchedule.js";
 import type { AiPlanningScheduler } from "./AiPlanningScheduler.js";
 
 type Point = { wx: number; wy: number };
@@ -13,9 +14,17 @@ export function updateOrdinaryAI(
   playerPositions: readonly Point[],
   buddies: Entity[],
   planning?: AiPlanningScheduler,
+  hour?: number,
 ): void {
   const ai = entity.wanderAI;
   if (!ai || ai.state === "ridden") return;
+  if (entity.type === "chicken" && dayBirdsRoost(hour) && ai.state !== "scared" && !ai.following) {
+    ai.state = "idle";
+    entity.motionIntent ??= { vx: 0, vy: 0 };
+    entity.motionIntent.vx = entity.motionIntent.vy = 0;
+    if (entity.sprite) entity.sprite.moving = false;
+    return;
+  }
   if (entity.routeAI && !ai.following && ai.state !== "scared") updateRouteAI(entity, dt);
   else if (ai.chaseRange || ai.following || ai.befriendable) {
     const nearest = nearestPlayerPos(entity.position, playerPositions);

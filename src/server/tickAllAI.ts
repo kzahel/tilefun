@@ -65,7 +65,7 @@ export function tickAllAI(
             planning,
             budget,
           );
-      } else updateOrdinaryAI(entity, dt, rng, playerPositions, buddies, planning);
+      } else updateOrdinaryAI(entity, dt, rng, playerPositions, buddies, planning, wildlife?.hour);
     }
     // Direct diagnostic callers without a Realm scheduler retain the robin quota.
     if (wildlife && robins.length) {

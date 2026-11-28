@@ -8,6 +8,10 @@ export const DAY_SECONDS = 24 * 60;
 const HOUR_SECONDS = DAY_SECONDS / 24;
 /** A new world's clock starts here: 8 in the morning of day 1. */
 export const START_SECONDS = 8 * HOUR_SECONDS;
+
+export function hourOfDay(time: number): number {
+  return (Math.max(0, time) % DAY_SECONDS) / HOUR_SECONDS;
+}
 /** Weather is chosen once per period of this many game hours. */
 export const WEATHER_HOURS = 3;
 const PERIOD_SECONDS = WEATHER_HOURS * HOUR_SECONDS;
@@ -200,7 +204,7 @@ function gustAt(seed: number, time: number): number {
 /** The sky at `time` seconds on a world's clock. `held` is weather kept by a command. */
 export function skyAt(seed: number, time: number, held?: WeatherKind): SkyState {
   const clock = Math.max(0, time);
-  const hour = (clock % DAY_SECONDS) / HOUR_SECONDS;
+  const hour = hourOfDay(clock);
   const { cloud, rain } = levelsAt(seed, clock, held);
   const sun = sunlight(hour);
   // Cloud dims the day more than the night, which is already dark.

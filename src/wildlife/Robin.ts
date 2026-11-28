@@ -18,13 +18,20 @@ export interface RobinPerch extends PositionComponent {
 export interface RobinBehavior {
   home: PositionComponent;
   radius: number;
-  state: "rest" | "perch" | "action" | "startle" | "hop" | "flight" | "recover";
+  state: "rest" | "perch" | "action" | "startle" | "hop" | "flight" | "recover" | "roost" | "wake";
   timer: number;
   randomState: number;
   activity: number;
   target: RobinPerch;
   alarmFrom?: PositionComponent;
-  motion?: { elapsed: number; duration: number; startZ: number; endZ: number; escaping: boolean };
+  motion?: {
+    elapsed: number;
+    duration: number;
+    startZ: number;
+    endZ: number;
+    escaping: boolean;
+    roosting?: true;
+  };
 }
 export const ROBIN_DEF = {
   sprite: {
