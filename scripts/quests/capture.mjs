@@ -3,11 +3,12 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
-// `--quest` chooses a lost pet (the default), a delivery, a fetch or a cat in a tree;
+// `--quest` chooses a lost pet (the default), a delivery, a fetch, a cat in a tree,
+// one of the easy ones in a park, or the picnic (a list gathered around the town);
 // `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -30,15 +31,17 @@ const EASY = {
   clear: /Chop the branches|Clean up litter/,
 };
 const easy = wanted in EASY;
-const kind = easy
-  ? wanted
-  : present
-    ? "delivery"
-    : fetching
-      ? "fetch"
-      : rescue
-        ? "tree-rescue"
-        : "lost-pet";
+const picnic = wanted === "picnic";
+const kind =
+  easy || picnic
+    ? wanted
+    : present
+      ? "delivery"
+      : fetching
+        ? "fetch"
+        : rescue
+          ? "tree-rescue"
+          : "lost-pet";
 const temp = await mkdtemp(path.join(os.tmpdir(), "tilefun-quest-"));
 const output = path.resolve(option("out", path.join(os.tmpdir(), "tilefun-quest-captures")));
 await mkdir(output, { recursive: true });
@@ -117,6 +120,9 @@ try {
           place: quest?.steps.find((step) => step.spot === "place")?.at ?? null,
           holder: quest?.holderId ?? null,
           got: quest?.got ?? 0,
+          led: quest?.led ?? 0,
+          spread: quest?.spread ?? null,
+          parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
           tool: quest?.steps[0]?.tool ?? null,
           hand: g.stateView.inventory?.slots[g.stateView.inventory.selected ?? -1]?.item ?? null,
@@ -139,15 +145,17 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText: easy
-      ? EASY[wanted]
-      : present
-        ? "Deliver"
-        : fetching
-          ? "Fetch"
-          : rescue
-            ? "Cat in a tree"
-            : "Lost",
+    hasText: picnic
+      ? "A picnic"
+      : easy
+        ? EASY[wanted]
+        : present
+          ? "Deliver"
+          : fetching
+            ? "Fetch"
+            : rescue
+              ? "Cat in a tree"
+              : "Lost",
   });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
@@ -277,6 +285,71 @@ try {
     await shoot("9-afterwards");
     throw "finished";
   }
+  if (picnic) {
+    const [apples, baker, friend] = quest.parts;
+    const beside = (at) => walkTo({ wx: at.wx - 4, wy: at.wy + 20 });
+    /** Along a row first, then up to the place: streets run east and west. */
+    const around = async (at) => {
+      const { player } = await state();
+      await walkTo({ wx: player.wx, wy: at.wy + 26 }, 8);
+      await walkTo({ wx: at.wx - 4, wy: at.wy + 26 }, 8);
+      await beside(at);
+    };
+    const until = (test, arg) =>
+      page.waitForFunction(
+        ([id, test, arg]) => {
+          const q = document
+            .querySelector("#game")
+            .__game.stateView.quests.find((q) => q.id === id);
+          return test === "led" ? (q?.led ?? 0) === arg : ((q?.got ?? 0) & arg) === arg;
+        },
+        [questId, test, arg],
+        { timeout: 20_000 },
+      );
+    await stage(1);
+    await shoot("3-asked-list-on-the-chip-and-marks");
+    // The friend first: called, they walk along for the rest of it.
+    await around(friend.at);
+    await shoot("4-friend-and-come-prompt");
+    await page.keyboard.press("KeyE");
+    await until("led", 4);
+    await shoot("5-friend-walking-along");
+    for (const [i, thing] of apples.things.entries()) {
+      await walkTo(thing, 8);
+      if (i === 0) await shoot("6-first-apple-picked-up", 150);
+    }
+    await until("got", 7);
+    await shoot("7-apples-in-hand-friend-behind");
+    // In from the east: park furniture may stand south of the blanket.
+    const from = (await state()).player;
+    await walkTo({ wx: quest.spread.wx + 64, wy: from.wy }, 8);
+    await walkTo({ wx: quest.spread.wx + 64, wy: quest.spread.wy + 26 }, 8);
+    await walkTo({ wx: quest.spread.wx, wy: quest.spread.wy + 26 }, 8);
+    await until("got", 7 | 16).catch(async (error) => {
+      await shoot("8-friend-did-not-arrive");
+      throw error;
+    });
+    await shoot("8-friend-stays-by-the-blanket");
+    await around(baker.at);
+    await shoot("9-keeper-and-take-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    await shoot("10-all-ticked-off-everything-in-hand");
+    // Back up the west side of the plot: a straight line would push through
+    // whoever waits south of the blanket.
+    const { player } = await state();
+    await walkTo({ wx: quest.giver.wx - 40, wy: player.wy }, 8);
+    await walkTo({ wx: quest.giver.wx - 40, wy: quest.giver.wy + 20 }, 8);
+    await beside(quest.giver);
+    await shoot("11-back-and-give-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("12-picnic-laid-pop", 150);
+    await shoot("13-thank-you-and-gems");
+    await page.waitForTimeout(6000);
+    await shoot("14-afterwards");
+    throw "finished";
+  }
   const [, ...trail] = quest.trail;
   if (rescue) {
     // The trail runs from the ladder's keeper to the tree.
@@ -362,7 +435,13 @@ try {
   await page.waitForTimeout(6000);
   await shoot("9-afterwards");
 } catch (error) {
-  if (error !== "finished") throw error;
+  if (error !== "finished") {
+    // Where it stopped: the last picture and the quest as the page knows it.
+    const page = browser?.contexts()[0]?.pages()[0];
+    await page?.screenshot({ path: path.join(output, "stopped.png") }).catch(() => {});
+    console.error(JSON.stringify(report.shots.at(-1)));
+    throw error;
+  }
 } finally {
   await browser?.close();
   await server.close();

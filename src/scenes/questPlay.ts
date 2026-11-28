@@ -4,6 +4,7 @@ import { Direction, type PositionComponent } from "../entities/Entity.js";
 import {
   QUEST_THANKS,
   type QuestView,
+  questBitSpots,
   questChoice,
   questDone,
   questGot,
@@ -17,6 +18,7 @@ import {
   drawQuestBursts,
   drawQuestHeld,
   drawQuestMarkers,
+  drawQuestSpreads,
   drawQuestThings,
   drawQuestTracker,
   PET_ASPECT,
@@ -25,6 +27,7 @@ import {
 import {
   collectQuestHeld,
   collectQuestMarkers,
+  collectQuestSpreads,
   collectQuestThings,
   questTrackers,
 } from "../ui/QuestMarkers.js";
@@ -69,7 +72,7 @@ const CHIMES = {
   have: [1.12, 1.5],
   done: [1, 1.26, 1.5, 2],
   /** One of several things: a note higher for each one done. */
-  one: [1.12, 1.26, 1.5, 1.68],
+  one: [1.12, 1.26, 1.5, 1.68, 1.89, 2],
 } as const;
 
 function chime(gc: GameContext, pitches: readonly number[]): void {
@@ -97,6 +100,8 @@ function speak(text: string): void {
 class QuestPlay {
   private readonly progress = new Map<string, number>();
   private readonly got = new Map<string, number>();
+  /** Each quest's friends walking along, to greet one who has just been called. */
+  private readonly led = new Map<string, number>();
   private bursts: { at: PositionComponent; from: number }[] = [];
   private thanks: { quest: QuestView; until: number } | undefined;
   /** The offer already read aloud on this approach. */
@@ -136,10 +141,16 @@ class QuestPlay {
     for (const quest of quests) {
       const before = this.progress.get(quest.id);
       const had = this.got.get(quest.id) ?? 0;
+      const called = (quest.led ?? 0) & ~(this.led.get(quest.id) ?? 0);
+      this.led.set(quest.id, quest.led ?? 0);
       this.progress.set(quest.id, quest.progress);
       this.got.set(quest.id, quest.got ?? 0);
       if (before === undefined) continue;
       const moved = quest.progress > before;
+      if (called) {
+        chime(gc, CHIMES.have);
+        speak("I'm coming!");
+      }
       this.pop(gc, quest, before, had, moved);
       if (!moved) continue;
       const step = questStepNow(quest);
@@ -154,13 +165,17 @@ class QuestPlay {
   /** A pop of stars for each thing just done: those of the step that was under
    * way, all of them once the quest has moved past it. */
   private pop(gc: GameContext, quest: QuestView, before: number, had: number, moved: boolean) {
-    const things = quest.steps[before - 1]?.things ?? [];
+    const step = quest.steps[before - 1];
+    const things = step ? questBitSpots(step, quest.spread) : [];
     let count = 0;
     for (const [i, at] of things.entries()) {
       if ((had >> i) & 1) count++;
       else if (moved || questGot(quest, i)) this.bursts.push({ at, from: gc.time.elapsed });
     }
     if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
+    // A picnic that has just been laid pops on its blanket.
+    if (moved && questDone(quest) && quest.spread)
+      this.bursts.push({ at: quest.spread, from: gc.time.elapsed });
     // A quest with no steps is done on the spot: the pop is beside its giver.
     if (moved && !quest.steps.length)
       this.bursts.push({
@@ -176,13 +191,14 @@ class QuestPlay {
     const quests = stateView.quests;
     // A quest finished moments ago keeps its chip, with a heart, beside those under way.
     const tracked = [...(this.thanks ? [this.thanks.quest] : []), ...questTrackers(quests)];
-    if (!tracked.length && quests.every(questDone)) return;
+    if (!quests.length) return;
     const drawPet: DrawPet = (petType, to) => petPicture(gc, petType, to);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     // Markers are placed through the fixed camera, as player markers are.
     if (!view.drawn3d) {
       const thanked = this.thanks?.quest.id;
+      drawQuestSpreads(ctx, collectQuestSpreads(view.camera, quests));
       drawQuestThings(ctx, collectQuestThings(view.camera, quests), gc.time.elapsed);
       drawQuestHeld(
         ctx,

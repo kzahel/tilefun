@@ -1,4 +1,4 @@
-import type { QuestPlan } from "../../quests/Quest.js";
+import { type QuestPlan, questPeople } from "../../quests/Quest.js";
 import type { ActorPlacement } from "../Generator.js";
 import { edgeHash } from "../RoadGenerator.js";
 import type { Point } from "./RegionalPlanner.js";
@@ -7,10 +7,7 @@ const PEOPLE = 20;
 
 /** The people a quest adds to its town: its giver and whoever its steps are asked of. */
 export function questActors(quest: QuestPlan): ActorPlacement[] {
-  return [
-    quest.giver,
-    ...quest.steps.flatMap(({ spot }) => (spot.who === "person" ? [spot.actor] : [])),
-  ];
+  return [quest.giver, ...questPeople(quest)];
 }
 
 /** Someone who waits at a tile position for as long as their quest needs them. */

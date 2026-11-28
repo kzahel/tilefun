@@ -29,11 +29,15 @@ const DROPPED: readonly (readonly [QuestItem, string])[] = [
   ["letter", "letters"],
 ];
 
-type Plot = { stand: Point; things: Point[] };
+export type Plot = { stand: Point; things: Point[] };
 
 /** Free plots in a town's parks, each park's in a seeded order: clear of the
  * park's furniture and of `people` already placed. */
-function parkPlots(plan: DenseDistrictPlan, seed: number, people: readonly ActorPlacement[]) {
+export function parkPlots(
+  plan: DenseDistrictPlan,
+  seed: number,
+  people: readonly ActorPlacement[],
+) {
   const taken = [...settlementGreenProps(plan), ...people].map((p) => ({
     x: p.wx / 16,
     y: p.wy / 16,

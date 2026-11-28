@@ -1,12 +1,13 @@
 import { QUEST_ITEMS, type QuestItem, type QuestPlan } from "../../quests/Quest.js";
 import type { ActorPlacement } from "../Generator.js";
 import { edgeHash } from "../RoadGenerator.js";
-import { civicBuilding } from "./CivicBuildings.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
-import type { DistrictBlock, DistrictLot } from "./DistrictPlan.js";
+import type { DistrictBlock } from "./DistrictPlan.js";
 import { inActorChunk } from "./OutingRealization.js";
 import { parkQuests } from "./ParkQuests.js";
+import { picnicQuest } from "./PicnicQuest.js";
+import { type Door, type FrontPath, frontPaths } from "./QuestDoors.js";
 import { neighbour, questActors } from "./QuestPeople.js";
 import type { Point } from "./RegionalPlanner.js";
 import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
@@ -14,18 +15,21 @@ import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
 /** A town's quests: a lost pet where there is a home and a park pet, something
  * to deliver where two more buildings have front paths, up to two things to
  * fetch from the shops that have them, a cat to get down from a park's tree
- * where a park has a cat to spare, and the easy ones in its parks. */
+ * where a park has a cat to spare, the easy ones in its parks, and a picnic
+ * to gather where a park has room left for the blanket. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
-  const quests = [
+  const first = [
     ...(lost ? [lost] : []),
     ...(delivery ? [delivery] : []),
     ...fetchQuests(plan, seed, delivery?.handed),
   ];
-  const rescue = treeRescueQuest(plan, seed, quests);
-  const errands = rescue ? [...quests, rescue] : quests;
-  return [...errands, ...parkQuests(plan, seed, errands)];
+  const rescue = treeRescueQuest(plan, seed, first);
+  const errands = rescue ? [...first, rescue] : first;
+  const quests = [...errands, ...parkQuests(plan, seed, errands)];
+  const picnic = picnicQuest(plan, seed, quests);
+  return picnic ? [...quests, picnic] : quests;
 }
 
 /** Every town's quests by the chunk their giver stands in, and the actors they
@@ -49,43 +53,6 @@ export function townQuests(districts: DenseDistrictSource, seed: number) {
     actors: (cx: number, cy: number): ActorPlacement[] =>
       near(cx, cy).flatMap(questActors).filter(inActorChunk(cx, cy)),
   };
-}
-
-interface FrontPath {
-  block: DistrictBlock;
-  lot: DistrictLot;
-  /** Where the neighbour waits: the east edge of the front path, a step in from
-   * the sidewalk and clear of the door. */
-  stand: Point;
-  /** The path's west edge, where a fetch quest's people wait: the same door can
-   * have someone from each kind of quest. */
-  west: Point;
-}
-/** One end of a walk between front paths. */
-type Door = Pick<FrontPath, "block" | "stand">;
-
-/** Buildings with a front path to the sidewalk. `homes` keeps houses only; civic
- * sites in home blocks are not homes. */
-function frontPaths(plan: DenseDistrictPlan, homes: boolean): FrontPath[] {
-  const paths: FrontPath[] = [];
-  for (const block of plan.blocks) {
-    if (
-      homes &&
-      (block.kind !== "homes" || plan.civicSites?.some((s) => s.id.startsWith(`${block.id}:`)))
-    )
-      continue;
-    for (const lot of block.lots) {
-      const path = plan.entrancePaths?.find((p) => p.lotId === lot.id);
-      if (path && (!homes || civicBuilding(lot.buildingType)?.kind === "apartment"))
-        paths.push({
-          block,
-          lot,
-          stand: { x: path.bounds.maxX - 0.4, y: path.sidewalk.y - 0.75 },
-          west: { x: path.bounds.minX + 0.4, y: path.sidewalk.y - 0.75 },
-        });
-    }
-  }
-  return paths;
 }
 
 /** A block's sidewalk runs this far outside its bounds. */
@@ -465,4 +432,4 @@ export function treeRescueQuest(
   return undefined;
 }
 
-export { parkQuests, questActors };
+export { parkQuests, picnicQuest, questActors };

@@ -675,3 +675,145 @@ describe("the easy quests in a park of the town a new world starts in", () => {
     180_000,
   );
 });
+
+describe("the picnic of the town a new world starts in", () => {
+  it.each([
+    [1, "apples, cake, friend"],
+    [42, "friend, cake, apples"],
+  ] as const)(
+    "seed %i: a list gathered as %s, then laid out beside the blanket",
+    async (seed, order) => {
+      const setup = await openWorld(seed);
+      const { server } = setup;
+      let id = "";
+      try {
+        await wait(server, 90);
+        const offered = required(setup.quest(undefined, "picnic"));
+        const plan = planOf(seed, offered);
+        id = plan.id;
+        const quest = () => required(setup.quest(plan.id, "picnic"));
+        const session = server.getLocalSession();
+        const spread = required(plan.spread);
+        const parts = required(stepOf(plan, 0).parts);
+        const [apples, cake, friend] = parts.map((part) =>
+          part.spot.who === "person" ? part.spot.actor : plan.giver,
+        );
+        const lying = required(required(parts[0]).things);
+        /** Arrive beside somebody of the quest, as the Map does. */
+        const visit = async ({ wx, wy, featureId }: typeof plan.giver) => {
+          await server.loadWorld(setup.meta.id, {
+            x: wx / 16 - 1,
+            y: wy / 16 + 2,
+            generation: setup.generation,
+          });
+          await wait(server, 30);
+          const actor = required(featured(server, featureId));
+          setBodyPose(session.player, { wx: actor.position.wx - 14, wy: actor.position.wy + 12 });
+          return actor;
+        };
+        const ask = (action: QuestAction = "quest-step") => request(setup, action, plan.id);
+        void apples;
+
+        await visit(plan.giver);
+        // Nothing of the list can be ticked off before the picnic is agreed to.
+        await ask();
+        expect(quest()).toMatchObject({ progress: 0, spread, kind: "picnic" });
+        await ask("quest-accept");
+        expect(quest().progress).toBe(1);
+        expect(quest().steps[0]?.parts?.map((part) => [part.do, part.item])).toEqual([
+          ["collect", "apple"],
+          ["take", "cake"],
+          ["bring", "friend"],
+        ]);
+        // Beside the giver there is nobody of the list to ask.
+        await ask();
+        expect(quest().got).toBeUndefined();
+
+        /** Those bits of the list are done; the last of them moves the quest on. */
+        const ticked = (mask: number) =>
+          quest().progress === 2 || ((quest().got ?? 0) & mask) === mask;
+        const pick = async () => {
+          const before = quest().got ?? 0;
+          for (const [i, thing] of lying.entries()) {
+            if (i === 0) setBodyPose(session.player, { wx: thing.wx - 40, wy: thing.wy + 30 });
+            await walk(server, session.player, thing, 96);
+            await wait(server, 20);
+          }
+          expect(ticked(7)).toBe(true);
+          if (quest().progress === 1) expect((quest().got ?? 0) & ~7).toBe(before & ~7);
+          expect(quest().holderId).toBe(session.player.id);
+        };
+        const take = async () => {
+          await visit(required(cake));
+          await ask();
+          expect(ticked(8)).toBe(true);
+          // Asked again, the keeper has nothing more to hand over.
+          const got = quest().got;
+          await ask();
+          expect(quest().got).toBe(got);
+        };
+        const bring = async () => {
+          const body = await visit(required(friend));
+          await ask();
+          expect(quest()).toMatchObject({ progress: 1, led: 4 });
+          expect(body.wanderAI?.following).toBe(true);
+          // Left far behind, the friend stops following and can be called again.
+          const here = { ...session.player.position };
+          setBodyPose(session.player, { wx: here.wx + 600, wy: here.wy });
+          await wait(server, 40);
+          expect(quest().led).toBeUndefined();
+          expect(body.wanderAI?.following).toBe(false);
+          const again = await visit(required(friend));
+          await ask();
+          expect(quest().led).toBe(4);
+          // Walked to the blanket at an ordinary pace, the friend keeps up and stays there.
+          await walk(server, session.player, { wx: spread.wx, wy: spread.wy + 20 });
+          await wait(server, 240);
+          expect(gap(again.position, spread)).toBeLessThan(64);
+          expect(ticked(16)).toBe(true);
+          expect(quest().led).toBeUndefined();
+          expect(again.wanderAI?.following).toBe(false);
+        };
+        const todo = order === "apples, cake, friend" ? [pick, take, bring] : [bring, take, pick];
+        for (const [i, part] of todo.entries()) {
+          await part();
+          if (i < 2) expect(quest().progress).toBe(1);
+        }
+        // Everything is ticked off: the list is done and what was gathered is in hand.
+        expect(quest()).toMatchObject({ progress: 2, holderId: session.player.id });
+        expect(quest().got).toBeUndefined();
+        await visit(plan.giver);
+        const gems = gemsNear(server, plan.giver);
+        const before = gems();
+        await ask();
+        await wait(server, 60);
+        expect(quest().progress).toBe(3);
+        expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+        const seated = required(featured(server, required(friend).featureId));
+        expect(gap(seated.position, spread)).toBeLessThan(64);
+      } finally {
+        await server.destroy();
+      }
+
+      // Saved as done, and the friend is still beside the blanket when the town is met again.
+      const again = await openWorld(seed, setup);
+      try {
+        await wait(again.server, 30);
+        const saved = required(again.quest(id, "picnic"));
+        expect(saved.progress).toBe(3);
+        await again.server.loadWorld(again.meta.id, {
+          x: saved.giver.wx / 16 - 1,
+          y: saved.giver.wy / 16 + 2,
+          generation: again.generation,
+        });
+        await wait(again.server, 60);
+        const friend = required(saved.steps[0]?.parts?.[2]?.actorId);
+        const body = required(again.server.entityManager.byId.get(friend));
+        expect(gap(body.position, required(saved.spread))).toBeLessThan(64);
+      } finally {
+        await again.server.destroy();
+      }
+    },
+    180_000,
+  );
+});

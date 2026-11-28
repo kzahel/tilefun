@@ -7,11 +7,16 @@ import { createFauna } from "../wildlife/Fauna.js";
 import {
   type QuestStepView,
   type QuestView,
+  questBitCount,
+  questBitSpots,
   questCarried,
   questChoice,
   questDone,
   questGot,
+  questHolding,
   questOffered,
+  questPartBits,
+  questPartDone,
   questStepNow,
   questWants,
 } from "./Quest.js";
@@ -305,5 +310,83 @@ describe("quest prompts", () => {
     expect(questChoice({ ...me, wz: 40 }, entities(me), [quest])).toBeUndefined();
     const { giverId: _, ...unresolved } = quest;
     expect(questChoice(me, entities(me), [unresolved])).toBeUndefined();
+  });
+});
+
+describe("a list of parts gathered in any order", () => {
+  const friend: Entity = { ...createPerson1(900, 100), id: 5 };
+  const APPLES = [
+    { wx: 700, wy: 100 },
+    { wx: 720, wy: 100 },
+    { wx: 740, wy: 100 },
+  ];
+  const picnic = (progress: number, got = 0, led = 0): QuestView => ({
+    ...base,
+    id: "quest:picnic:town",
+    kind: "picnic",
+    offer: "Let's have a picnic!",
+    picture: "picnic",
+    progress,
+    ...(got ? { got } : {}),
+    ...(led ? { led } : {}),
+    spread: { wx: 160, wy: 100 },
+    steps: [
+      step("gather", "giver", "Get apples, a cake and a friend!", {
+        parts: [
+          { do: "collect", at: { ...TREE }, item: "apple", things: APPLES },
+          { do: "take", at: { ...other.position }, actorId: other.id, item: "cake" },
+          { do: "bring", at: { ...friend.position }, actorId: friend.id, item: "friend" },
+        ],
+      }),
+      step("give", "giver", "Come and sit down!"),
+    ],
+  });
+  const list = () => picnic(1).steps[0] as QuestStepView;
+  const all = (me: Entity) => [...entities(me), friend];
+
+  it("gives each part its own bits: one for each thing, one for anybody asked", () => {
+    expect(questPartBits(list())).toEqual([
+      { from: 0, count: 3 },
+      { from: 3, count: 1 },
+      { from: 4, count: 1 },
+    ]);
+    expect(questBitCount(list())).toBe(5);
+    expect([0, 1, 2].map((i) => questPartDone(list(), 0b01011, i))).toEqual([false, true, false]);
+    expect([0, 1, 2].map((i) => questPartDone(list(), 0b10111, i))).toEqual([true, false, true]);
+    // A pop for each bit: the apples, the keeper, and the blanket the friend reached.
+    expect(questBitSpots(list(), { wx: 160, wy: 100 })).toEqual([
+      ...APPLES,
+      other.position,
+      { wx: 160, wy: 100 },
+    ]);
+  });
+
+  it("fills the hands part by part, and hands it all in as the picnic", () => {
+    expect(questHolding(picnic(1))).toEqual([]);
+    // Two apples are not the apples yet; a friend is never carried.
+    expect(questHolding(picnic(1, 0b10011))).toEqual([]);
+    expect(questHolding(picnic(1, 0b01000))).toEqual(["cake"]);
+    expect(questHolding(picnic(1, 0b01111))).toEqual(["apple", "cake"]);
+    expect(questHolding(picnic(2))).toEqual(["apple", "cake"]);
+    expect(questCarried(picnic(2))).toBe("cake");
+    expect(questWants(picnic(2))).toBe("picnic");
+    expect(questHolding(picnic(3))).toEqual([]);
+  });
+
+  it("asks the keeper and the friend in either order, each once", () => {
+    const me = player();
+    expect(questChoice(at(me, 380), all(me), [picnic(1)])).toMatchObject({
+      label: "🎂💛 Take",
+      request: { action: "quest-step" },
+    });
+    expect(questChoice(at(me, 880), all(me), [picnic(1)])?.label).toBe("🧒💛 Come");
+    // Done or already walking along, there is nothing more to ask of them.
+    expect(questChoice(at(me, 380), all(me), [picnic(1, 0b01000)])).toBeUndefined();
+    expect(questChoice(at(me, 880), all(me), [picnic(1, 0, 0b100)])).toBeUndefined();
+    expect(questChoice(at(me, 880), all(me), [picnic(1, 0b10000)])).toBeUndefined();
+    // Apples have no button, and the giver only reminds until the list is done.
+    expect(questChoice(at(me, 700), all(me), [picnic(1)])).toBeUndefined();
+    expect(questChoice(at(me, 100), all(me), [picnic(1)])).toMatchObject({ request: null });
+    expect(questChoice(at(me, 100), all(me), [picnic(2)])?.label).toBe("🧺💛 Give");
   });
 });

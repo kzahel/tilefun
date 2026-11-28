@@ -4,10 +4,12 @@ import {
   type QuestItem,
   type QuestStepView,
   type QuestView,
-  questCarried,
   questDone,
   questGot,
+  questHolding,
   questOffered,
+  questPartBits,
+  questPartDone,
   questStepNow,
   questWants,
 } from "../quests/Quest.js";
@@ -19,6 +21,8 @@ import { gap } from "../shared/gap.js";
 /** Edge marks keep clear of the buttons and tracker chips along the top and the
  * hotbar and touch buttons along the bottom. */
 const INSET = { side: 34, top: 100, bottom: 132 } as const;
+/** Room one edge mark with a picture takes. */
+const EDGE_ROOM = { x: 84, y: 54 } as const;
 /** A quest on offer points itself out from this far away. */
 const OFFER_RANGE = 3200;
 /** Close to a giver, the ! opens into a picture of what is lost. */
@@ -94,6 +98,7 @@ function place(view: RenderView, [target, mark, edge, away]: Placed): QuestMarke
 }
 
 const GOLD_HEART: Mark = { glyph: "heart", tone: "gold" };
+const QUESTION: Mark = { glyph: "?", tone: "gold" };
 
 /** One quest's marks for the step it has reached. An absent entity is out of this replica's view. */
 function questMarks(
@@ -122,16 +127,48 @@ function questMarks(
     // Done: hearts over everyone the quest ended with.
     const last = quest.steps.at(-1);
     const friend = last?.spot === "person" ? find(last.actorId) : undefined;
+    // Friends who were brought are part of the ending too.
+    const brought = quest.steps.flatMap((s) =>
+      (s.parts ?? []).filter((part) => part.do === "bring").map((part) => find(part.actorId)),
+    );
     return [
       ...hearted(giverEntity, GIVER_HEAD),
       ...hearted(friend, GIVER_HEAD),
+      ...brought.flatMap((entity) => hearted(entity, GIVER_HEAD)),
       ...hearted(petEntity, PET_HEAD),
     ];
   }
   const height = step.spot === "pet" ? PET_HEAD : step.spot === "place" ? PLACE_HEAD : GIVER_HEAD;
   const spot = step.spot === "giver" ? giver : over(find(step.actorId), step.at, height);
   const waiting: Placed[] = giverEntity ? [[giver, { glyph: "?", tone: "grey" }, false]] : [];
+  if (step.parts) return [...waiting, ...partMarks(quest, step, find, alpha)];
   return stepMarks(quest, step, spot, giver, waiting, hearted(petEntity, PET_HEAD));
+}
+
+/** A list's marks: one for each part still to do, wherever it is, each with
+ * its own picture; a friend walking along has a heart, and the blanket a ?. */
+function partMarks(
+  quest: QuestView,
+  step: QuestStepView,
+  find: (id: number | undefined) => Entity | undefined,
+  alpha: number,
+): Placed[] {
+  const marks: Placed[] = [];
+  for (const [i, part] of (step.parts ?? []).entries()) {
+    if (questPartDone(step, quest.got, i)) continue;
+    const mark: Mark = { glyph: "!", tone: "gold", picture: part.item };
+    const actor = find(part.actorId);
+    const over: Anchor = actor
+      ? head(actor, GIVER_HEAD, alpha)
+      : { ...part.at, z: part.things ? PLACE_HEAD : GIVER_HEAD };
+    // Things in sight show themselves; a mark only points the way to them.
+    if (part.do === "collect") marks.push([over, mark, true, true]);
+    else if (((quest.led ?? 0) >> i) & 1) {
+      if (actor) marks.push([over, GOLD_HEART, false]);
+      marks.push([{ ...(quest.spread ?? quest.giver), z: PLACE_HEAD }, QUESTION, true]);
+    } else marks.push([over, mark, true]);
+  }
+  return marks;
 }
 
 /** The marks of a step under way: `waiting` is the grey ? over a giver in view,
@@ -152,6 +189,7 @@ function stepMarks(
     ];
   switch (step.do) {
     case "collect":
+    case "gather":
       return waiting;
     case "take":
     case "call":
@@ -200,7 +238,31 @@ export function collectQuestMarkers(
     }
   }
   if (offer) markers.push(offer.marker);
-  return markers;
+  return apart(markers);
+}
+
+/** Edge marks that would lie on top of one another step aside along their
+ * edge, so each picture of a list can be read. */
+function apart(markers: QuestMarker[]): QuestMarker[] {
+  const placed: QuestMarker[] = [];
+  for (const marker of markers) {
+    if (marker.offscreen)
+      for (let tries = 0; tries < 4; tries++) {
+        const hit = placed.find(
+          (other) =>
+            other.offscreen &&
+            Math.abs(other.x - marker.x) < EDGE_ROOM.x &&
+            Math.abs(other.y - marker.y) < EDGE_ROOM.y,
+        );
+        if (!hit) break;
+        // Along a top or bottom edge sideways, along a side edge up or down.
+        if (Math.abs(Math.sin(marker.angle)) > Math.abs(Math.cos(marker.angle)))
+          marker.x = hit.x + (marker.x < hit.x ? -EDGE_ROOM.x : EDGE_ROOM.x);
+        else marker.y = hit.y + (marker.y < hit.y ? -EDGE_ROOM.y : EDGE_ROOM.y);
+      }
+    placed.push(marker);
+  }
+  return placed;
 }
 
 /** What the last step done stood up at its place, if it did: a ladder by its
@@ -209,7 +271,7 @@ function standing(quest: QuestView): { item: QuestItem; at: PositionComponent } 
   const used = questOffered(quest) ? -1 : Math.min(quest.progress, quest.steps.length + 1) - 2;
   const step = quest.steps[used];
   if (step?.do !== "use" || step.things) return undefined;
-  const item = questCarried({ ...quest, progress: used + 1 });
+  const item = questHolding({ ...quest, progress: used + 1 }).at(-1);
   return item && { item, at: step.at };
 }
 
@@ -239,11 +301,18 @@ export function collectQuestHeld(
   const scale = PIXEL_SCALE * view.zoom;
   const held: QuestHeld[] = [];
   for (const quest of quests) {
-    const item = questCarried(quest);
-    const holder = item && find(quest.holderId);
-    if (item && holder) {
+    const items = questHolding(quest);
+    const holder = items.length ? find(quest.holderId) : undefined;
+    if (holder) {
       const { sx, sy } = projectWorld(view, ...xyz(head(holder, heldHeight(holder), alpha)));
-      held.push({ item, x: sx, y: sy, size: (item === "ladder" ? 22 : 12) * scale });
+      // Several things are held up side by side.
+      for (const [i, item] of items.entries())
+        held.push({
+          item,
+          x: sx + (i - (items.length - 1) / 2) * 13 * scale,
+          y: sy,
+          size: (item === "ladder" ? 22 : 12) * scale,
+        });
     }
     const stood = questDone(quest) && quest.id !== thanked ? undefined : standing(quest);
     if (!stood) continue;
@@ -275,19 +344,50 @@ export function collectQuestThings(view: RenderView, quests: readonly QuestView[
   const inView = (at: number, extent: number) => at >= -size && at <= extent + size;
   return quests.flatMap((quest) =>
     quest.steps.flatMap((step, i) => {
-      const { item } = step;
-      if (!step.things || !item) return [];
       // Steps before the current one are done whole; later ones not at all.
       const past = quest.progress > i + 1,
         now = quest.progress === i + 1;
-      return step.things.flatMap((at, n): QuestThing[] => {
-        const done = past || (now && questGot(quest, n));
-        const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, 0);
-        const shown = (!done || STAYS.has(item)) && inView(x, view.viewportWidth);
-        return shown && inView(y, view.viewportHeight) ? [{ item, x, y, size, done }] : [];
-      });
+      return lying(step).flatMap(({ item, things, from }) =>
+        things.flatMap((at, n): QuestThing[] => {
+          const done = past || (now && questGot(quest, from + n));
+          const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, 0);
+          const shown = (!done || STAYS.has(item)) && inView(x, view.viewportWidth);
+          return shown && inView(y, view.viewportHeight) ? [{ item, x, y, size, done }] : [];
+        }),
+      );
     }),
   );
+}
+
+/** A step's things on the ground and the first bit of `got` they answer to:
+ * its own, or those of a list's `collect` parts. */
+function lying(step: QuestStepView) {
+  if (step.things && step.item) return [{ item: step.item, things: step.things, from: 0 }];
+  const bits = questPartBits(step);
+  return (step.parts ?? []).flatMap((part, i) =>
+    part.things ? [{ item: part.item, things: part.things, from: bits[i]?.from ?? 0 }] : [],
+  );
+}
+
+/** A quest's blanket on the ground: bare until the quest is done, then laid. */
+export interface QuestSpread {
+  x: number;
+  y: number;
+  /** World scale: pixel scale times zoom. */
+  scale: number;
+  laid: boolean;
+}
+
+export function collectQuestSpreads(view: RenderView, quests: readonly QuestView[]): QuestSpread[] {
+  const scale = PIXEL_SCALE * view.zoom;
+  return quests.flatMap((quest) => {
+    if (!quest.spread) return [];
+    const { sx: x, sy: y } = projectWorld(view, quest.spread.wx, quest.spread.wy, 0);
+    const far = 40 * scale;
+    if (x < -far || x > view.viewportWidth + far || y < -far || y > view.viewportHeight + far)
+      return [];
+    return [{ x, y, scale, laid: questDone(quest) }];
+  });
 }
 
 const xyz = ({ wx, wy, z }: Anchor) => [wx, wy, z] as const;

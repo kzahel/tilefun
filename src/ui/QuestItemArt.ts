@@ -1,0 +1,301 @@
+import type { QuestItem } from "../quests/Quest.js";
+
+/**
+ * The pictures of the things quests are about, drawn as shapes rather than
+ * taken from an emoji font, so every device shows the same picture.
+ */
+
+type Ctx = CanvasRenderingContext2D;
+
+export const GOLD = "#ffd43b";
+export const GREY = "#d9dfdb";
+export const INK = "#1c1408";
+
+/** Outlined shapes for the item pictures: each call strokes in ink, then fills. */
+function shapes(ctx: Ctx) {
+  const paint = (fill: string) => {
+    ctx.stroke();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  };
+  return {
+    rect(x: number, y: number, width: number, height: number, fill: string, radius = 0) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, radius);
+      paint(fill);
+    },
+    oval(x: number, y: number, rx: number, ry: number, fill: string) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      paint(fill);
+    },
+    path(points: readonly (readonly [number, number])[], fill: string) {
+      ctx.beginPath();
+      for (const [i, [x, y]] of points.entries()) i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      ctx.closePath();
+      paint(fill);
+    },
+  };
+}
+type Shapes = ReturnType<typeof shapes>;
+
+/** Each item in a unit box (-0.5 to 0.5 each way), drawn large and plain. */
+const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
+  // A red box, a gold ribbon and a bow.
+  present(ctx, to) {
+    to.rect(-0.43, -0.2, 0.86, 0.66, "#e8404f");
+    to.rect(-0.5, -0.42, 1, 0.24, "#ff6b6b");
+    ctx.fillStyle = GOLD;
+    ctx.fillRect(-0.09, -0.42, 0.18, 0.88);
+    for (const side of [-1, 1]) to.oval(side * 0.17, -0.52, 0.17, 0.11, GOLD);
+  },
+  // Three blooms over a green paper cone.
+  flowers(_ctx, to) {
+    to.path(
+      [
+        [-0.3, -0.05],
+        [0.3, -0.05],
+        [0, 0.52],
+      ],
+      "#4caf6a",
+    );
+    for (const [x, y, fill] of [
+      [-0.26, -0.2, "#ff7eb6"],
+      [0.26, -0.2, "#ffd43b"],
+      [0, -0.36, "#ff6b6b"],
+    ] as const) {
+      to.oval(x, y, 0.21, 0.21, fill);
+      to.oval(x, y, 0.07, 0.07, "#fff6dc");
+    }
+  },
+  // A white envelope with its flap and a red heart seal.
+  letter(ctx, to) {
+    to.rect(-0.5, -0.32, 1, 0.64, "#fff6dc", 0.04);
+    ctx.beginPath();
+    ctx.moveTo(-0.5, -0.3);
+    ctx.lineTo(0, 0.08);
+    ctx.lineTo(0.5, -0.3);
+    ctx.stroke();
+    to.oval(0, 0.08, 0.09, 0.09, "#e8404f");
+  },
+  // A round loaf with three cuts.
+  bread(ctx, to) {
+    to.rect(-0.5, -0.3, 1, 0.62, "#d9903d", 0.3);
+    ctx.save();
+    ctx.strokeStyle = "#fff0c2";
+    ctx.lineCap = "round";
+    for (const x of [-0.24, 0, 0.24]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 0.06, -0.14);
+      ctx.lineTo(x + 0.06, 0.1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+  // A pink scoop on a cone.
+  "ice-cream"(_ctx, to) {
+    to.path(
+      [
+        [-0.24, -0.02],
+        [0.24, -0.02],
+        [0, 0.54],
+      ],
+      "#e0a458",
+    );
+    to.oval(0, -0.2, 0.3, 0.28, "#ff9ec4");
+    to.oval(0.08, -0.46, 0.08, 0.08, "#e8404f");
+  },
+  // A white bottle with a red cross.
+  medicine(ctx, to) {
+    to.rect(-0.14, -0.52, 0.28, 0.18, "#4c8df6", 0.03);
+    to.rect(-0.3, -0.36, 0.6, 0.86, "#fff6dc", 0.08);
+    ctx.fillStyle = "#e8404f";
+    ctx.fillRect(-0.06, -0.14, 0.12, 0.4);
+    ctx.fillRect(-0.2, 0, 0.4, 0.12);
+  },
+  // A closed red book with its pages showing and a gold label.
+  book(_ctx, to) {
+    to.rect(-0.36, -0.4, 0.8, 0.9, "#fff6dc", 0.04);
+    to.rect(-0.44, -0.5, 0.8, 0.9, "#e8404f", 0.04);
+    to.rect(-0.26, -0.32, 0.44, 0.2, GOLD, 0.03);
+  },
+  // A firefighter's red helmet: a dome, a brim and a gold badge.
+  hat(ctx, to) {
+    ctx.beginPath();
+    ctx.arc(0, 0.24, 0.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = "#e8404f";
+    ctx.fill();
+    to.rect(-0.62, 0.22, 1.24, 0.2, "#c92f3e", 0.1);
+    to.oval(0, -0.02, 0.14, 0.16, GOLD);
+  },
+  // A grey spanner on a slant, with an open jaw.
+  wrench(ctx, to) {
+    ctx.rotate(-Math.PI / 4);
+    to.rect(-0.09, -0.2, 0.18, 0.72, "#aeb8c2", 0.06);
+    to.oval(0, -0.3, 0.24, 0.24, "#aeb8c2");
+    to.rect(-0.08, -0.6, 0.16, 0.3, "#14251e");
+  },
+  // A wooden ladder: two rails and five rungs, tall and narrow.
+  ladder(_ctx, to) {
+    for (const y of [-0.38, -0.19, 0, 0.19, 0.38]) to.rect(-0.2, y - 0.03, 0.4, 0.06, "#f0c070");
+    for (const x of [-0.24, 0.16]) to.rect(x, -0.5, 0.08, 1, "#d9903d", 0.03);
+  },
+  // A red apple with a stalk and a leaf.
+  apple(_ctx, to) {
+    to.rect(-0.04, -0.5, 0.08, 0.22, "#7a4a21", 0.03);
+    to.oval(0.16, -0.4, 0.15, 0.08, "#4caf6a");
+    to.oval(0, 0.08, 0.42, 0.4, "#e8404f");
+    to.oval(-0.16, -0.06, 0.09, 0.12, "#ff9aa5");
+  },
+  // An open hand: a palm, four fingers and a thumb.
+  hand(_ctx, to) {
+    for (const [x, top] of [
+      [-0.27, -0.36],
+      [-0.09, -0.5],
+      [0.09, -0.46],
+      [0.27, -0.3],
+    ] as const)
+      to.rect(x - 0.075, top, 0.15, 0.5, "#ffd9a8", 0.07);
+    to.path(
+      [
+        [-0.3, 0.16],
+        [-0.56, -0.06],
+        [-0.46, -0.18],
+        [-0.26, -0.02],
+      ],
+      "#ffd9a8",
+    );
+    to.rect(-0.36, -0.02, 0.72, 0.52, "#ffd9a8", 0.16);
+  },
+  // A blue can with a spout to the left, a rose on it and a handle behind.
+  "watering-can"(ctx, to) {
+    ctx.beginPath();
+    ctx.arc(0.34, 0.08, 0.2, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+    to.path(
+      [
+        [-0.1, 0.2],
+        [-0.46, -0.3],
+        [-0.36, -0.36],
+        [-0.02, 0],
+      ],
+      "#4c8df6",
+    );
+    to.oval(-0.44, -0.36, 0.12, 0.07, "#aeb8c2");
+    to.rect(-0.18, -0.2, 0.52, 0.64, "#4c8df6", 0.08);
+    to.rect(-0.18, -0.28, 0.52, 0.12, "#7fb0ff", 0.05);
+  },
+  // A flower in bloom: a stem, two leaves and five petals round a gold middle.
+  flower(_ctx, to) {
+    to.rect(-0.04, -0.06, 0.08, 0.56, "#3d9257", 0.03);
+    for (const side of [-1, 1]) to.oval(side * 0.15, 0.26, 0.14, 0.07, "#4caf6a");
+    for (let i = 0; i < 5; i++) {
+      const turn = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      to.oval(Math.cos(turn) * 0.2, -0.22 + Math.sin(turn) * 0.2, 0.15, 0.15, "#ff7eb6");
+    }
+    to.oval(0, -0.22, 0.12, 0.12, GOLD);
+  },
+  // A fallen branch on a slant, with a twig and two leaves.
+  branch(ctx, to) {
+    ctx.rotate(-0.3);
+    to.rect(-0.1, -0.34, 0.1, 0.3, "#8a5a2b", 0.04);
+    to.rect(-0.5, -0.08, 1, 0.2, "#a86f38", 0.08);
+    to.oval(-0.08, -0.4, 0.14, 0.09, "#4caf6a");
+    to.oval(0.36, -0.14, 0.14, 0.09, "#4caf6a");
+    to.oval(-0.5, 0.02, 0.05, 0.1, "#e9c592");
+  },
+  // Litter: a crushed can and a crumpled paper.
+  litter(ctx, to) {
+    to.path(
+      [
+        [-0.5, 0.36],
+        [-0.42, -0.06],
+        [-0.18, -0.22],
+        [0.06, -0.04],
+        [0.02, 0.36],
+      ],
+      "#fff6dc",
+    );
+    ctx.save();
+    ctx.rotate(0.5);
+    to.rect(0.06, -0.3, 0.34, 0.56, "#e8404f", 0.06);
+    to.rect(0.06, -0.3, 0.34, 0.12, "#aeb8c2", 0.04);
+    ctx.restore();
+  },
+  // A pink iced cake on a plate, with a cherry on top.
+  cake(_ctx, to) {
+    to.oval(0, 0.4, 0.5, 0.1, "#fff6dc");
+    to.rect(-0.38, -0.12, 0.76, 0.5, "#f0c070", 0.06);
+    to.rect(-0.4, -0.24, 0.8, 0.24, "#ff9ec4", 0.1);
+    for (const x of [-0.24, 0, 0.24]) to.oval(x, 0.02, 0.07, 0.08, "#ff9ec4");
+    to.oval(0, -0.36, 0.11, 0.11, "#e8404f");
+  },
+  // A smiling face with brown hair: somebody to fetch.
+  friend(ctx, to) {
+    to.oval(0, -0.1, 0.44, 0.42, "#7a4a21");
+    to.oval(0, 0.04, 0.38, 0.4, "#ffd2a8");
+    ctx.fillStyle = INK;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(side * 0.15, 0, 0.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0.12, 0.17, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  },
+  // A wicker basket with a handle and a checked cloth.
+  picnic(ctx, to) {
+    ctx.beginPath();
+    ctx.arc(0, -0.08, 0.34, Math.PI, 0);
+    ctx.stroke();
+    to.rect(-0.44, -0.08, 0.88, 0.52, "#d9903d", 0.08);
+    to.path(
+      [
+        [-0.46, -0.12],
+        [0.46, -0.12],
+        [0.3, 0.14],
+        [0, 0.02],
+        [-0.3, 0.14],
+      ],
+      "#e8404f",
+    );
+    to.oval(0, -0.02, 0.06, 0.06, "#fff6dc");
+  },
+};
+
+/** A thirsty flower: a bent stem and a brown head hanging down. */
+function wilted(ctx: Ctx, to: Shapes) {
+  to.rect(-0.04, -0.02, 0.08, 0.52, "#8a8f4a", 0.03);
+  to.oval(-0.16, 0.34, 0.14, 0.06, "#9aa05a");
+  ctx.save();
+  ctx.translate(0.02, -0.02);
+  ctx.rotate(0.9);
+  to.rect(-0.04, -0.3, 0.08, 0.32, "#8a8f4a", 0.03);
+  for (const side of [-1, 1]) to.oval(side * 0.1, -0.36, 0.1, 0.13, "#b98a6a");
+  to.oval(0, -0.3, 0.09, 0.09, "#8a6a3a");
+  ctx.restore();
+}
+
+/** A carried item's picture centred on (x, y), `size` across. A flower that has
+ * not been watered (`todo`) hangs its head. */
+export function drawQuestItem(
+  ctx: Ctx,
+  type: QuestItem,
+  x: number,
+  y: number,
+  size: number,
+  todo = false,
+) {
+  ctx.save();
+  ctx.translate(x, y + size * 0.04);
+  ctx.scale(size, size);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3 / size;
+  ctx.strokeStyle = INK;
+  if (todo && type === "flower") wilted(ctx, shapes(ctx));
+  else ITEM_ART[type](ctx, shapes(ctx));
+  ctx.restore();
+}

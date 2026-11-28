@@ -14,17 +14,26 @@ import { gap } from "../shared/gap.js";
  * - `use`: what is carried is used at a place (a gold `?` over it).
  * - `home`: the pet is walked to the giver; this step finishes by itself.
  * - `collect`: several things lying about are walked over; no button.
+ * - `gather`: several `parts` in any order, each done its own way (see below).
  *
  * A `use` step may have several `things`, each used once (flowers to water),
  * and may ask for a `tool` from the hotbar instead of something carried
  * (branches to chop). A quest with no steps is finished by accepting it.
  *
+ * A `gather` step is a list to tick off, wherever its parts are in town: one
+ * part is things to walk over (`collect`), another is handed over by somebody
+ * (`take`), another is a friend who is called and walks along until they reach
+ * the quest's `spread` (`bring`). The step is done when every part is.
+ *
  * A lost pet is `call, home`; a delivery is `give` (the giver hands the item
  * over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
- * dropped things are `collect, give`; a high five has no steps.
+ * dropped things are `collect, give`; a high five has no steps; a picnic is
+ * `gather, give`.
  * Prompts, marks and the authority all read the steps, never the kind.
  */
-export type QuestVerb = "take" | "call" | "give" | "use" | "home" | "collect";
+export type QuestVerb = "take" | "call" | "give" | "use" | "home" | "collect" | "gather";
+/** How one part of a `gather` step is done. */
+export type QuestPartVerb = "take" | "collect" | "bring";
 /** The formula a quest was planned from: a label for the Map, tests and tools. */
 export type QuestKind =
   | "lost-pet"
@@ -34,7 +43,8 @@ export type QuestKind =
   | "greet"
   | "collect"
   | "tend"
-  | "clear";
+  | "clear"
+  | "picnic";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -65,6 +75,9 @@ export const QUEST_ITEMS = {
   flower: { glyph: "🌷", name: "A flower" },
   branch: { glyph: "🪵", name: "A branch" },
   litter: { glyph: "🗑️", name: "Litter" },
+  cake: { glyph: "🎂", name: "A cake" },
+  friend: { glyph: "🧒", name: "A friend" },
+  picnic: { glyph: "🧺", name: "A picnic" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
@@ -84,6 +97,17 @@ export type QuestSpot =
   | { readonly who: "person"; readonly actor: ActorPlacement }
   | { readonly who: "place"; readonly at: PositionComponent };
 
+/** One part of a `gather` step. */
+export interface QuestPartPlan {
+  readonly do: QuestPartVerb;
+  /** `take`, `bring`: whom it is asked of. `collect`: the middle of its things. */
+  readonly spot: QuestSpot;
+  /** Its picture on the list: what is picked up or handed over, or the friend. */
+  readonly item: QuestItem;
+  /** `collect`: where each thing lies. */
+  readonly things?: readonly PositionComponent[];
+}
+
 export interface QuestStepPlan {
   readonly do: QuestVerb;
   readonly spot: QuestSpot;
@@ -94,6 +118,8 @@ export interface QuestStepPlan {
   readonly things?: readonly PositionComponent[];
   /** `use` only: the hotbar tool that must be in hand. */
   readonly tool?: QuestTool;
+  /** `gather`: what there is to do, in any order. */
+  readonly parts?: readonly QuestPartPlan[];
   /** The prompt's one word, where the verb's own does not say it ("Water"). */
   readonly word?: string;
   /** Walkable corner route to this step, for the trail marks; empty for none. */
@@ -133,6 +159,46 @@ export interface QuestPlan {
   readonly handed?: QuestItem;
   readonly steps: readonly QuestStepPlan[];
   readonly pet?: QuestPet;
+  /** The middle of a blanket where the quest ends: what was gathered is laid
+   * out on it, and friends who were brought stay beside it. */
+  readonly spread?: PositionComponent;
+}
+
+/** The people a quest's steps and parts are asked of, besides its giver. */
+export function questPeople(plan: Pick<QuestPlan, "steps">): ActorPlacement[] {
+  return plan.steps.flatMap((step) =>
+    [step, ...(step.parts ?? [])].flatMap(({ spot }) =>
+      spot.who === "person" ? [spot.actor] : [],
+    ),
+  );
+}
+
+/** Where a step or part is planned to be done: a pet's is where it waits to be found. */
+export const questSpotAt = (
+  plan: Pick<QuestPlan, "giver" | "pet">,
+  { spot }: Pick<QuestStepPlan, "spot">,
+): PositionComponent =>
+  spot.who === "person"
+    ? spot.actor
+    : spot.who === "place"
+      ? spot.at
+      : spot.who === "pet" && plan.pet
+        ? plan.pet.home
+        : plan.giver;
+
+/** Where the `n`th friend brought to a spread stays: east of the blanket. */
+export const questSeat = (spread: PositionComponent, n: number): PositionComponent => ({
+  wx: spread.wx + 38 + (n >> 1) * 16,
+  wy: spread.wy + (n % 2 ? 14 : -4),
+});
+
+export interface QuestPartView {
+  do: QuestPartVerb;
+  at: PositionComponent;
+  /** Its person while resident on authority. */
+  actorId?: number;
+  item: QuestItem;
+  things?: PositionComponent[];
 }
 
 export interface QuestStepView {
@@ -145,6 +211,7 @@ export interface QuestStepView {
   item?: QuestItem;
   things?: PositionComponent[];
   tool?: QuestTool;
+  parts?: QuestPartView[];
   word?: string;
   trail: PositionComponent[];
   line: string;
@@ -158,8 +225,13 @@ export interface QuestView {
   picture: string;
   /** 0 while on offer, then the 1-based step being done; past the last when done. */
   progress: number;
-  /** Which of the current step's things are done, one bit each from the first. */
+  /** Which of the current step's things are done, one bit each from the first.
+   * A `gather` step's parts follow one another: a bit for each thing of a
+   * `collect` part, one bit for any other part. */
   got?: number;
+  /** `gather`: the parts whose friend is walking along now, one bit per part. */
+  led?: number;
+  spread?: PositionComponent;
   giver: PositionComponent;
   /** Runtime entity ids while the actors are resident on authority. */
   giverId?: number;
@@ -197,18 +269,79 @@ export function questStepNow<S>(quest: { progress: number; steps: readonly S[] }
   return quest.progress > 0 ? quest.steps[quest.progress - 1] : undefined;
 }
 
-/** What is in hand now: the last thing taken, until it is given or used. */
-export function questCarried(quest: {
+type Parted = {
+  things?: readonly unknown[] | undefined;
+  parts?: readonly { things?: readonly unknown[] | undefined }[] | undefined;
+};
+/** Each part's bits in `got`: its first, and how many. */
+export function questPartBits(step: Parted): { from: number; count: number }[] {
+  let from = 0;
+  return (step.parts ?? []).map((part) => {
+    const bits = { from, count: part.things?.length ?? 1 };
+    from += bits.count;
+    return bits;
+  });
+}
+/** How many bits of `got` a step fills before it is done. */
+export const questBitCount = (step: Parted) =>
+  step.parts
+    ? questPartBits(step).reduce((sum, { count }) => sum + count, 0)
+    : (step.things?.length ?? 0);
+/** Whether a `gather` step's part at `index` is done. */
+export function questPartDone(step: Parted, got: number | undefined, index: number): boolean {
+  const bits = questPartBits(step)[index];
+  if (!bits) return false;
+  const mask = ((1 << bits.count) - 1) << bits.from;
+  return ((got ?? 0) & mask) === mask;
+}
+
+type Carrying = {
   progress: number;
+  got?: number | undefined;
   handed?: QuestItem | undefined;
-  steps: readonly { do: QuestVerb; item?: QuestItem | undefined }[];
-}): QuestItem | undefined {
-  if (questOffered(quest) || questDone(quest)) return undefined;
-  let item = quest.handed;
-  for (const step of quest.steps.slice(0, quest.progress - 1))
-    if (step.do === "take" || step.do === "collect") item = step.item;
-    else if (step.do === "give" || step.do === "use") item = undefined;
-  return item;
+  steps: readonly {
+    do: QuestVerb;
+    item?: QuestItem | undefined;
+    things?: readonly unknown[] | undefined;
+    parts?:
+      | readonly { do: QuestPartVerb; item: QuestItem; things?: readonly unknown[] | undefined }[]
+      | undefined;
+  }[];
+};
+
+/** Everything in hand now, oldest first: what was taken or picked up, until it
+ * is given or used. A `gather` step fills the hands part by part. */
+export function questHolding(quest: Carrying): QuestItem[] {
+  if (questOffered(quest) || questDone(quest)) return [];
+  let items: QuestItem[] = quest.handed ? [quest.handed] : [];
+  for (const [i, step] of quest.steps.slice(0, quest.progress).entries()) {
+    const now = i === quest.progress - 1;
+    if (step.parts)
+      items.push(
+        ...step.parts
+          .filter((part, n) => part.do !== "bring" && (!now || questPartDone(step, quest.got, n)))
+          .map((part) => part.item),
+      );
+    else if (now) break;
+    else if (step.do === "take" || step.do === "collect") items = step.item ? [step.item] : [];
+    else if (step.do === "give" || step.do === "use") items = [];
+  }
+  return items;
+}
+
+/** What is in hand now: the last thing taken, until it is given or used. */
+export const questCarried = (quest: Carrying): QuestItem | undefined => questHolding(quest).at(-1);
+
+/** Where each bit of a step's `got` is done: its things, or its parts' things,
+ * keepers and (for a friend) the quest's spread. */
+export function questBitSpots(
+  step: Pick<QuestStepView, "things" | "parts">,
+  spread?: PositionComponent,
+): PositionComponent[] {
+  if (!step.parts) return step.things ?? [];
+  return step.parts.flatMap(
+    (part) => part.things ?? [part.do === "bring" ? (spread ?? part.at) : part.at],
+  );
 }
 
 /** Whether the current step's thing at `index` is done. */
@@ -240,6 +373,8 @@ export function questWants(quest: QuestView): string {
   const step = questStepNow(quest);
   if ((step?.do === "take" || step?.do === "collect") && step.item) return step.item;
   if (step?.do === "use" && step.tool && step.item) return step.item;
+  // What was gathered is handed in as the one thing the quest is known by.
+  if (step?.do === "give" && quest.steps[quest.progress - 2]?.parts) return quest.picture;
   if (step?.do === "give" || step?.do === "use")
     return questCarried(quest) ?? step.item ?? quest.picture;
   return (step && quest.pet?.type) || quest.picture;
@@ -261,6 +396,7 @@ const WORDS: Record<QuestVerb, string> = {
   use: "Use",
   home: "",
   collect: "",
+  gather: "",
 };
 
 /** The current step's prompt at a place or one of its things: none out of
@@ -287,6 +423,28 @@ function placeChoice(
   ];
 }
 
+/** A list's prompts: each part still to do that has somebody to ask within
+ * reach (`where` they are): a keeper, or a friend not yet called. */
+function partChoices(
+  quest: QuestView,
+  step: QuestStepView,
+  where: (actorId: number | undefined) => PositionComponent | undefined,
+): [QuestChoice, PositionComponent][] {
+  return (step.parts ?? []).flatMap((part, i): [QuestChoice, PositionComponent][] => {
+    const at = part.do === "collect" ? undefined : where(part.actorId);
+    if (!at || questPartDone(step, quest.got, i) || ((quest.led ?? 0) >> i) & 1) return [];
+    return [
+      [
+        {
+          request: { type: "farm-action", action: "quest-step", questId: quest.id },
+          label: `${questGlyph(part.item)}💛 ${part.do === "bring" ? "Come" : "Take"}`,
+        },
+        at,
+      ],
+    ];
+  });
+}
+
 /** One quest's prompts for a player, each with the place it belongs to. */
 function choices(
   player: Entity,
@@ -301,7 +459,8 @@ function choices(
   };
   const giver = reached(quest.giverId);
   const step = questStepNow(quest);
-  if (step?.spot === "place") {
+  if (step?.parts) found.push(...partChoices(quest, step, (id) => reached(id)?.position));
+  else if (step?.spot === "place") {
     const choice = step.do === "use" && placeChoice(player, quest, step, inventory);
     if (choice) found.push(choice);
   } else if (step && step.do !== "home") {

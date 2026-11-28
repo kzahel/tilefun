@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { aabbOverlapsPropWalls, getEntityAABB } from "../../entities/collision.js";
 import { ENTITY_FACTORIES } from "../../entities/EntityFactories.js";
 import { createProp } from "../../entities/PropFactories.js";
-import type { QuestPlan, QuestStepPlan } from "../../quests/Quest.js";
+import {
+  type QuestPlan,
+  type QuestStepPlan,
+  questBitCount,
+  questPeople,
+} from "../../quests/Quest.js";
 import { required } from "../../shared/required.js";
 import { createDescriptor } from "../GenerationDescriptor.js";
 import type { ActorPlacement } from "../Generator.js";
@@ -16,6 +21,7 @@ import {
   fetchQuests,
   lostPetQuest,
   parkQuests,
+  picnicQuest,
   planQuests,
   questActors,
   treeRescueQuest,
@@ -261,7 +267,7 @@ describe("a town's whole set of quests", () => {
     for (const [, name, town] of TOWNS) {
       expect(town.fetches.length, name).toBeGreaterThanOrEqual(1);
       expect(town.fetches.length, name).toBeLessThanOrEqual(2);
-      expect(town.quests).toEqual([
+      expect(town.quests.filter((quest) => quest.kind !== "picnic")).toEqual([
         town.quest,
         town.delivery,
         ...town.fetches,
@@ -500,4 +506,81 @@ describe("easy quests in the park", () => {
       }
     },
   );
+});
+
+describe("a picnic to gather", () => {
+  const PICNICS = TOWNS.flatMap(([seed, name, town]) => {
+    const picnic = town.quests.find((quest) => quest.kind === "picnic");
+    return picnic ? [[seed, name, town, picnic] as const] : [];
+  });
+
+  it("is planned last, in most towns, and by the town's own planner", () => {
+    expect(PICNICS.length).toBeGreaterThan(TOWNS.length * 0.8);
+    for (const [seed, , town, picnic] of PICNICS) {
+      expect(town.quests.at(-1)).toBe(picnic);
+      expect(picnicQuest(town.plan, seed, town.quests.slice(0, -1))).toEqual(picnic);
+    }
+  });
+
+  it("is a list of three things in any order, then a hand-in beside the blanket", () => {
+    for (const [, , , picnic] of PICNICS) {
+      expect(picnic).toMatchObject({ offer: "Let's have a picnic!", picture: "picnic" });
+      expect(picnic.steps.map((s) => [s.do, s.spot.who])).toEqual([
+        ["gather", "giver"],
+        ["give", "giver"],
+      ]);
+      const list = step(picnic, 0);
+      expect(list.parts?.map((part) => [part.do, part.spot.who, part.item])).toEqual([
+        ["collect", "place", "apple"],
+        ["take", "person", "cake"],
+        ["bring", "person", "friend"],
+      ]);
+      // Three apples, a cake and a friend: five things to tick off.
+      expect(questBitCount(list)).toBe(5);
+      expect(required(list.line).length).toBeLessThan(36);
+    }
+  });
+
+  it.each(PICNICS)("seed %i, %s: everyone and everything has a place of its own", (...row) => {
+    const { generator, plan, quests } = row[2];
+    const picnic = row[3];
+    const spread = required(picnic.spread);
+    const inPark = ({ wx, wy }: { wx: number; wy: number }) =>
+      plan.blocks.some(
+        ({ kind, bounds: b }) =>
+          kind === "park" &&
+          wx > b.minX * 16 &&
+          wx < b.maxX * 16 &&
+          wy > b.minY * 16 &&
+          wy < b.maxY * 16,
+      );
+    // The blanket lies just east of whoever asks, in a park.
+    expect(spread.wx - picnic.giver.wx).toBe(40);
+    expect(inPark(picnic.giver) && inPark(spread)).toBe(true);
+    const [baker, friend] = questPeople(picnic);
+    expect(required(baker).featureId).not.toBe(required(friend).featureId);
+    for (const actor of questActors(picnic)) expectClearGround(generator, actor);
+    const apples = required(required(step(picnic, 0).parts)[0]).things ?? [];
+    expect(apples).toHaveLength(3);
+    for (const apple of apples) {
+      expect(inPark(apple)).toBe(true);
+      expectClearGround(generator, { ...picnic.giver, ...apple });
+      // Off the blanket.
+      expect(Math.hypot(apple.wx - spread.wx, apple.wy - spread.wy)).toBeGreaterThan(48);
+    }
+    // Nobody stands where somebody of another quest does, and nothing lies on their things.
+    for (const other of quests) {
+      if (other === picnic) continue;
+      const theirs = [...questActors(other), ...other.steps.flatMap((s) => s.things ?? [])];
+      for (const mine of questActors(picnic))
+        for (const point of theirs)
+          expect(Math.hypot(point.wx - mine.wx, point.wy - mine.wy)).toBeGreaterThan(12);
+      // Apples lie well clear of other quests' people and things.
+      for (const apple of apples)
+        for (const point of theirs)
+          expect(Math.hypot(point.wx - apple.wx, point.wy - apple.wy)).toBeGreaterThan(40);
+      for (const point of theirs)
+        expect(Math.hypot(point.wx - spread.wx, point.wy - spread.wy)).toBeGreaterThan(40);
+    }
+  });
 });

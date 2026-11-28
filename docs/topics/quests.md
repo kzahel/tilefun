@@ -1,21 +1,23 @@
 # Quests
 
 Topic: quests
-Status: five to ten quests in every town in Play: the errands (a lost dog or cat, a delivery, one or two fetches, and in most towns a cat in a tree) and up to four easy ones in a park (a high five, things to pick up, flowers to water, a mess to clear with a tool); owner play review pending.
+Status: five to eleven quests in every town in Play: the errands (a lost dog or cat, a delivery, one or two fetches, and in most towns a cat in a tree), up to four easy ones in a park (a high five, things to pick up, flowers to water, a mess to clear with a tool) and in most towns a picnic gathered in any order; owner play review pending.
 Updated: 2026-11-28.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
 overhead needs help, and a `?` marks where to finish. The player is about six and
 still learning to read, so pictures carry the meaning. Tacticals
 [270](../tactical/270-lost-dog-quest.md), [271](../tactical/271-present-delivery-quest.md),
-[272](../tactical/272-quest-variety.md), [273](../tactical/273-quest-steps-and-tree-rescue.md)
-and [274](../tactical/274-easy-park-quests.md) record the slices.
+[272](../tactical/272-quest-variety.md), [273](../tactical/273-quest-steps-and-tree-rescue.md),
+[274](../tactical/274-easy-park-quests.md) and [275](../tactical/275-picnic-list-quest.md)
+record the slices.
 
 Every town in a regional world has a lost pet, a delivery and one or two
 fetches, each with its own neighbour. A town whose park has a cat the lost-pet
 quest has not taken (33 of 54 sampled) also has a cat in a tree. Every town
 also has easy quests in a park, for learning the buttons: always a high five,
-and in over four towns in five all four of them.
+and in over four towns in five all four of them. Over four towns in five
+also have a picnic, the one quest with a list to gather in any order.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -144,6 +146,38 @@ the town's parks have room for.
 - Things to pick up need no button: whoever walks within 24 world pixels has
   it. All three are then shown over that player's head as one.
 
+## The picnic
+
+The first quest with a list: three things from around the town, in any order.
+It is listed on the Map as "*Town* · A picnic".
+
+1. **The offer.** Somebody waits in a park beside a red and white blanket:
+   "Let's have a picnic!", `🧺❓ Help`.
+2. **The list.** "Get apples, a cake and a friend!" The chip shows the three
+   pictures, faint. Each part still to do has its own mark: its picture on the
+   screen edge while it is out of sight, a `!` over the person in sight.
+   - **Apples:** three lie under a park's oak (elsewhere in a park where no
+     oak has room). Walking over each picks it up.
+   - **A cake:** somebody at a door has it, at the bakery where the town has
+     one: `🎂💛 Take`.
+   - **A friend:** somebody at another door, a house for choice: `🧒💛 Come`.
+     They say "I'm coming!" and walk along behind the player with a heart
+     overhead, and a gold `?` points back to the blanket. Near the blanket they
+     walk to their place east of it and stay.
+3. **Back at the blanket** with all three: `🧺💛 Give` beside whoever asked.
+   The cake, apples and plates appear on the blanket, stars pop, hearts over
+   the giver and the friend, and gems.
+
+- Apples and cake are held up side by side over the player's head.
+- A friend left more than 320 world pixels behind walks home and can be called
+  again. Nothing else is lost.
+- The friend counts on the Gems chip as a follower (`♥ 1`) while they walk
+  along, as befriended characters do.
+- The laid blanket and the friend beside it stay for good, including after the
+  world is saved and opened again.
+- In a village whose doors are all taken, the cake's keeper and the friend
+  wait at free spots in a park instead.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each quest happens once per town, and
@@ -176,14 +210,16 @@ have two people with different quests.
   | `use` | what is carried is used at a place | gold `?` at the place |
   | `home` | the pet is walked to the giver; no button | gold `?` over the giver |
   | `collect` | several things are walked over; no button | each thing on a gold ring |
+  | `gather` | a list of parts in any order, each done its own way | one mark per part still to do, each with its picture |
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
   dropped things are `collect, give`; watering and clearing are one `use`; a
-  high five has no steps and is done by accepting it.
+  high five has no steps and is done by accepting it; a picnic is
+  `gather, give`.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
-  `clear`) only labels the formula a
+  `clear`, `picnic`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -194,6 +230,22 @@ have two people with different quests.
   reaches it through `RealmQuests.toolUsed`, before the axe looks for a
   woodlot tree. A step may carry its own prompt word ("Water", "Chop"), and a
   plan its own offer word ("High five").
+- **A step can be a list.** A `gather` step has `parts`, done in any order:
+  `collect` (things walked over), `take` (handed over by a person) or `bring`
+  (a person called, who walks along to the quest's `spread`). The parts share
+  the step's `got`, one after another: a bit for each thing of a `collect`
+  part and one bit for any other. A `quest-step` request does the nearest part
+  that has somebody to ask. The last part moves the quest on by itself.
+- **A called friend follows as befriended characters do**
+  (`wanderAI.following`, set in `server/QuestFriends.ts`). Who is walking along
+  is `led`, one bit per part, replicated and not saved. `RealmQuests` decides
+  lost (more than 320 world pixels from every player) and arrived (within 84
+  of the spread) itself, at its own four checks a second, because distant
+  actors are not simulated. An arrived friend's route becomes one point beside
+  the spread, so ordinary actor residency keeps them there; one found away
+  from it later is put back while a player is within 640 pixels of the spread.
+- **A spread is drawn quest state.** The blanket is a picture on the ground
+  from the offer on, and laid once the quest is done, for good.
 - **Things on the ground are quest state, not entities.** They are drawn from
   the quest's view, cannot be pushed or lost, and are shared like the rest.
 - **Words come with the plan.** The generator writes the offer line, each
@@ -203,6 +255,7 @@ have two people with different quests.
 - **A carried item is quest state, not an inventory item.** It cannot be
   dropped or lost, and it is shared like the rest of the quest. What is in hand
   is derived from the steps done: the last thing taken, until it is given or used.
+  A list fills the hands part by part (`questHolding`), and all of it is shown.
 - **A carried item is seen.** It is drawn over the head of the player who took
   it (`holderId`; authority moves it to another player if that one leaves). That
   is presentation only: any player can still do the next step. A thing just used
@@ -243,28 +296,32 @@ have two people with different quests.
 ## Code and docs
 
 - `quests/Quest.ts`: verbs, the plan and view shapes, progress helpers
-  (`questStepNow`, `questCarried`, `questWants`) and `questChoice`.
+  (`questStepNow`, `questCarried`, `questHolding`, `questWants`, a list's
+  `questPartBits` and `questPartDone`) and `questChoice`.
 - `generation/regional/TownQuests.ts`: a town's plans and their words
-  (`ParkQuests.ts`: the easy quests and their park plots; `QuestPeople.ts`: a
-  waiting neighbour and a quest's actors; `lostPetQuest`: home, park pet, sidewalk trail, front yard; `deliveryQuest`:
+  (`ParkQuests.ts`: the easy quests and their park plots; `PicnicQuest.ts`:
+  the picnic's blanket, apples, keeper and friend; `QuestDoors.ts`: front paths
+  people can wait on; `QuestPeople.ts`: a waiting neighbour and a quest's actors; `lostPetQuest`: home, park pet, sidewalk trail, front yard; `deliveryQuest`:
   two front paths and the sidewalk trail between them; `fetchQuests`: a shop's
   keeper and a neighbour; `treeRescueQuest`: a park's oak and spare cat, the
   owner under it and the ladder's keeper; `SHOP_ITEMS`: what each building has). `generation/OverviewVenues.ts` lists them for
   the Map.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
-  each pet's part, completion and reward, save and views.
+  each pet's part, a list's parts, completion and reward, save and views.
+  `server/QuestFriends.ts`: a called friend following, lost, arrived and staying.
   `server/PlaceActions.ts` routes quest requests.
 - `wildlife/PetLead.ts`: following, waiting, the calm sought pet and going home.
   `wildlife/TreedPet.ts`: waiting in the crown and climbing down.
-- `ui/QuestMarkers.ts` (what to mark and what is held, pure) and
-  `ui/QuestMarkerArt.ts` (drawing); `scenes/questPlay.ts` (sounds, speech,
+- `ui/QuestMarkers.ts` (what to mark and what is held, pure),
+  `ui/QuestMarkerArt.ts` (drawing) and `ui/QuestItemArt.ts` (each item's picture); `scenes/questPlay.ts` (sounds, speech,
   per-view overlays).
 - `quests/QuestTrail.ts` spaces the trail marks. `FirstPersonQuestTrails.ts`
   batches them in the world scene, caching tile geometry until the trail or its
   rendered terrain changes.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
-  `greet`, `collect`, `tend` or `clear`).
+  `greet`, `collect`, `tend`, `clear` or `picnic`). When it stops early it
+  saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
 
@@ -287,19 +344,44 @@ have two people with different quests.
   watered twice; the mess refused with the wrong tool in hand, then cleared by
   the prompt and by the use button; and after reopening, the finished ones
   finished and two flowers still watered.
+  The picnic (seed 1 as apples, cake, friend; seed 42 as friend, cake,
+  apples): nothing ticked before accepting, the keeper asked twice, the friend
+  left behind and called again, the friend walking to the blanket at an
+  ordinary pace, one reward, and after reopening the quest done and the friend
+  still beside the blanket.
 - `wildlife/PetLead.test.ts`, `wildlife/TreedPet.test.ts`,
   `generation/regional/TownQuests.test.ts` (every town in two regions, every
   quest: clear ground, sidewalk-only trails, nobody standing on anybody else, at
   least one fetch, the tree rescue's oak, cat, owner and ladder door, the easy
   quests' people and things inside a park, in sight, on clear ground and clear
-  of every other quest, Map listing), `quests/Quest.test.ts`, `ui/QuestMarkers.test.ts`, and a prompt case
+  of every other quest, the picnic's blanket, people and apples each in a place
+  of their own, Map listing), `quests/Quest.test.ts`, `ui/QuestMarkers.test.ts`, and a prompt case
   in `client/PlaceControls.test.ts`.
 
 - Browser (`scripts/quests/capture.mjs`, 2026-11-28): each easy quest played
   from the Map to its reward by keyboard with no page errors (seed 1; the high
   five and the pick-up also on seed 42), including a chop with the use button.
 
+- Browser, the picnic (2026-11-28, seed 1): played from the Map to its reward
+  by keyboard with no page errors: friend first, apples, back to the blanket,
+  the cake, then the hand-in. On seed 42 the friend was called at a door and
+  followed about 700 world pixels across town to the apples; the capture's
+  straight-line walking then stopped at park furniture, so that run did not
+  reach the reward in the browser (the headless test does, on both seeds).
+
 ## Gaps and next work
+
+- **Nobody sits at the picnic.** People have no sitting pose: the giver and
+  the friend stand beside the blanket, and the player is not placed at all.
+- **The friend walks straight toward the player**, as befriended characters
+  do, with no path around a building. Left behind, they go home and must be
+  called again. A child who cuts between houses may lose them.
+- **People can be pushed.** A player walking into a waiting neighbour moves
+  them, and they walk back only after their wait (up to 30 seconds). A pushed
+  neighbour's prompt can be the nearest one. This is true of every quest.
+- **The blanket is drawn over the scene**, like the other marks: it covers a
+  player who walks across it, and first person and headset views do not show it.
+- **The picnic gives the same five gems** as a high five.
 
 - **Helping someone who fell down** was asked for and is not built: people have
   no lying or sitting pose, so a fallen neighbour cannot be shown. The high

@@ -7,6 +7,7 @@ import { createFauna } from "../wildlife/Fauna.js";
 import {
   collectQuestHeld,
   collectQuestMarkers,
+  collectQuestSpreads,
   collectQuestThings,
   questTrackers,
 } from "./QuestMarkers.js";
@@ -416,5 +417,103 @@ describe("several offers", () => {
     const edge = marks.find((mark) => mark.offscreen);
     const alone = collectQuestMarkers(view(0, 0), [near], [], { wx: 0, wy: 0 }, 1)[0];
     expect(edge).toEqual(alone);
+  });
+});
+
+describe("a list's marks", () => {
+  const giver: Entity = { ...createPerson1(0, 0), id: 2 };
+  const baker: Entity = { ...createPerson1(-900, 0), id: 3 };
+  const friend: Entity = { ...createPerson1(-900, 30), id: 4 };
+  const APPLES = [
+    { wx: 60, wy: 40 },
+    { wx: 80, wy: 40 },
+    { wx: 100, wy: 40 },
+  ];
+  const picnic = (progress: number, got = 0, led = 0): QuestView => ({
+    id: "quest:picnic:town",
+    kind: "picnic",
+    offer: "Let's have a picnic!",
+    picture: "picnic",
+    progress,
+    ...(got ? { got } : {}),
+    ...(led ? { led } : {}),
+    giver: { ...giver.position },
+    giverId: giver.id,
+    holderId: 9,
+    spread: { wx: 40, wy: 5 },
+    steps: [
+      {
+        do: "gather",
+        spot: "giver",
+        at: { ...giver.position },
+        actorId: giver.id,
+        trail: [],
+        line: "",
+        parts: [
+          { do: "collect", at: { wx: 80, wy: 40 }, item: "apple", things: APPLES },
+          { do: "take", at: { ...baker.position }, actorId: baker.id, item: "cake" },
+          { do: "bring", at: { ...friend.position }, actorId: friend.id, item: "friend" },
+        ],
+      },
+      { do: "give", spot: "giver", at: { ...giver.position }, actorId: 2, trail: [], line: "" },
+    ],
+  });
+  const all = [giver, baker, friend];
+  const seen = (quest: QuestView, x = 0) =>
+    collectQuestMarkers(view(x, 0), [quest], all, { wx: x, wy: 0 }, 1);
+
+  it("points to each part still to do with its own picture, side by side on the edge", () => {
+    const pictured = seen(picnic(1)).filter((marker) => marker.picture);
+    // The apples are in sight and show themselves; the keeper and the friend are far west.
+    expect(pictured.map((marker) => [marker.picture, marker.offscreen])).toEqual([
+      ["cake", true],
+      ["friend", true],
+    ]);
+    const [cake, other] = pictured;
+    expect(Math.abs((cake?.y ?? 0) - (other?.y ?? 0))).toBeGreaterThanOrEqual(54);
+    // From beside them, the apples are the ones pointed back to.
+    expect(
+      seen(picnic(1), -900)
+        .filter((marker) => marker.offscreen)
+        .map((marker) => marker.picture),
+    ).toEqual(["apple"]);
+    expect(seen(picnic(1, 0b01111)).filter((marker) => marker.picture)).toEqual([
+      expect.objectContaining({ picture: "friend" }),
+    ]);
+  });
+
+  it("gives a friend walking along a heart and points to the blanket", () => {
+    const led = seen(picnic(1, 0b01111, 0b100), -900);
+    expect(led).toContainEqual(expect.objectContaining({ glyph: "heart", offscreen: false }));
+    expect(led).toContainEqual(
+      expect.objectContaining({ glyph: "?", tone: "gold", offscreen: true }),
+    );
+    expect(led.some((marker) => marker.picture === "friend")).toBe(false);
+  });
+
+  it("shows the apples until each is picked up, and all that is held side by side", () => {
+    expect(collectQuestThings(view(0, 0), [picnic(0)])).toHaveLength(3);
+    expect(collectQuestThings(view(0, 0), [picnic(1, 0b01010)])).toHaveLength(2);
+    expect(collectQuestThings(view(0, 0), [picnic(2)])).toHaveLength(0);
+    const holder: Entity = { ...createPerson1(10, 10), id: 9 };
+    const held = collectQuestHeld(view(0, 0), [picnic(2)], [holder], 1);
+    expect(held.map((thing) => thing.item)).toEqual(["apple", "cake"]);
+    expect((held[1]?.x ?? 0) - (held[0]?.x ?? 0)).toBeGreaterThan(20);
+  });
+
+  it("draws the blanket from the offer on, laid once the picnic is done", () => {
+    expect(collectQuestSpreads(view(0, 0), [picnic(0)])).toMatchObject([{ laid: false }]);
+    expect(collectQuestSpreads(view(0, 0), [picnic(3)])).toMatchObject([{ laid: true }]);
+    expect(collectQuestSpreads(view(2000, 0), [picnic(3)])).toEqual([]);
+    // Done: hearts over whoever asked and the friend who came.
+    const done = collectQuestMarkers(
+      view(0, 0),
+      [picnic(3)],
+      [giver, { ...friend, position: { wx: 78, wy: 1 } }],
+      { wx: 0, wy: 0 },
+      1,
+      "quest:picnic:town",
+    );
+    expect(done.filter((marker) => marker.glyph === "heart")).toHaveLength(2);
   });
 });
