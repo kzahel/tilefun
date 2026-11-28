@@ -3,6 +3,7 @@ import { outdoorGems } from "./ExplorationGems.js";
 import { FlatStrategy } from "./FlatStrategy.js";
 import { type GenerationDescriptor, requireCurrentGeneration } from "./GenerationDescriptor.js";
 import { OnionStrategy } from "./OnionStrategy.js";
+import { farmQuests } from "./regional/HensOutQuest.js";
 import {
   DEFAULT_LANDSCAPE_PROFILE,
   type LandscapeProfile,
@@ -78,15 +79,22 @@ export function createGenerator(
       const quests = townQuests(terrain.districts, world.seed);
       const stations = stationQuests(terrain.railways, world.seed);
       const outings = outingQuests(terrain.nature);
+      const farms = farmQuests(terrain.nature.farms);
       const questPeople = (cx: number, cy: number) => [
         ...quests.actors(cx, cy),
         ...stations.actors(cx, cy),
         ...outings.actors(cx, cy),
+        ...farms(cx, cy).map((quest) => quest.giver),
       ];
       return {
         descriptor,
         terrain,
-        quests: (cx, cy) => [...quests.at(cx, cy), ...stations.at(cx, cy), ...outings.at(cx, cy)],
+        quests: (cx, cy) => [
+          ...quests.at(cx, cy),
+          ...stations.at(cx, cy),
+          ...outings.at(cx, cy),
+          ...farms(cx, cy),
+        ],
         actors: (cx, cy) => [
           ...terrain.actors(cx, cy),
           ...questPeople(cx, cy),

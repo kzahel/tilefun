@@ -1,5 +1,6 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import {
+  type QuestFollower,
   type QuestPlan,
   type QuestStepPlan,
   type QuestStepView,
@@ -21,6 +22,9 @@ export interface TrackedQuest {
   pet?: Entity | undefined;
   /** Where the pet waits, then its last position. */
   petAt: PositionComponent;
+  followers: { plan: QuestFollower; at: PositionComponent; actor?: Entity | undefined }[];
+  /** Follower indices in call order. */
+  called: number[];
   /** The player who last took something in hand. */
   holderId?: number | undefined;
   matchMiss?: QuestView["matchMiss"];
@@ -28,6 +32,8 @@ export interface TrackedQuest {
 
 export function questView(quest: TrackedQuest, treed: boolean): QuestView {
   const { plan, progress, got, thingOrder, led, giver, pet, petAt, holderId, matchMiss } = quest;
+  const done = progress > plan.steps.length;
+  const returning = plan.steps[progress - 1]?.do === "home";
   const at = (p: PositionComponent) => ({ wx: p.wx, wy: p.wy });
   return {
     id: plan.id,
@@ -54,6 +60,16 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
             ...(pet ? { id: pet.id } : {}),
             ...(treed ? { treed: true as const } : {}),
           },
+        }
+      : {}),
+    ...(quest.followers.length
+      ? {
+          followers: quest.followers.map((follower, i) => ({
+            at: at(follower.at),
+            ...(follower.actor ? { id: follower.actor.id } : {}),
+            called: done || quest.called.includes(i),
+            home: done || (returning && !!(got & (1 << i))),
+          })),
         }
       : {}),
     ...(holderId === undefined ? {} : { holderId }),

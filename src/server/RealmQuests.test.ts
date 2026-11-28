@@ -2,11 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { createTestSetup, TestTransport } from "../../tests-support/RealmBrowser.test-helper.js";
 import { createCampfire } from "../entities/Campfire.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
+import { OPEN_FARM_GATE } from "../farming/FarmGate.js";
+import { farmGateChoice } from "../farming/FarmInteraction.js";
 import { type PostalAction, postalChoice } from "../farming/PostalInteraction.js";
 import { createDescriptor } from "../generation/GenerationDescriptor.js";
 import { createGenerator } from "../generation/Generator.js";
 import { buriedTreasureQuest } from "../generation/regional/BuriedTreasureQuest.js";
 import { campfireQuest } from "../generation/regional/CampfireQuest.js";
+import { hensOutQuest } from "../generation/regional/HensOutQuest.js";
 import { lakeBallQuest } from "../generation/regional/LakeBallQuest.js";
 import { lakeBeach } from "../generation/regional/LakeShore.js";
 import type { NaturalStrategy } from "../generation/regional/NaturalStrategy.js";
@@ -23,9 +26,9 @@ import {
   type QuestStepPlan,
   type QuestView,
   questCarried,
-  questChoice,
   questSpotAt,
 } from "../quests/Quest.js";
+import { questChoice } from "../quests/QuestChoices.js";
 import { questTrails } from "../quests/QuestTrail.js";
 import { railAlignment } from "../railway/RailPath.js";
 import { RailwayPlanner } from "../railway/RailwayPlanner.js";
@@ -152,6 +155,226 @@ async function request(
 const gemsNear = (server: GameServer, at: PositionComponent) => () =>
   server.getLocalSession().gameplaySession.gemsCollected +
   server.entityManager.entities.filter((e) => e.type === "gem" && gap(e.position, at) < 48).length;
+
+describe("Hens are out", () => {
+  it("shares calls, keeps the line waiting, and saves the original hens back inside the pen", async () => {
+    const seed = 2026;
+    const setup = await openWorld(seed);
+    const { farms, world } = (createGenerator(setup.generation).terrain as NaturalStrategy).nature;
+    const farm = required(farms.owner(0, 0, "south"));
+    const plan = required(hensOutQuest(farm, world));
+    const { id, giver } = plan;
+    const pen = questSpotAt(plan, stepOf(plan, 1));
+    const followers = required(plan.followers);
+    const [first, second, third] = followers.map(({ featureId }) => featureId);
+    const quest = (game: typeof setup) => required(game.quest(id, "hens-out"));
+    const beside = ({ wx, wy }: PositionComponent) => ({ wx, wy: wy + 20 });
+    const hen = (game: typeof setup, featureId: string | undefined) =>
+      required(featured(game.server, required(featureId)));
+    const nest = (game: typeof setup) => {
+      expect(quest(game).followers?.map(({ home }) => home)).toEqual([true, true, true]);
+      for (const { featureId, yard, returnTo } of followers) {
+        const bird = hen(game, featureId);
+        expect({ home: bird.fauna?.home, bounds: bird.fauna?.habitatBounds }).toEqual({
+          home: returnTo,
+          bounds: yard,
+        });
+        expect(bird.position.wy).toBeLessThan(yard.maxY);
+        expect(bird.position.wy).toBeGreaterThan(yard.minY);
+        expect(bird.position.wx).toBeLessThan(yard.maxX);
+        expect(bird.position.wx).toBeGreaterThan(yard.minX);
+      }
+    };
+    try {
+      const { server } = setup;
+      await server.loadWorld(setup.meta.id, {
+        x: giver.wx / 16 - 1,
+        y: giver.wy / 16 + 2,
+        generation: setup.generation,
+      });
+      await wait(server, 90);
+      const { player } = server.getLocalSession();
+      expect(quest(setup).progress).toBe(0);
+      expect(questChoice(player, server.entityManager.entities, [quest(setup)])).toMatchObject({
+        label: "Help",
+        picture: { item: "hen", mark: "?" },
+      });
+      setBodyPose(player, beside(hen(setup, first).position));
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      setBodyPose(player, beside(giver));
+      expect(await request(setup, "quest-accept", id)).toBeUndefined();
+      expect(await request(setup, "quest-accept", id)).toBeDefined();
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+
+      const camera = {
+        x: 0,
+        y: 0,
+        cameraX: pen.wx * 3 - 400,
+        cameraY: pen.wy * 3 - 300,
+        zoom: 1,
+        viewportWidth: 800,
+        viewportHeight: 600,
+      };
+      const marks = collectQuestMarkers(
+        camera,
+        [quest(setup)],
+        server.entityManager.entities,
+        player.position,
+        1,
+      );
+      expect(marks.filter(({ glyph, tone }) => glyph === "!" && tone === "gold")).toHaveLength(3);
+      const target = hen(setup, first);
+      expect(target.position.wy).toBeGreaterThan(pen.wy);
+      setBodyPose(player, beside(target.position));
+      await wait(server, 2);
+      expect(questChoice(player, server.entityManager.entities, [quest(setup)])).toMatchObject({
+        label: "Call",
+        picture: { item: "hen", mark: "heart" },
+      });
+      expect(await request(setup, "quest-step", id)).toBeUndefined();
+      setBodyPose(player, { wx: target.position.wx - 28, wy: target.position.wy + 18 });
+      expect(await request(setup, "quest-step", id)).toBeDefined();
+      expect(quest(setup).followers?.map(({ called }) => called)).toEqual([true, false, false]);
+    } finally {
+      await setup.server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server, transport } = resumed;
+      const { player } = server.getLocalSession();
+      await wait(server, 30);
+      expect(quest(resumed).followers?.map(({ called }) => called)).toEqual([true, false, false]);
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      setBodyPose(guest.player, beside(hen(resumed, second).position));
+      expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
+      transport.clientSend("local", { type: "leave-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      setBodyPose(player, beside(hen(resumed, third).position));
+      expect(await request(resumed, "quest-step", id)).toBeUndefined();
+      expect(quest(resumed).followers?.map(({ called }) => called)).toEqual([true, true, true]);
+      expect(quest(resumed).progress).toBe(2);
+      expect(await request(resumed, "quest-step", id)).toBeDefined();
+
+      const flock = [first, second, third].map((featureId) => hen(resumed, featureId));
+      const outside = { wx: pen.wx, wy: pen.wy + 94 };
+      await walk(server, player, outside);
+      await wait(server, 120);
+      const beforeLeaving = flock.map((bird) => ({ ...bird.position }));
+      setBodyPose(player, { wx: pen.wx, wy: pen.wy + 440 });
+      await wait(server, 90);
+      expect(quest(resumed).progress).toBe(2);
+      for (const [i, bird] of flock.entries()) {
+        expect(gap(bird.position, required(beforeLeaving[i]))).toBeLessThan(6);
+        expect(bird.fauna?.state).toBe("rest");
+      }
+      setBodyPose(player, outside);
+      await walk(server, player, beside(pen));
+      await wait(server, 45);
+      expect(quest(resumed).followers?.every((follower) => !follower.home)).toBe(true);
+      const gate = required(
+        server.propManager.props.find((p) => p.proceduralId === `${farm.id}:hen-gate`),
+      );
+      const requestToOpen = { type: "farm-action", action: "open-gate", propId: gate.id } as const;
+      expect(farmGateChoice(player, server.propManager.props)?.request).toEqual(requestToOpen);
+      transport.clientSend("local", { ...requestToOpen, requestId: nextRequest++ });
+      await wait(server, 16);
+      expect(gate.type).toBe(OPEN_FARM_GATE);
+      const gems = gemsNear(server, pen);
+      const before = gems();
+      await walk(server, player, { wx: pen.wx, wy: pen.wy - 62 });
+      for (let i = 0; i < 24 && quest(resumed).progress === 2; i++) await wait(server, 15);
+      expect(quest(resumed).progress).toBe(3);
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+      nest(resumed);
+      setBodyPose(player, beside(giver));
+      expect(await request(resumed, "quest-accept", id)).toBeDefined();
+      expect(await request(resumed, "quest-step", id)).toBeDefined();
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 45);
+      expect(quest(reopened).progress).toBe(3);
+      nest(reopened);
+      const gems = gemsNear(reopened.server, pen);
+      const before = gems();
+      await wait(reopened.server, 45);
+      expect(gems()).toBe(before);
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+
+  it("supplies one durable quest hen when an older world has lost one of the pen's birds", async () => {
+    const seed = 2026;
+    const setup = await openWorld(seed);
+    const { farms, world } = (createGenerator(setup.generation).terrain as NaturalStrategy).nature;
+    const farm = required(farms.owner(0, 0, "south"));
+    const plan = required(hensOutQuest(farm, world));
+    const [missing, ...others] = required(plan.followers);
+    const lost = required(missing);
+    const replacementId = `${lost.featureId}:quest-replacement`;
+    const store = setup.createStore(setup.meta.id);
+    const scope = actorScope(lost.returnTo);
+    await setup.server.destroy();
+    await store.open();
+    try {
+      await store.save([
+        {
+          collection: "features",
+          key: lost.featureId,
+          scope,
+          value: { id: lost.featureId, scope, deleted: true, actor: true },
+        },
+      ]);
+    } finally {
+      await store.close();
+    }
+    const check = (game: typeof setup) => {
+      const { server } = game;
+      const replacement = required(featured(server, replacementId));
+      expect(featured(server, lost.featureId)).toBeUndefined();
+      const originalIds = others.map((hen) => required(featured(server, hen.featureId)).id);
+      const quest = required(game.quest(plan.id, "hens-out"));
+      expect(quest.followers?.map((follower) => follower.id)).toEqual([
+        replacement.id,
+        ...originalIds,
+      ]);
+      expect(replacement.fauna?.habitatBounds).toEqual(lost.searchYard);
+      return replacement;
+    };
+    const loaded = await openWorld(seed, setup);
+    try {
+      await loaded.server.loadWorld(loaded.meta.id, {
+        x: plan.giver.wx / 16 - 1,
+        y: plan.giver.wy / 16 + 2,
+        generation: loaded.generation,
+      });
+      await wait(loaded.server, 75);
+      expect(check(loaded).persistentId).toBe(replacementId);
+    } finally {
+      await loaded.server.destroy();
+    }
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 45);
+      check(reopened);
+      expect(
+        reopened.server.entityManager.entities.filter(
+          (actor) => actor.persistentId === replacementId,
+        ),
+      ).toHaveLength(1);
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
+});
 
 describe("The right flower", () => {
   it("lets a guest retry and pick, then saves the potted match after the host gives it", async () => {

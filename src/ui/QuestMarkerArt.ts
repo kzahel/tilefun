@@ -358,6 +358,23 @@ function listChip(
   return true;
 }
 
+function followerChip(
+  ctx: Ctx,
+  followers: NonNullable<QuestView["followers"]>,
+  picture: string,
+  drawPet: DrawPet,
+  centre: number,
+  y: number,
+  width: number,
+) {
+  const pitch = Math.min(42, (width - 20) / followers.length);
+  for (const [i, follower] of followers.entries()) {
+    ctx.globalAlpha = follower.home ? 1 : follower.called ? 0.65 : 0.3;
+    const x = centre + (i - (followers.length - 1) / 2) * pitch;
+    icon(ctx, drawPet, picture, x, y, 54);
+  }
+}
+
 /** A tracker chip at the top of a view: the pet or the item, then where it goes. */
 export const TRACKER_WIDTH = 148;
 export function drawQuestTracker(
@@ -375,6 +392,11 @@ export function drawQuestTracker(
   badge(ctx, centre, y, width, height, GOLD);
   const now = questStepNow(quest);
   const last = thanks ? quest.steps.at(-1) : undefined;
+  if (quest.followers) {
+    followerChip(ctx, quest.followers, quest.picture, drawPet, centre, y, width);
+    ctx.restore();
+    return;
+  }
   const list = last?.fixtureHeight !== undefined || last?.resultsInOrder ? last : now;
   const oneFind = list?.do === "collect" && list.things?.length === 1;
   if (list && !oneFind && listChip(ctx, quest, list, centre, y, width, thanks)) {

@@ -87,6 +87,7 @@ export function resolveSimulationGameplay(
       (e) => isTrain(e) || realm.vehicleRegistry?.states.get(e.id)?.driverId !== undefined,
     ),
     scene,
+    wildlifeEnvironment.protectsPrey,
   );
   // A napping animal carries nothing and is no toy: only simulated actors need posing.
   realm.animalWork.syncAll(awake);

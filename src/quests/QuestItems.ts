@@ -48,6 +48,8 @@ export const QUEST_ITEMS = {
   "potted-red-tulip": { name: "A potted red tulip" },
   "potted-yellow-daisy": { name: "A potted yellow daisy" },
   "potted-blue-bell": { name: "A potted blue bellflower" },
+  hen: { name: "A hen" },
+  "hen-pen": { name: "A hen pen" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;

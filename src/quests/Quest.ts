@@ -1,16 +1,6 @@
-import type { Entity, PositionComponent } from "../entities/Entity.js";
-import { canReachFarmTarget } from "../farming/FarmInteraction.js";
+import type { PositionComponent } from "../entities/Entity.js";
 import type { ActorPlacement } from "../generation/Generator.js";
-import { heldItem, type Inventory } from "../inventory/Inventory.js";
-import { gap } from "../shared/gap.js";
-import {
-  isQuestItem,
-  QUEST_ITEMS,
-  QUEST_TOOLS,
-  type QuestItem,
-  type QuestTool,
-} from "./QuestItems.js";
-import { QUEST_REACH, questMatchNear, questPlaceReach, questThingNear } from "./QuestTargets.js";
+import type { QuestItem, QuestTool } from "./QuestItems.js";
 
 export {
   isQuestItem,
@@ -32,10 +22,10 @@ export {
  * order, once per world. Each step is one thing to do somewhere:
  *
  * - `take`: a person hands something over (a `!` over them).
- * - `call`: the quest's pet is called and then follows (a `!` over it).
+ * - `call`: the quest's pets are called and then follow (a `!` over each).
  * - `give`: what is carried is handed to a person (a gold `?` over them).
  * - `use`: what is carried is used at a place (a gold `?` over it).
- * - `home`: the pet is walked to the giver; this step finishes by itself.
+ * - `home`: the pets are walked home; this step finishes by itself.
  * - `collect`: several things lying about are walked over; no button.
  * - `gather`: several `parts` in any order, each done its own way (see below).
  * - `match`: choose one of several pictured things by pressing beside it.
@@ -65,7 +55,8 @@ export type QuestKind =
   | "campfire"
   | "buried-treasure"
   | "lake-ball"
-  | "right-flower";
+  | "right-flower"
+  | "hens-out";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -167,6 +158,13 @@ export interface QuestPet {
   readonly tree?: PositionComponent;
 }
 
+/** A generated animal called as part of a group and returned to its own yard. */
+export interface QuestFollower extends QuestPet {
+  readonly searchYard: NonNullable<QuestPet["yard"]>;
+  readonly yard: NonNullable<QuestPet["yard"]>;
+  readonly returnTo: PositionComponent;
+}
+
 /** Generator output: who offers a quest, what it is called and its steps. */
 export interface QuestPlan {
   readonly id: string;
@@ -190,6 +188,8 @@ export interface QuestPlan {
   readonly showHandoffs?: true;
   readonly steps: readonly QuestStepPlan[];
   readonly pet?: QuestPet;
+  /** Several animals called in any order, then walked inside their yards. */
+  readonly followers?: readonly QuestFollower[];
   /** The middle of a blanket where the quest ends: what was gathered is laid
    * out on it, and friends who were brought stay beside it. */
   readonly spread?: PositionComponent;
@@ -287,6 +287,12 @@ export interface QuestView {
   showHandoffs?: true;
   steps: QuestStepView[];
   pet?: { type: string; at: PositionComponent; id?: number; treed?: true };
+  followers?: {
+    at: PositionComponent;
+    id?: number;
+    called: boolean;
+    home: boolean;
+  }[];
   /** The player whose hands show what is carried. Any player can do any step. */
   holderId?: number;
   /** Latest try at a different option, while the step is active. Never saved. */
@@ -299,6 +305,8 @@ export interface SavedQuest {
   /** The current step's things done so far, one bit each. */
   got?: number;
   thingOrder?: QuestView["thingOrder"];
+  /** Indices into the plan's followers, in call order. */
+  called?: readonly number[];
   /** The giver's chunk, which names the quest's plan in the generator. */
   cx: number;
   cy: number;
@@ -418,181 +426,4 @@ export function questWants(quest: QuestView): string {
   if (step?.do === "give" || step?.do === "use")
     return questCarried(quest) ?? step.item ?? quest.picture;
   return (step && quest.pet?.type) || quest.picture;
-}
-
-/** Pictures carry the meaning; each prompt has at most one short word. */
-function questGlyph(picture: string): string {
-  if (!isQuestItem(picture)) return picture.includes("-cat") ? "🐱" : "🐶";
-  const item = QUEST_ITEMS[picture];
-  return "glyph" in item ? item.glyph : "";
-}
-
-/** Canvas pictures can share the place button with its text and input hint. */
-function promptPicture(
-  item: string,
-  mark: QuestPromptPicture["mark"],
-  label: string,
-): Pick<QuestChoice, "label" | "picture"> {
-  if (isQuestItem(item) && !("glyph" in QUEST_ITEMS[item]))
-    return { label, picture: { item, mark } };
-  return { label: `${questGlyph(item)}${mark === "?" ? "❓" : "💛"} ${label}` };
-}
-
-/** The one word beside each step's pictures. A walk home has no button. */
-const WORDS: Record<QuestVerb, string> = {
-  take: "Take",
-  call: "Come",
-  give: "Give",
-  use: "Use",
-  home: "",
-  collect: "",
-  gather: "",
-  match: "Pick",
-};
-
-/** The current step's prompt at a place or one of its things: none out of
- * reach, a hint while the tool it needs is not in hand. */
-function placeChoice(
-  player: Entity,
-  quest: QuestView,
-  step: QuestStepView,
-  inventory: Inventory | undefined,
-): [QuestChoice, PositionComponent] | undefined {
-  const thing = step.things && questThingNear(player, step.things, quest.got, QUEST_REACH);
-  const at = step.things ? step.things[thing ?? -1] : questPlaceReach(player, step.at) && step.at;
-  if (!at) return undefined;
-  const tool = step.tool && QUEST_TOOLS[step.tool];
-  const picture = questWants(quest);
-  const drawn = isQuestItem(picture) && !("glyph" in QUEST_ITEMS[picture]);
-  if (tool && heldItem(inventory) !== tool.item)
-    return [{ request: null, label: `${drawn ? "" : `${tool.glyph} `}Hold the ${step.tool}!` }, at];
-  return [
-    {
-      request: { type: "farm-action", action: "quest-step", questId: quest.id },
-      ...(tool && !drawn
-        ? { label: `${tool.glyph}💛 ${step.word ?? WORDS[step.do]}` }
-        : promptPicture(picture, "heart", step.word ?? WORDS[step.do])),
-      ...(tool ? { use: true as const } : {}),
-    },
-    at,
-  ];
-}
-
-/** A list's prompts: each part still to do that has somebody to ask within
- * reach (`where` they are): a keeper, or a friend not yet called. */
-function partChoices(
-  quest: QuestView,
-  step: QuestStepView,
-  where: (actorId: number | undefined) => PositionComponent | undefined,
-): [QuestChoice, PositionComponent][] {
-  return (step.parts ?? []).flatMap((part, i): [QuestChoice, PositionComponent][] => {
-    const at = part.do === "collect" ? undefined : where(part.actorId);
-    if (!at || questPartDone(step, quest.got, i) || ((quest.led ?? 0) >> i) & 1) return [];
-    return [
-      [
-        {
-          request: { type: "farm-action", action: "quest-step", questId: quest.id },
-          ...promptPicture(part.item, "heart", part.do === "bring" ? "Come" : "Take"),
-        },
-        at,
-      ],
-    ];
-  });
-}
-
-/** One quest's prompts for a player, each with the place it belongs to. */
-function choices(
-  player: Entity,
-  entities: readonly Entity[],
-  quest: QuestView,
-  inventory: Inventory | undefined,
-): [QuestChoice, PositionComponent][] {
-  const found: [QuestChoice, PositionComponent][] = [];
-  const reached = (id: number | undefined) => {
-    const actor = id === undefined ? undefined : byId(entities, id);
-    return actor && canReachFarmTarget(player, actor, QUEST_REACH) ? actor : undefined;
-  };
-  const giver = reached(quest.giverId);
-  const step = questStepNow(quest);
-  if (step?.parts) found.push(...partChoices(quest, step, (id) => reached(id)?.position));
-  else if (step?.do === "match" && step.match) {
-    const option = step.match.options[questMatchNear(player, step.match)];
-    if (option)
-      found.push([
-        {
-          request: { type: "farm-action", action: "quest-step", questId: quest.id },
-          ...promptPicture(option.item, "heart", step.word ?? WORDS.match),
-        },
-        option.at,
-      ]);
-  } else if (step?.spot === "place") {
-    const choice = step.do === "use" && placeChoice(player, quest, step, inventory);
-    if (choice) found.push(choice);
-  } else if (step && step.do !== "home") {
-    const at = reached(step.actorId)?.position;
-    if (at)
-      found.push([
-        {
-          request: { type: "farm-action", action: "quest-step", questId: quest.id },
-          ...promptPicture(questWants(quest), "heart", step.word ?? WORDS[step.do]),
-        },
-        at,
-      ]);
-  }
-  if (giver && questOffered(quest))
-    found.push([
-      {
-        request: { type: "farm-action", action: "quest-accept", questId: quest.id },
-        ...promptPicture(quest.picture, "?", quest.word ?? "Help"),
-        status: quest.offer,
-      },
-      giver.position,
-    ]);
-  // Beside the giver with nothing to hand in yet: a reminder of what to do.
-  else if (giver && step && !found.some(([, at]) => at === giver.position))
-    found.push([
-      {
-        request: null,
-        ...(step.do === "match"
-          ? promptPicture(questWants(quest), "?", step.line)
-          : {
-              label: [step.do === "call" ? "🐾" : questGlyph(questWants(quest)), step.line]
-                .filter(Boolean)
-                .join(" "),
-            }),
-      },
-      giver.position,
-    ]);
-  return found;
-}
-
-/**
- * The quest prompt beside a player: talk to a giver with a quest on offer, or do
- * the current step where it belongs. The authority rechecks the same reach and
- * progress.
- */
-export function questChoice(
-  player: Entity,
-  entities: readonly Entity[],
-  quests: readonly QuestView[],
-  inventory?: Inventory,
-): QuestChoice | undefined {
-  let best: QuestChoice | undefined;
-  let score = Infinity;
-  for (const quest of quests) {
-    if (questDone(quest)) continue;
-    for (const [choice, at] of choices(player, entities, quest, inventory)) {
-      // Nearest first; a request the player can make wins over any hint.
-      const next = gap(player.position, at) + (choice.request ? 0 : 4 * QUEST_REACH);
-      if (next >= score) continue;
-      best = choice;
-      score = next;
-    }
-  }
-  return best;
-}
-
-function byId(entities: readonly Entity[], id: number): Entity | undefined {
-  for (const entity of entities) if (entity.id === id) return entity;
-  return undefined;
 }

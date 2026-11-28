@@ -79,6 +79,7 @@ export function runOverSmallAnimals(
   manager: EntityManager,
   vehicles: readonly Entity[],
   scene: PhysicsScene,
+  protectedAnimal?: (animal: Entity) => boolean,
 ): void {
   for (const vehicle of vehicles) {
     const v = scene.bodyState(vehicle.id);
@@ -91,6 +92,7 @@ export function runOverSmallAnimals(
         !a ||
         Math.hypot(v.vx - a.vx, v.vy - a.vy) < RUN_OVER_SPEED ||
         !isSmallAnimal(animal.type) ||
+        protectedAnimal?.(animal) ||
         animal.deathTimer !== undefined ||
         animal.parentId !== undefined ||
         animal.wanderAI?.following ||

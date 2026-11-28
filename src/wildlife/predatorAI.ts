@@ -485,7 +485,7 @@ export function consumeWildlifePrey(
   if (
     !manager.byId.has(hunter.id) ||
     !manager.byId.has(prey.id) ||
-    !canEat(hunter, prey) ||
+    !(canEat(hunter, prey) && !env.protectsPrey?.(prey)) ||
     !hunter.collider ||
     !prey.collider ||
     (Math.abs((hunter.wz ?? 0) - (prey.wz ?? 0)) > 4 && !raptorOnPrey(hunter, prey)) ||

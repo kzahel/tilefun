@@ -1,6 +1,5 @@
 import { CHUNK_SIZE_PX } from "../config/constants.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
-import type { EntityManager } from "../entities/EntityManager.js";
 import { canReachFarmTarget } from "../farming/FarmInteraction.js";
 import { heldItem, type ItemId } from "../inventory/Inventory.js";
 import {
@@ -28,8 +27,9 @@ import {
   type SavedQuest,
 } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
-import { releasePet } from "../wildlife/PetLead.js";
+import { type PetRole, releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
+import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
 import { callFriend, friendWalk, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
 import { questPerson, questView, type TrackedQuest } from "./RealmQuestView.js";
 
@@ -52,8 +52,7 @@ const DISCOVER_CHUNKS = 13;
 const DISCOVER_EVERY = 4;
 
 /** What quests need of their realm; read on use, so a reloaded world is seen. */
-interface QuestHost {
-  readonly entityManager: EntityManager;
+interface QuestHost extends FollowerHost {
   readonly interior: unknown;
   /** The mod API: its spawns are seen by tags and overlaps. */
   readonly worldAPI: {
@@ -68,12 +67,6 @@ interface QuestHost {
   readonly saveManager: { markMetaDirty(): void } | null;
 }
 
-/** A quest pet's part now: walked home, waiting to be found, or stuck in a tree
- * (`down` once the ladder is up and it may climb down). */
-export type QuestPetRole =
-  | { part: "led" | "sought" }
-  | { part: "treed"; tree: PositionComponent; down: boolean };
-
 /**
  * A realm's quests: plans come from the generator, progress is saved with the
  * world and shared by everyone in it. Replicas get every known quest whenever
@@ -84,18 +77,22 @@ export class RealmQuests {
   private readonly quests = new Map<string, TrackedQuest>();
   /** Stable identities of rescued pets that are still climbing down. */
   private readonly descending = new Set<string>();
+  private readonly followers: QuestFollowers;
   private updates = 0;
 
   /** `plansAt` reads the realm's current generator. */
   constructor(
     private readonly host: QuestHost,
     private readonly plansAt: (cx: number, cy: number) => readonly QuestPlan[],
-  ) {}
+  ) {
+    this.followers = new QuestFollowers(host);
+  }
 
   /** A newly loaded world: its quests in progress or finished, by their giver's chunk. */
   load(saved: Readonly<Record<string, SavedQuest>> | undefined): void {
     this.quests.clear();
     this.descending.clear();
+    this.followers.clear();
     this.revision++;
     for (const [id, quest] of Object.entries(saved ?? {})) {
       if (!Number.isSafeInteger(quest.cx) || !Number.isSafeInteger(quest.cy)) continue;
@@ -108,6 +105,7 @@ export class RealmQuests {
         Math.min(quest.progress, plan.steps.length + 1),
         got ? (quest.got ?? 0) : 0,
         quest.thingOrder,
+        quest.called,
       );
     }
   }
@@ -115,12 +113,13 @@ export class RealmQuests {
   /** The world meta's share: quests that are no longer just on offer. */
   saved(): { quests?: Record<string, SavedQuest> } {
     const saved: Record<string, SavedQuest> = {};
-    for (const { plan, progress, got, thingOrder } of this.quests.values())
+    for (const { plan, progress, got, thingOrder, called } of this.quests.values())
       if (progress > 0)
         saved[plan.id] = {
           progress,
           ...(got ? { got } : {}),
           ...(thingOrder ? { thingOrder } : {}),
+          ...(called.length && progress <= plan.steps.length ? { called } : {}),
           cx: Math.floor(plan.giver.wx / CHUNK_SIZE_PX),
           cy: Math.floor(plan.giver.wy / CHUNK_SIZE_PX),
         };
@@ -135,9 +134,12 @@ export class RealmQuests {
   }
 
   /** A quest pet's part now, by the step its quest has reached. */
-  petRole(animal: Entity): QuestPetRole | undefined {
+  petRole(animal: Entity): PetRole | undefined {
     const id = animal.proceduralId;
     if (id === undefined) return undefined;
+    const following = this.followers.role(animal);
+    if (following) return following;
+    if (!animal.fauna) return undefined;
     for (const quest of this.quests.values()) {
       const role = this.role(id, quest);
       if (role) return role;
@@ -145,7 +147,11 @@ export class RealmQuests {
     return undefined;
   }
 
-  private role(id: string, quest: TrackedQuest): QuestPetRole | undefined {
+  protectsPet(animal: Entity): boolean {
+    return this.followers.protects(animal);
+  }
+
+  private role(id: string, quest: TrackedQuest): PetRole | undefined {
     const { plan, progress } = quest;
     if (plan.pet?.featureId !== id) return undefined;
     const tree = plan.pet.tree;
@@ -173,7 +179,11 @@ export class RealmQuests {
       for (const { position } of players) this.discover(position);
     for (const quest of this.quests.values()) {
       const done = quest.progress > quest.plan.steps.length;
-      if (!done || quest.plan.steps.some((step) => step.do === "give" && step.result))
+      if (
+        !done ||
+        quest.followers.length ||
+        quest.plan.steps.some((step) => step.do === "give" && step.result)
+      )
         this.follow(quest, players);
       if (done && quest.plan.spread) this.keep(quest, players);
     }
@@ -194,6 +204,7 @@ export class RealmQuests {
     const watched =
       near(plan.giver) ||
       near(quest.petAt) ||
+      quest.followers.some((follower) => near(follower.at)) ||
       plan.steps.some((step) =>
         [step, ...(step.parts ?? [])].some((s) => near(questSpotAt(plan, s))),
       );
@@ -217,6 +228,7 @@ export class RealmQuests {
       quest.people = people;
       this.revision++;
     }
+    if (quest.followers.length) this.updateFollowers(quest, watched);
     if (quest.progress > plan.steps.length) return;
     // What is carried shows in the hands of someone who is here.
     if (quest.holderId !== undefined && !players.some((p) => p.id === quest.holderId)) {
@@ -240,6 +252,18 @@ export class RealmQuests {
       quest.petAt = { ...pet.position };
       // An offered quest does not show where the pet is.
       if (quest.progress > 0) this.revision++;
+    }
+  }
+
+  private updateFollowers(quest: TrackedQuest, watched: boolean): void {
+    if (this.followers.update(quest, watched)) this.revision++;
+    const step = questStepNow(this.state(quest));
+    if (step?.do !== "home" || !this.followers.returnHome(quest)) return;
+    if (quest.got === (1 << quest.followers.length) - 1)
+      this.advance(quest, questSpotAt(quest.plan, step));
+    else {
+      this.revision++;
+      this.host.saveManager?.markMetaDirty();
     }
   }
 
@@ -409,6 +433,12 @@ export class RealmQuests {
     const { plan } = quest;
     const step = questStepNow(this.state(quest));
     if (!step || step.do === "home" || step.do === "collect") throw new Error(CHANGED);
+    if (step.do === "call" && quest.followers.length) {
+      if (!this.followers.call(quest, player)) throw new Error(TOO_FAR);
+      this.revision++;
+      this.host.saveManager?.markMetaDirty();
+      return quest.called.length === quest.followers.length;
+    }
     if (step.do === "match") return this.match(quest, player, step);
     if (step.parts) {
       this.doPart(quest, player, step);
@@ -495,9 +525,11 @@ export class RealmQuests {
     progress = 0,
     got = 0,
     thingOrder?: QuestView["thingOrder"],
+    called?: SavedQuest["called"],
   ): void {
     const { wx, wy } = plan.pet?.home ?? plan.giver;
-    this.quests.set(plan.id, {
+    const followers = (plan.followers ?? []).map((pet) => ({ plan: pet, at: pet.home }));
+    const quest: TrackedQuest = {
       plan,
       progress,
       got,
@@ -505,7 +537,13 @@ export class RealmQuests {
       led: 0,
       people: new Map(),
       petAt: { wx, wy },
-    });
+      followers,
+      called: Array.isArray(called)
+        ? [...new Set(called.filter((index) => Number.isInteger(index) && !!followers[index]))]
+        : [],
+    };
+    this.quests.set(plan.id, quest);
+    this.followers.track(quest);
     this.revision++;
   }
 

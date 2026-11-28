@@ -5,6 +5,7 @@ import type { PositionComponent } from "../../entities/Entity.js";
 import { ENTITY_FACTORIES } from "../../entities/EntityFactories.js";
 import { createProp } from "../../entities/PropFactories.js";
 import { PropManager } from "../../entities/PropManager.js";
+import { FARM_GATE } from "../../farming/FarmGate.js";
 import {
   QUEST_PICKUP_REACH,
   QUEST_REACH,
@@ -29,6 +30,8 @@ import { buriedTreasureQuest } from "./BuriedTreasureQuest.js";
 import { campfireQuest } from "./CampfireQuest.js";
 import { civicPaving } from "./CivicSites.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
+import type { Farmstead } from "./FarmsteadPlanner.js";
+import { hensOutQuest } from "./HensOutQuest.js";
 import { lakeBallQuest } from "./LakeBallQuest.js";
 import { lakeBeach } from "./LakeShore.js";
 import { lanternQuest } from "./LanternQuest.js";
@@ -150,6 +153,102 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("Hens are out at farmsteads", () => {
+  it("offers the pen's own three hens over two 7 × 7 farm owner samples", () => {
+    const totals: { seed: number; farms: number; nearTown: number; quests: number }[] = [];
+    for (const seed of SEEDS) {
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { farms, world } = (generator.terrain as NaturalStrategy).nature;
+      const sample: Farmstead[] = [];
+      for (let y = -3; y <= 3; y++)
+        for (let x = -3; x <= 3; x++)
+          for (const farm of [
+            farms.townOwner(x, y),
+            farms.owner(x, y, "east"),
+            farms.owner(x, y, "south"),
+          ])
+            if (farm) sample.push(farm);
+      let count = 0;
+      for (const farm of sample) {
+        const quest = hensOutQuest(farm, world);
+        if (!quest) continue;
+        count++;
+        const { giver } = quest;
+        const followers = required(quest.followers);
+        const gate = required(farm.props.find((p) => p.propType === FARM_GATE));
+        expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["call", "home"]);
+        expect(step(quest, 1).spot).toEqual({ who: "place", at: { wx: gate.wx, wy: gate.wy } });
+        expect(followers).toHaveLength(3);
+        expect(new Set(followers.map((hen) => hen.featureId)).size).toBe(3);
+        expectClearGround(generator, giver);
+        expectClearGround(generator, { ...giver, wx: giver.wx - 16, wy: giver.wy + 32 });
+        const generated = (actor: PositionComponent) => {
+          const cx = Math.floor(actor.wx / 256),
+            cy = Math.floor(actor.wy / 256);
+          return [generator.actors?.(cx, cy), generator.actorAdditions?.(cx, cy)];
+        };
+        expect(
+          generator.quests?.(Math.floor(giver.wx / 256), Math.floor(giver.wy / 256)),
+        ).toContainEqual(quest);
+        for (const placements of generated(giver))
+          expect(placements?.filter((a) => a.featureId === giver.featureId)).toEqual([giver]);
+        for (const hen of followers) {
+          const original = required(farm.garden.find((a) => a.featureId === hen.featureId));
+          expect(hen.returnTo).toEqual({ wx: original.wx, wy: original.wy });
+          expect(hen.yard).toEqual(original.fauna?.habitatBounds);
+          expect(hen.home.wy).toBeGreaterThan(hen.yard.maxY);
+          expect(gap(hen.home, giver)).toBeLessThan(160);
+          expectClearGround(generator, { ...original, ...hen.home });
+          for (const placements of generated(original))
+            expect(placements?.filter((a) => a.featureId === hen.featureId)).toEqual([original]);
+        }
+      }
+      totals.push({
+        seed,
+        farms: sample.length,
+        nearTown: sample.filter((farm) => farm.nearTown).length,
+        quests: count,
+      });
+    }
+    expect(totals).toEqual([
+      { seed: 2026, farms: 54, nearTown: 27, quests: 54 },
+      { seed: 42, farms: 15, nearTown: 7, quests: 15 },
+    ]);
+  }, 120_000);
+
+  it("lists the offer on a farm-only Map and skips a layout without its pen or flock", () => {
+    const world = regionalWorld(2026);
+    const { farms } = (
+      createGenerator(createDescriptor("regional", world.seed)).terrain as NaturalStrategy
+    ).nature;
+    const farm = required(farms.owner(0, 0, "south"));
+    const quest = required(hensOutQuest(farm, world));
+    const arrival = { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 };
+    const map = overviewSteps(world, {
+      bounds: {
+        minX: arrival.x - 5,
+        minY: arrival.y - 5,
+        maxX: arrival.x + 5,
+        maxY: arrival.y + 5,
+      },
+      detail: "region",
+      sampleStep: 4,
+      limits: QUERY_LIMITS,
+    });
+    let result = map.next();
+    while (!result.done) result = map.next();
+    expect(result.value.settlements).toEqual([]);
+    expect(result.value.outings).toContainEqual({
+      id: quest.id,
+      kind: "quest",
+      name: `${farm.townName} · Hens are out`,
+      arrival,
+    });
+    expect(hensOutQuest({ ...farm, props: [] }, world)).toBeUndefined();
+    expect(hensOutQuest({ ...farm, garden: [] }, world)).toBeUndefined();
+  });
+});
 
 describe("The right flower at garden parks", () => {
   it.each([

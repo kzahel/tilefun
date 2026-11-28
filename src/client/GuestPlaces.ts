@@ -1,7 +1,8 @@
 import { type FarmChoice, farmChoice, farmGateChoice } from "../farming/FarmInteraction.js";
 import { postalChoice } from "../farming/PostalInteraction.js";
 import { cssRegion, pageInset } from "../input/ViewRect.js";
-import { type QuestChoice, questChoice } from "../quests/Quest.js";
+import type { QuestChoice } from "../quests/Quest.js";
+import { questChoice } from "../quests/QuestChoices.js";
 import type { RenderRegion } from "../rendering/ViewLayout.js";
 import type { ClientSeat, SeatPrompt } from "../session/ClientSeat.js";
 import type { DeviceSession } from "../session/DeviceSession.js";

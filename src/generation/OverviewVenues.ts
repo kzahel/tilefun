@@ -3,6 +3,7 @@ import type { RailLine } from "../railway/RailwayPlanner.js";
 import type { MapDestination, OverviewResult } from "./Overview.js";
 import { constructionYard } from "./regional/ConstructionYard.js";
 import type { DenseDistrictSource } from "./regional/DenseDistrictSource.js";
+import { hensOutQuest } from "./regional/HensOutQuest.js";
 import { lakeBallQuest } from "./regional/LakeBallQuest.js";
 import { lakeOutings } from "./regional/LakeShore.js";
 import { leisureCells } from "./regional/LeisureCells.js";
@@ -73,58 +74,76 @@ export function* overviewVenues(
   return { racetracks, vehicleDepots, motocross, constructionYards };
 }
 
-/** Each town's quests as map destinations: the sidewalk in front of the neighbour
- * who asks. Listed first, so a quest is easy to find. */
-function questPlaces(
+/** Read plans lazily so a full Map does not plan the remaining venues. */
+function* questOffers(
   towns: RegionalResult["settlements"],
   districts: DenseDistrictSource,
   nature: NaturalLandscape,
   bounds: RegionalRequest["bounds"],
-  limit: number,
   railways: readonly RailLine[],
   maxOwners: number,
-): MapDestination[] {
-  const places: MapDestination[] = [];
-  const add = (townName: string, quest: QuestPlan) => {
-    const x = quest.giver.wx / 16 - 1,
-      y = quest.giver.wy / 16 + 2;
-    if (places.length < limit && intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y }))
-      places.push({
-        id: quest.id,
-        name: `${townName} · ${quest.name}`,
-        kind: "quest",
-        arrival: { x, y },
-      });
-  };
+): Generator<[string, QuestPlan]> {
   // The platform can be visible even when the town blocks are off the map.
-  for (const line of railways) {
-    if (places.length >= limit) break;
-    add(line.stations[0].town.name, suitcaseQuest(line, nature.world.seed));
-  }
+  for (const line of railways)
+    yield [line.stations[0].town.name, suitcaseQuest(line, nature.world.seed)];
+
   // A map focused on an outing can exclude its town's street grid.
   for (const { x, y } of leisureCells(bounds, REGION_SIZE, maxOwners)) {
-    if (places.length >= limit) break;
     const place = nature.outings.owner(x, y);
     if (!place) continue;
     const town = settlementForOwner(nature.world, x, y);
     const quest = planOutingQuest(place, nature.world.seed);
-    if (town && quest) add(town.name, quest);
+    if (town && quest) yield [town.name, quest];
   }
   for (const town of towns) {
-    if (places.length >= limit) break;
     const plan = districts.owner(town.owner.cx, town.owner.cy);
-    if (plan) for (const quest of planQuests(plan, nature.world.seed)) add(town.name, quest);
+    if (plan) for (const quest of planQuests(plan, nature.world.seed)) yield [town.name, quest];
+  }
+  for (const farm of nature.farms.query(bounds)) {
+    const quest = hensOutQuest(farm, nature.world);
+    if (quest) yield [farm.townName, quest];
   }
   for (const { x, y } of leisureCells(bounds, 512, maxOwners)) {
-    if (places.length >= limit) break;
     const lake = nature.lake(x, y);
     const quest = lake && lakeBallQuest(lake, nature);
-    if (quest) add("Lake landing", quest);
+    if (quest) yield ["Lake landing", quest];
   }
   for (const beach of lakeOutings(nature, bounds, maxOwners)) {
-    if (places.length >= limit) break;
     const quest = planOutingQuest(beach, nature.world.seed);
-    if (quest) add(beach.name, quest);
+    if (quest) yield [beach.name, quest];
+  }
+}
+
+/** List quests first and put each arrival on clear ground beside its giver. */
+function questPlaces(
+  request: RegionalRequest,
+  result: RegionalResult,
+  nature: NaturalLandscape,
+  districts: DenseDistrictSource,
+  limit: number,
+  railways: readonly RailLine[],
+): MapDestination[] {
+  const places: MapDestination[] = [];
+  if (limit < 1) return places;
+  const { bounds } = request;
+  for (const [name, quest] of questOffers(
+    result.settlements,
+    districts,
+    nature,
+    bounds,
+    railways,
+    request.limits.maxOwners,
+  )) {
+    const x = quest.giver.wx / 16 - 1;
+    const y = quest.giver.wy / 16 + 2;
+    if (!intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y })) continue;
+    places.push({
+      id: quest.id,
+      name: `${name} · ${quest.name}`,
+      kind: "quest",
+      arrival: { x, y },
+    });
+    if (places.length >= limit) break;
   }
   return places;
 }
@@ -139,15 +158,7 @@ export function* overviewOutings(
   const places = new Map<string, MapDestination>();
   const b = request.bounds;
   const available = request.limits.maxFeatures - result.stats.features;
-  const quests = questPlaces(
-    result.settlements,
-    districts,
-    nature,
-    b,
-    available,
-    railways,
-    request.limits.maxOwners,
-  );
+  const quests = questPlaces(request, result, nature, districts, available, railways);
   const limit = available - quests.length;
   for (const town of result.settlements) {
     if (places.size >= limit) break;

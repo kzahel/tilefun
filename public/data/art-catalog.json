@@ -11999,7 +11999,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:170"
+          "source": "src/server/RealmWildlife.ts:173"
         },
         {
           "system": "Gameplay",
@@ -12971,7 +12971,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:172"
+          "source": "src/server/RealmWildlife.ts:175"
         },
         {
           "system": "Gameplay",
@@ -13153,7 +13153,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:172"
+          "source": "src/server/RealmWildlife.ts:175"
         },
         {
           "system": "Gameplay",
@@ -33549,7 +33549,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:170"
+          "source": "src/server/RealmWildlife.ts:173"
         },
         {
           "system": "Gameplay",
@@ -40161,7 +40161,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/quests/Quest.ts:65"
+          "source": "src/quests/Quest.ts:55"
         },
         {
           "system": "Gameplay",
@@ -41559,7 +41559,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:172"
+          "source": "src/server/RealmWildlife.ts:175"
         },
         {
           "system": "Gameplay",
@@ -41745,7 +41745,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:172"
+          "source": "src/server/RealmWildlife.ts:175"
         },
         {
           "system": "Gameplay",

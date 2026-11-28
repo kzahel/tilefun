@@ -140,6 +140,7 @@ function questMarks(
       ...hearted(friend, GIVER_HEAD),
       ...brought.flatMap((entity) => hearted(entity, GIVER_HEAD)),
       ...hearted(petEntity, PET_HEAD),
+      ...(quest.followers ?? []).flatMap((follower) => hearted(find(follower.id), PET_HEAD)),
     ];
   }
   const height = step.spot === "pet" ? PET_HEAD : step.spot === "place" ? PLACE_HEAD : GIVER_HEAD;
@@ -149,8 +150,29 @@ function questMarks(
       ? { ...QUESTION, picture: questWants(quest), bubble: true as const }
       : { glyph: "?" as const, tone: "grey" as const };
   const waiting: Placed[] = giverEntity ? [[giver, reminder, false]] : [];
+  if (quest.followers && (step.do === "call" || step.do === "home")) {
+    const marks = quest.followers.flatMap((follower): Placed[] => {
+      const actor = find(follower.id);
+      if (follower.home) return [];
+      if (follower.called) return hearted(actor, PET_HEAD);
+      return [
+        [
+          over(actor, follower.at, PET_HEAD),
+          { glyph: "!", tone: "gold", picture: quest.picture },
+          true,
+        ],
+      ];
+    });
+    if (step.do === "home")
+      marks.push([
+        spot,
+        { ...QUESTION, ...(step.destination ? { picture: step.destination } : {}) },
+        true,
+      ]);
+    return [...waiting, ...marks];
+  }
   if (step.parts) return [...waiting, ...partMarks(quest, step, find, alpha)];
-  return stepMarks(quest, step, spot, giver, waiting, hearted(petEntity, PET_HEAD));
+  return stepMarks(quest, step, spot, waiting, hearted(petEntity, PET_HEAD));
 }
 
 /** A list's marks: one for each part still to do, wherever it is, each with
@@ -185,7 +207,6 @@ function stepMarks(
   quest: QuestView,
   step: QuestStepView,
   spot: Anchor,
-  giver: Anchor,
   waiting: Placed[],
   heart: Placed[],
 ): Placed[] {
@@ -237,7 +258,7 @@ function stepMarks(
       ];
     case "home":
       // A found pet goes home with a heart overhead.
-      return [[giver, { glyph: "?", tone: "gold" }, true], ...heart];
+      return [[spot, QUESTION, true], ...heart];
   }
 }
 

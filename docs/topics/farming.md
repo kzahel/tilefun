@@ -42,6 +42,9 @@ Use **E**, controller **Y**, or the on-screen action in Play.
   chicken pen sign defines the breeding yard. For a custom yard, put the sign
   near the middle of the south edge. Its area measures 136 × 112 world pixels
   and extends 96 pixels north of the sign.
+- At farms offering [Hens are out](quests.md#hens-are-out), the three hens
+  start on the grass south of the pen. Call them and lead them through the
+  gate to restore the flock. The rooster stays inside during the quest.
 - Visiting the pen starts the hens' laying timers. A hen lays its first egg
   after about 20 seconds and can lay again after another 55 seconds. A pen
   holds up to four unbroken eggs at a time.

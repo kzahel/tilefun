@@ -25,6 +25,7 @@ const FRESH_START = 48;
 /** One pet's walk: who it follows and how it is getting on. */
 interface Lead {
   leader: number;
+  target: number;
   at: PositionComponent;
   stalled: number;
   /** Seconds left of stepping around something, to `side` of the way to the leader. */
@@ -41,6 +42,28 @@ function canLead(pet: Entity, player: Entity, range: number): boolean {
     player.parentId === undefined &&
     Math.abs((player.wz ?? 0) - (pet.wz ?? 0)) < 8 &&
     gap(pet.position, player.position) <= range
+  );
+}
+
+function leadingPlayer(pet: Entity, players: readonly Entity[], previous: number) {
+  const current = players.find((player) => player.id === previous && canLead(pet, player, RETAIN));
+  if (current) return current;
+  let closest: Entity | undefined;
+  let distance = ACQUIRE;
+  for (const player of players) {
+    if (!canLead(pet, player, distance)) continue;
+    closest = player;
+    distance = gap(pet.position, player.position);
+  }
+  return closest;
+}
+
+/** Join the tail of this player's line, leaving other players' lines intact. */
+function followTarget(pet: Entity, leader: Entity, ahead?: readonly Entity[]) {
+  return (
+    ahead?.find(
+      (animal) => leads.get(animal)?.leader === leader.id && canLead(pet, animal, RETAIN),
+    ) ?? leader
   );
 }
 
@@ -158,45 +181,50 @@ export function leadPet(
   environment: WildlifeEnvironment,
   cancelWork: () => void,
   dt = 1 / 60,
+  ahead?: readonly Entity[],
 ): boolean {
   const ai = pet.fauna;
   if (!ai || pet.wanderAI?.state === "ridden") return false;
   let lead = leads.get(pet);
   if (!lead) {
     cancelWork();
-    lead = { leader: -1, at: { ...pet.position }, stalled: 0, detour: 0, side: 1, tries: 0 };
+    lead = {
+      leader: -1,
+      target: -1,
+      at: { ...pet.position },
+      stalled: 0,
+      detour: 0,
+      side: 1,
+      tries: 0,
+    };
     leads.set(pet, lead);
   }
-  const previous = lead.leader;
-  let leader = players.find((player) => player.id === previous && canLead(pet, player, RETAIN));
-  if (!leader) {
-    let distance = ACQUIRE;
-    for (const player of players) {
-      if (!canLead(pet, player, distance)) continue;
-      leader = player;
-      distance = gap(pet.position, player.position);
-    }
-  }
+  const leader = leadingPlayer(pet, players, lead.leader);
   if (ai.alarmFrom || ai.state === "startle" || ai.state === "flee" || ai.state === "recover") {
     delete ai.alarmFrom;
     settleFauna(pet);
   }
-  if (leader) lead.leader = leader.id;
-  const point = leader && nextStep(pet, leader, lead, environment, dt);
-  if (!leader || !point) {
-    if (!leader) {
-      lead.stalled = lead.detour = lead.tries = 0;
-      delete lead.gaveUp;
-    }
+  if (leader || ahead) lead.leader = leader?.id ?? -1;
+  const target = leader && followTarget(pet, leader, ahead);
+  const targetId = target?.id ?? -1;
+  if (targetId !== lead.target) {
+    lead.target = targetId;
+    lead.stalled = lead.detour = lead.tries = 0;
+    delete lead.gaveUp;
+  }
+  const point = target && nextStep(pet, target, lead, environment, dt);
+  if (!target || !point) {
     // Waiting: stay put, and make this the place ordinary life resumes from.
     if (ai.motion || ai.state !== "rest") settleFauna(pet);
-    ai.home = ai.shelter = { ...pet.position };
-    delete ai.habitatBounds;
-    delete ai.groupId;
+    if (!ahead) {
+      ai.home = ai.shelter = { ...pet.position };
+      delete ai.habitatBounds;
+      delete ai.groupId;
+    }
     ai.timer = 1;
     return true;
   }
-  const speed = gap(pet.position, leader.position) > FOLLOW_GAP + STEP * 1.5 ? CATCH_UP : WALK;
+  const speed = gap(pet.position, target.position) > FOLLOW_GAP + STEP * 1.5 ? CATCH_UP : WALK;
   // One continuous walk: the clip clock keeps running while the target moves ahead.
   // It wraps on the walk cycle, well inside the replicated 16-bit phase.
   const walk = faunaProfile(pet.type)?.clips[1];
@@ -217,8 +245,9 @@ export function leadPet(
 }
 
 /** A quest pet's part now (`RealmQuests.petRole`). */
-type PetRole =
-  | { part: "led" | "sought" }
+export type PetRole =
+  | { part: "sought" }
+  | { part: "led"; ahead?: readonly Entity[] }
   | { part: "treed"; tree: PositionComponent; down: boolean };
 
 /**
@@ -237,7 +266,7 @@ export function tendQuestPet(
   landed: () => void,
   dt?: number,
 ): boolean {
-  if (role?.part === "led") return leadPet(pet, players, environment, cancelWork, dt);
+  if (role?.part === "led") return leadPet(pet, players, environment, cancelWork, dt, role.ahead);
   if (role?.part === "treed")
     return tendTreedPet(pet, role.tree, role.down, environment, cancelWork, landed, dt);
   const ai = pet.fauna;
@@ -253,6 +282,7 @@ export function releasePet(
   pet: Entity,
   home: PositionComponent,
   yard?: { minX: number; minY: number; maxX: number; maxY: number },
+  group?: string,
 ): void {
   leads.delete(pet);
   const ai = pet.fauna,
@@ -263,7 +293,8 @@ export function releasePet(
   ai.shelter = { ...home };
   if (yard) ai.habitatBounds = { ...yard };
   else delete ai.habitatBounds;
-  delete ai.groupId;
+  if (group) ai.groupId = group;
+  else delete ai.groupId;
   if (gap(pet.position, home) < 4 || pet.wanderAI?.state === "ridden") return;
   // An ordinary walk: collision owns the pose, and the walk ends where it must.
   ai.state = "travel";

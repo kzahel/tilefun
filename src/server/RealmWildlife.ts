@@ -56,6 +56,7 @@ export function createRealmWorkContext(
     return true;
   };
   const wildlifeEnvironment: WildlifeEnvironment = {
+    protectsPrey: (animal) => realm.quests.protectsPet(animal),
     huntCandidates: (hunter, radius) =>
       realm.entityManager.spatialHash
         .queryRange(
@@ -68,10 +69,12 @@ export function createRealmWorkContext(
           (e) =>
             entityTickDts.has(e) &&
             !e.workItem &&
+            !realm.quests.protectsPet(e) &&
             Math.hypot(e.position.wx - hunter.position.wx, e.position.wy - hunter.position.wy) <=
               radius,
         ),
     lureChicken: (hen) =>
+      !realm.quests.protectsPet(hen) &&
       lureChicken(
         hen,
         carriers,

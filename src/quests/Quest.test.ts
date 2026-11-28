@@ -10,7 +10,6 @@ import {
   questBitCount,
   questBitSpots,
   questCarried,
-  questChoice,
   questDone,
   questGot,
   questHolding,
@@ -20,6 +19,7 @@ import {
   questStepNow,
   questWants,
 } from "./Quest.js";
+import { questChoice } from "./QuestChoices.js";
 
 const player = (): Entity => ({ ...createPlayer(100, 100), id: 1 });
 const giver: Entity = { ...createPerson1(120, 100), id: 2 };

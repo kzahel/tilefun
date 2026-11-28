@@ -6,11 +6,11 @@ import {
   type QuestView,
   questBitCount,
   questBitSpots,
-  questChoice,
   questDone,
   questGot,
   questStepNow,
 } from "../quests/Quest.js";
+import { questChoice } from "../quests/QuestChoices.js";
 import { projectWorld } from "../rendering/Projection.js";
 import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
@@ -155,6 +155,12 @@ function speak(text: string): void {
   speechSynthesis.speak(utterance);
 }
 
+function completionSpots(quest: QuestView, step: QuestView["steps"][number] | undefined) {
+  if (!step) return [];
+  if (step.do === "home" && quest.followers) return quest.followers.map(({ at }) => at);
+  return questBitSpots(step, quest.spread);
+}
+
 /**
  * Play's quest presentation: sounds and a spoken line when a quest moves on, the
  * lost pet's calls, and each view's markers and tracker chip.
@@ -164,6 +170,7 @@ class QuestPlay {
   private readonly got = new Map<string, number>();
   /** Each quest's friends walking along, to greet one who has just been called. */
   private readonly led = new Map<string, number>();
+  private readonly followerCalls = new Map<string, number>();
   private readonly misses = new Map<string, { revision: number; from: number }>();
   private bursts: { at: PositionComponent; from: number; effect?: QuestBurst["effect"] }[] = [];
   private thanks: { quest: QuestView; until: number } | undefined;
@@ -193,6 +200,10 @@ class QuestPlay {
     for (const quest of quests) {
       const waiting = questStepNow(quest)?.do === "call" || (quest.pet?.treed && !questDone(quest));
       if (waiting && quest.pet?.id !== undefined) gc.audioManager.hurryAnimalCall(quest.pet.id);
+      if (waiting)
+        for (const follower of quest.followers ?? [])
+          if (!follower.called && follower.id !== undefined)
+            gc.audioManager.hurryAnimalCall(follower.id);
     }
   }
 
@@ -202,13 +213,13 @@ class QuestPlay {
     if (!quests.length) {
       this.progress.clear();
       this.misses.clear();
+      this.followerCalls.clear();
     }
     this.bursts = this.bursts.filter(({ from }) => gc.time.elapsed < from + BURST_SECONDS);
     for (const quest of quests) {
       const before = this.progress.get(quest.id);
       const had = this.got.get(quest.id) ?? 0;
-      const called = (quest.led ?? 0) & ~(this.led.get(quest.id) ?? 0);
-      this.led.set(quest.id, quest.led ?? 0);
+      this.noticeCalls(gc, quest, before);
       this.progress.set(quest.id, quest.progress);
       this.got.set(quest.id, quest.got ?? 0);
       if (before === undefined) {
@@ -216,14 +227,25 @@ class QuestPlay {
         continue;
       }
       const moved = quest.progress > before;
-      if (called) {
-        if (!quest.feedback?.quiet) chime(gc, CHIMES.have);
-        speak("I'm coming!");
-      }
       if (quest.feedback?.quiet) quietNotes(gc, quest, before, had);
       else this.pop(gc, quest, before, had, moved);
       if (moved) this.stepStarted(gc, quest);
       this.retry(gc, quest, true);
+    }
+  }
+
+  private noticeCalls(gc: GameContext, quest: QuestView, before: number | undefined): void {
+    const called = (quest.led ?? 0) & ~(this.led.get(quest.id) ?? 0);
+    const calls = quest.followers?.filter((follower) => follower.called).length ?? 0;
+    const previousCalls = this.followerCalls.get(quest.id) ?? 0;
+    this.led.set(quest.id, quest.led ?? 0);
+    if (quest.followers) this.followerCalls.set(quest.id, calls);
+    if (before === undefined) return;
+    if (calls > previousCalls && quest.progress === before)
+      chime(gc, [CHIMES.one[calls - 1] ?? 1.5]);
+    if (called) {
+      if (!quest.feedback?.quiet) chime(gc, CHIMES.have);
+      speak("I'm coming!");
     }
   }
 
@@ -260,7 +282,8 @@ class QuestPlay {
       step?.do === "take" || step?.do === "call" || step?.do === "collect" || step?.do === "match";
     if (!quest.feedback?.quiet) chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
     // A found pet has just been called; every other step says its line.
-    if (step?.do !== "home") speak(step?.line ?? quest.feedback?.thanks ?? QUEST_THANKS);
+    if (step?.do !== "home" || quest.followers)
+      speak(step?.line ?? quest.feedback?.thanks ?? QUEST_THANKS);
     if (!step) this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
   }
 
@@ -268,7 +291,7 @@ class QuestPlay {
    * way, all of them once the quest has moved past it. */
   private pop(gc: GameContext, quest: QuestView, before: number, had: number, moved: boolean) {
     const step = quest.steps[before - 1];
-    const things = step ? questBitSpots(step, quest.spread) : [];
+    const things = completionSpots(quest, step);
     let count = 0;
     let popped = false;
     for (const [i, at] of things.entries()) {

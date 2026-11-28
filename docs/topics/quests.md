@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, and The right flower at garden parks. Owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, and Hens are out at farmsteads. Owner play review pending.
 Updated: 2026-12-18.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -33,6 +33,8 @@ Buried treasure is planned at all four town beaches in that sample and at all
 six lake beaches across the corresponding seven-by-seven lake-owner samples.
 Ball on the water is planned at the northern landing of all six of those lakes.
 The right flower is planned at all 20 garden parks in the same 54-town sample.
+Hens are out is planned at all 69 farmsteads across the two seven-by-seven
+owner samples, including 34 on town outskirts and 35 along inter-town roads.
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -409,6 +411,35 @@ flowers, the gardener, the pot and the Map arrival. Paths between the flowers
 and the gardener are checked against the outing's props. The matching
 silhouettes carry the clue independently of colour or reading.
 
+## Hens are out
+
+Find **Town · Hens are out** on the Map. The farmer stands on the grass just
+south of the pen. Three Buff hens peck around nearby while the rooster stays
+inside.
+
+1. **Help.** “My hens got out!” The farmer's bubble and Help prompt show
+   a Buff hen. Accepting starts “Call my three hens!” and puts a gold
+   exclamation mark over each hen.
+2. **Call.** Walk up to each hen in any order and press **Call** with
+   Interact (E, controller Y, or a tap). The hen's mark becomes a heart and
+   its picture on the chip brightens with a chime. Called hens walk in a
+   line behind a player. If they fall behind, they wait and rejoin a nearby
+   walker without another call. Co-op players can call and lead the hens.
+3. **Home.** “Open the gate and bring them home!” Use the usual **Open gate**
+   prompt and walk through the south entrance far enough for the line to
+   follow. A gold question mark points at the gate. Each hen that goes
+   inside settles into the pen and fills in its picture on the chip.
+   After the third, five gems fan out from the entrance, the offer leaves
+   the Map, and the farmer says “They're home! Thank you!”
+
+The farm's generated hens keep their identities, original spawn records,
+random streams and flock membership. Authority moves them to a dry search
+yard while the quest is offered, then restores each bird's pen habitat as
+it returns. A saved deletion supplies an independent Buff hen for that one
+slot through ordinary actor persistence. The original deletion stays intact.
+The hens are protected from traffic and predation until the round-up ends.
+Afterwards the returned hens forage and lay eggs in their pen as usual.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each offer can be completed once, and
@@ -436,10 +467,10 @@ have two people with different quests.
   | Verb | What happens | Mark |
   | --- | --- | --- |
   | `take` | a person hands something over | gold `!` over them |
-  | `call` | the quest's pet is called and follows | gold `!` over it |
+  | `call` | the quest's pets are called and follow | gold `!` over each |
   | `give` | what is carried goes to a person | gold `?` over them |
   | `use` | what is carried is used at a place | gold `?` at the place |
-  | `home` | the pet is walked to the giver; no button | gold `?` over the giver |
+  | `home` | the pets are walked to their destination; no button | gold `?` at the destination |
   | `collect` | several things are walked over; no button | each thing on a gold ring |
   | `gather` | a list of parts in any order, each done its own way | one mark per part still to do, each with its picture |
   | `match` | press beside the pictured thing that matches the request | all options on gold rings and the wanted picture in the giver's near bubble and chip |
@@ -454,12 +485,12 @@ have two people with different quests.
   Mail round is one `use` at three mailboxes with letters handed over on accepting,
   Forgotten suitcase is one `give` with the suitcase handed over on accepting,
   Campfire is `collect, use`, Buried treasure is one `use` with three things
-  and a stick, Ball on the water is `collect, give`, and The right flower is
-  `match, give`.
+  and a stick, Ball on the water is `collect, give`, The right flower is
+  `match, give`, and Hens are out is `call, home` with three followers.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `teddy-clinic`, `mail-round`,
-  `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`) only labels the formula a
+  `suitcase`, `campfire`, `buried-treasure`, `lake-ball`, `right-flower`, `hens-out`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -526,6 +557,16 @@ have two people with different quests.
   actors are not simulated. An arrived friend's route becomes one point beside
   the spread, so ordinary actor residency keeps them there; one found away
   from it later is put back while a player is within 640 pixels of the spread.
+- **A plan can call several fauna followers.** Each plan entry identifies
+  a generated actor, an outdoor search yard and its return yard. On `call`,
+  the nearest reachable uncalled actor starts following. The saved `called`
+  list records call order and the `home` step's `got` bits record arrivals.
+  A following animal uses ordinary fauna motion and walks toward the last
+  called animal ahead of it that is following the same player. If it loses
+  its player it waits, ready to join another walker. Entering its yard
+  releases that animal from the line to its durable habitat. The last
+  arrival completes the step at its planned place. Each follower's last
+  position, resident id and called/home flags are in `sync-quests`.
 - **A spread is drawn quest state.** The blanket is a picture on the ground
   from the offer on, and laid once the quest is done, for good.
 - **Things on the ground are quest state, not entities.** They are drawn from
@@ -553,7 +594,7 @@ have two people with different quests.
 - **Authority owns progress.** A request names its quest (`quest-accept` or
   `quest-step` with `questId`); `RealmQuests` rechecks reach and progress for
   every one. Progress is saved in the outdoor realm's meta (`SavedMeta.quests`,
-  `{ progress, cx, cy, got?, thingOrder? }`), keyed by quest id with the giver's chunk; an absent
+  `{ progress, cx, cy, got?, thingOrder?, called? }`), keyed by quest id with the giver's chunk; an absent
   quest is still on offer. Saves from before the step list (a `stage` name) are
   not read: those quests are on offer again.
 - **Plans come from the generator.** `WorldGenerator.quests(cx, cy)` names the
@@ -573,6 +614,8 @@ have two people with different quests.
   An outing offer is read from its settlement or lake leisure owner and belongs
   to the giver's chunk. Targets may lie across chunk seams. Map queries can
   name the town even when the visible area covers only its outing.
+  A farm offer uses the same giver-chunk rule and shares the farm planner
+  with the Map. Its follower records retain their original farm owner chunks.
 - **Replication is one message.** `sync-quests` carries every known quest whole
   whenever one changes, applied in order with the stream's other sync messages
   by game and lab replicas alike. Actor ids are included only while those actors
@@ -592,8 +635,8 @@ have two people with different quests.
 
 - `quests/Quest.ts`: verbs, the plan and view shapes, progress helpers
   (`questStepNow`, `questCarried`, `questHolding`, `questWants`, a list's
-  `questPartBits` and `questPartDone`) and `questChoice`. `QuestItems.ts`
-  lists the item pictures and tool names.
+  `questPartBits` and `questPartDone`). `QuestChoices.ts` selects prompts for
+  each player. `QuestItems.ts` lists the item pictures and tool names.
 - `generation/regional/TownQuests.ts`: a town's plans and their words
   (`ParkQuests.ts`: the easy quests and their park plots; `PicnicQuest.ts`:
   the picnic's blanket, apples, keeper and friend; `PlantTreeQuest.ts`: nursery
@@ -628,6 +671,12 @@ have two people with different quests.
   walking space and seeds the requested flower. It uses the same outing
   routes for chunk discovery, actor additions and the Map. Canvas silhouettes
   for each flower and its potted form are in `ui/QuestFlowerArt.ts`.
+- `generation/regional/HensOutQuest.ts` finds the pen gate and three Buff
+  hens and checks the grass around the southern approach. The giver streams
+  through `Generator.ts` and the offer is listed by `OverviewVenues.ts`.
+  `server/QuestFollowers.ts` manages the followers' call order, protection,
+  yard arrivals and saved replacements. `PetLead.ts` handles the line and
+  waits. `ui/QuestHenArt.ts` draws the hen and pen signs on the canvas.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.
   `server/RealmQuestView.ts` builds the replicated views.
@@ -648,7 +697,7 @@ have two people with different quests.
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
   `greet`, `collect`, `tend`, `clear`, `picnic`, `plant-tree`, `light-lanterns`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure` or
-  `lake-ball`, `right-flower`). When it stops early it
+  `lake-ball`, `right-flower` or `hens-out`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -810,6 +859,16 @@ have two people with different quests.
   and input tests passed, along with typecheck, changed-file Biome and both
   inventory generators. The code-health ratchet still reports four
   pre-existing diagnostics in files outside this change.
+- Hens are out was played by keyboard from the Map to the pen at Fernstead
+  (seed 2026) in bundled Chromium. The captures show the three gold marks,
+  canvas Call prompt, pen gate, filled chip and gems. All four lines reached
+  speech synthesis, the completed offer left the Map, and the run had no page
+  errors or missing responses. Generator tests cover 69 of 69 sampled farmsteads,
+  clear positions, unchanged hen placements and a farm-only Map. Real server
+  tests cover out-of-turn and distant requests, a second seat calling, waiting
+  when left behind, a single reward, reopening during and after the quest,
+  and a durable replacement for a deleted original. All 775 focused tests,
+  typecheck, changed-file Biome and both inventory generators passed.
 
 ## Gaps and next work
 
@@ -852,6 +911,8 @@ have two people with different quests.
   Physical controller, touch and audible feedback await hands-on review.
 - **The right flower** uses the top-down overlay for flowers, rings, wobble
   and pot. First-person and headset views show the chip and prompt. Physical
+  controller, touch, audible feedback and child play review remain open.
+- **Hens are out** draws the hen and gate marks in top-down play. Physical
   controller, touch, audible feedback and child play review remain open.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
