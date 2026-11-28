@@ -35,7 +35,8 @@ import type { VehicleDepot } from "./regional/VehicleDepotPlanner.js";
 import { type RegionalWorld, regionalWorld, validateWorld } from "./regional/WorldDescriptor.js";
 
 export type MapDestination = Omit<LeisureDestination, "kind"> & {
-  kind: LeisureDestination["kind"] | CivicKind;
+  /** `quest`: a town's quest giver; the id is the quest's. */
+  kind: LeisureDestination["kind"] | CivicKind | "quest";
 };
 
 export type OverviewResult = Omit<RegionalResult, "world"> & {

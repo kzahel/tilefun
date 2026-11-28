@@ -23,8 +23,11 @@ const PET_MOVED = 24;
 const GEM_SPEED = 70;
 const GEM_OFFSET = 10;
 
-/** Chunks around each player whose givers are known: a little past streaming range. */
-const DISCOVER_CHUNKS = 5;
+/** Chunks around each player whose givers are known: past the range an offer
+ * points itself out from (`OFFER_RANGE` in the markers). */
+const DISCOVER_CHUNKS = 13;
+/** Offers are looked for on every fourth update: about once a second. */
+const DISCOVER_EVERY = 4;
 
 /** What quests need of their realm; read on use, so a reloaded world is seen. */
 interface QuestHost {
@@ -61,6 +64,7 @@ export class RealmQuests {
   private readonly quests = new Map<string, Tracked>();
   /** Stable identities of found pets that are following someone home. */
   private readonly led = new Set<string>();
+  private updates = 0;
 
   /** `plansAt` reads the realm's current generator. */
   constructor(
@@ -121,7 +125,8 @@ export class RealmQuests {
   /** Offer quests near players, resolve resident actors and finish quests whose pet is home. */
   update(players: readonly Entity[]): void {
     if (this.host.interior) return;
-    for (const { position } of players) this.discover(position);
+    if (this.updates++ % DISCOVER_EVERY === 0)
+      for (const { position } of players) this.discover(position);
     for (const quest of this.quests.values())
       if (quest.stage !== "done") this.follow(quest, players);
   }

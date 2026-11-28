@@ -7,25 +7,30 @@ import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock, DistrictLot } from "./DistrictPlan.js";
 import { inActorChunk } from "./OutingRealization.js";
 import type { Point } from "./RegionalPlanner.js";
-import { regionalStart } from "./RegionalSpawn.js";
 import { settlementPets } from "./SettlementPets.js";
-import type { RegionalWorld } from "./WorldDescriptor.js";
 
 const PEOPLE = 20;
 
-/** Quests by the chunk their giver stands in: one lost pet in the starting town. */
-export function startTownQuests(
-  world: RegionalWorld,
+/** Quests by the chunk their giver stands in: every town with a home and a park
+ * dog has one lost pet. */
+export function townQuests(
   districts: DenseDistrictSource,
+  seed: number,
 ): (cx: number, cy: number) => QuestPlan[] {
-  let quest: QuestPlan | null | undefined;
+  // District plans are held in the source's bounded memory; a replanned town replans its quest.
+  const planned = new WeakMap<DenseDistrictPlan, QuestPlan | null>();
   return (cx, cy) => {
-    if (quest === undefined) {
-      const start = regionalStart(world);
-      const town = districts.at(start.x, start.y);
-      quest = (town && lostPetQuest(town, world.seed)) ?? null;
+    const quests: QuestPlan[] = [];
+    const chunk = { minX: cx * 16, minY: cy * 16, maxX: (cx + 1) * 16, maxY: (cy + 1) * 16 };
+    for (const town of districts.query(chunk)) {
+      let quest = planned.get(town);
+      if (quest === undefined) {
+        quest = lostPetQuest(town, seed) ?? null;
+        planned.set(town, quest);
+      }
+      if (quest && inActorChunk(cx, cy)(quest.giver)) quests.push(quest);
     }
-    return quest && inActorChunk(cx, cy)(quest.giver) ? [quest] : [];
+    return quests;
   };
 }
 
@@ -52,17 +57,33 @@ function frontPaths(plan: DenseDistrictPlan): FrontPath[] {
   return paths;
 }
 
-/** The corner route from a home's front path to a pet in a park: along the
- * home's sidewalk, then the sidewalk beside the park, never across a block. */
+/** A block's sidewalk runs this far outside its bounds. */
+const KERB = 1.5;
+/** Two sidewalk rows this close face each other across one street. */
+const ACROSS_STREET = 24;
+
+/**
+ * The corner route from a home's front path to a pet in a park, on sidewalks
+ * all the way: along the home's own sidewalk, down the side street beside the
+ * park, along the park's edge and in. Blocks in a row share their sidewalk row
+ * and blocks in a column share their side streets, so no leg enters a block.
+ */
 function sidewalkTrail(stand: Point, home: DistrictBlock, park: DistrictBlock, pet: Point) {
-  const rowY = home.bounds.maxY + 1.5;
-  const sideX =
-    stand.x < park.bounds.minX
-      ? park.bounds.minX - 1.5
-      : stand.x > park.bounds.maxX
-        ? park.bounds.maxX + 1.5
-        : pet.x;
-  return [stand, { x: stand.x, y: rowY }, { x: sideX, y: rowY }, { x: sideX, y: pet.y }, pet]
+  const row = home.bounds.maxY + KERB;
+  const edge = row < park.bounds.minY ? park.bounds.minY - KERB : park.bounds.maxY + KERB;
+  const west = park.bounds.minX - KERB,
+    east = park.bounds.maxX + KERB;
+  const side = Math.abs(stand.x - west) <= Math.abs(stand.x - east) ? west : east;
+  const way =
+    Math.abs(edge - row) <= ACROSS_STREET
+      ? // The park is across the home's own street.
+        [{ x: pet.x, y: row }]
+      : [
+          { x: side, y: row },
+          { x: side, y: edge },
+          { x: pet.x, y: edge },
+        ];
+  return [stand, { x: stand.x, y: row }, ...way, pet]
     .filter((p, i, all) => i === 0 || p.x !== all[i - 1]?.x || p.y !== all[i - 1]?.y)
     .map((p) => ({ wx: p.x * 16, wy: p.y * 16 }));
 }

@@ -63,8 +63,8 @@ describe("a found pet following a player", () => {
   it("sits where it was left behind, then rejoins whoever comes back for it", () => {
     const { pet, player } = scene();
     step(pet, [player]);
-    // A sprint outruns the dog.
-    expect(stroll(pet, player, { wx: 1200, wy: 0 }, 128)).toBeGreaterThan(176);
+    // A bicycle's pace outruns the dog.
+    expect(stroll(pet, player, { wx: 1200, wy: 0 }, 220)).toBeGreaterThan(240);
     for (let i = 0; i < 60; i++) step(pet, [player]);
     const waiting = { ...pet.position };
     expect(pet.fauna?.state).toBe("rest");
@@ -92,20 +92,50 @@ describe("a found pet following a player", () => {
     expect(pet.fauna?.state).toBe("travel");
   });
 
-  it("takes the clear axis around a corner and waits at a wall", () => {
+  it("takes the clear axis around a corner, looks for a way past a wall, then waits", () => {
     const { pet, player } = scene();
     // A wall across the diagonal: only the row y = 0 is open.
     const corridor: WildlifeEnvironment = { ...open, canOccupy: (_, p) => Math.abs(p.wy) < 1 };
     step(pet, [player], corridor);
     player.position = { wx: 120, wy: 120 };
-    for (let i = 0; i < 600; i++) step(pet, [player], corridor);
-    // It went along the wall to the leader's column and waits there, without pacing.
-    expect(pet.position.wy).toBe(0);
-    expect(pet.position.wx).toBeCloseTo(120, 0);
+    let reach = 0;
+    for (let i = 0; i < 1800; i++) {
+      step(pet, [player], corridor);
+      reach = Math.max(reach, Math.abs(pet.position.wx - 120));
+    }
+    // It went along the wall to the leader's column, paced either way for a gap,
+    // and then sat down there instead of pacing for ever.
+    expect(Math.abs(pet.position.wy)).toBeLessThan(1);
+    expect(reach).toBeGreaterThan(40);
     expect(pet.fauna?.state).toBe("rest");
     const waiting = { ...pet.position };
-    for (let i = 0; i < 120; i++) step(pet, [player], corridor);
+    for (let i = 0; i < 300; i++) step(pet, [player], corridor);
     expect(pet.position).toEqual(waiting);
+    // The leader moves on: the dog tries again.
+    player.position = { wx: 260, wy: 120 };
+    for (let i = 0; i < 120; i++) step(pet, [player], corridor);
+    expect(pet.position.wx).toBeGreaterThan(waiting.wx + 60);
+  });
+
+  it("steps around something in its way that the planner cannot see", () => {
+    const { pet, player } = scene();
+    step(pet, [player]);
+    player.position = { wx: 0, wy: -150 };
+    // A post the planner calls clear, as a climbable prop or another body is.
+    const post = { wx: 0, wy: -60 };
+    for (let i = 0; i < 900; i++) {
+      const before = { ...pet.position };
+      leadPet(pet, [player], open, () => {}, DT);
+      prepareFaunaTravel(pet, DT);
+      pet.position.wx += (pet.motionIntent?.vx ?? 0) * DT;
+      pet.position.wy += (pet.motionIntent?.vy ?? 0) * DT;
+      // Physics, not the planner, keeps the pet out of the post.
+      if (Math.abs(pet.position.wx - post.wx) < 14 && Math.abs(pet.position.wy - post.wy) < 10)
+        pet.position = before;
+      const motion = pet.fauna?.motion;
+      if (motion && motion.elapsed >= motion.duration) settleFauna(pet);
+    }
+    expect(gap(pet.position, player.position)).toBeLessThan(30);
   });
 
   it("a sought pet holds still for someone walking up, and otherwise lives as usual", () => {

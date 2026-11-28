@@ -94,6 +94,38 @@ Owner: [quests](../topics/quests.md).
   those paths share the place-prompt code that the unit tests cover.
 - Only seed 1 was played in a browser.
 
+## Follow-up, same day: a quest in every town
+
+Owner report after the first commit: the quest could not be found. Request: put
+it in every town so it is easy to find and can be play tested.
+
+- **Cause.** The first slice placed the quest in the town `regionalStart`
+  names, but a new world starts at `railways.start()` (a station town) and only
+  falls back to `regionalStart`. The first browser check arrived at the quest's
+  own coordinates, so it never showed this.
+- **Every town.** `townQuests` plans one quest per town (329 of 329 towns over
+  five seeds have a home with a front path and a park dog). Quest ids are per
+  town; saved progress is per quest as before.
+- **On the Map.** Each town's quest is a map destination, listed first as
+  "*Town* · Lost dog" with a ❗. Travel arrives on the sidewalk in front of the
+  neighbour. Finished quests are filtered out with the replica's quest list.
+- **Seen from the start.** Offers point themselves out from 3,200 world pixels
+  (was 1,400), and authority looks for plans 13 chunks around each player, once
+  a second.
+- **Trail fix.** The first route stayed on sidewalks only for the layouts
+  tested. In another town it ran through a greenhouse. The route now goes along
+  the home's sidewalk, the side street beside the park and the park's edge, and
+  the test checks every town in two regions (54 towns).
+- **Stuck dog fix.** A led dog wedged against a park climbing arch, which the
+  planner calls passable. A pet that makes no headway now sidesteps, longer each
+  time and then to the other side, and after six tries waits until its leader
+  moves on. It also joins from 96 px and stays out to 240 px.
+- **Validation.** `RealmQuests.test.ts` now starts where a new world starts, on
+  seeds 1 and 42, travels as the Map does and requires the dog to stay within
+  120 px all the way home. `scripts/quests/capture.mjs` now starts a new world,
+  opens the Map, travels by the quest's entry and plays it; it completed on
+  seeds 1, 42 and 2026 with no page errors.
+
 ## Remaining
 
 See [quests](../topics/quests.md#gaps-and-next-work).

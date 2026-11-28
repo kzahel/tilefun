@@ -9,7 +9,7 @@ import { gap } from "../shared/gap.js";
  * buttons along the bottom. */
 const INSET = { side: 34, top: 84, bottom: 132 } as const;
 /** A quest on offer points itself out from this far away. */
-const OFFER_RANGE = 1400;
+const OFFER_RANGE = 3200;
 /** Close to a giver, the ! opens into a picture of what is lost. */
 const BUBBLE_RANGE = 110;
 const PAW_SPACING = 26;

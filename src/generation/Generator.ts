@@ -9,7 +9,7 @@ import {
   landscapeProfile,
 } from "./regional/NaturalLandscape.js";
 import { NaturalStrategy } from "./regional/NaturalStrategy.js";
-import { startTownQuests } from "./regional/TownQuests.js";
+import { townQuests } from "./regional/TownQuests.js";
 import { regionalWorld } from "./regional/WorldDescriptor.js";
 import { generateStructuresForChunk, type StructurePlacement } from "./StructureGenerator.js";
 import type { TerrainStrategy } from "./TerrainStrategy.js";
@@ -73,7 +73,7 @@ export function createGenerator(
     case "regional": {
       const world = regionalWorld(descriptor.seed);
       const terrain = new NaturalStrategy(world, landscape ?? DEFAULT_LANDSCAPE_PROFILE);
-      const quests = startTownQuests(world, terrain.districts);
+      const quests = townQuests(terrain.districts, world.seed);
       const givers = (cx: number, cy: number) => quests(cx, cy).map((quest) => quest.giver);
       return {
         descriptor,

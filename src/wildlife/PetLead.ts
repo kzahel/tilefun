@@ -5,14 +5,35 @@ import { restoreFaunaPose, settleFauna } from "./faunaInteractions.js";
 import type { WildlifeEnvironment } from "./WildlifeEnvironment.js";
 
 /** A found pet joins a walker this close, and stays with them out to `RETAIN`. */
-const ACQUIRE = 72;
-const RETAIN = 176;
+const ACQUIRE = 96;
+const RETAIN = 240;
 const FOLLOW_GAP = 22;
 const STEP = 24;
 /** Keeps pace with a walking player (64 px/s) and closes a gap behind one. */
 const WALK = 68;
 const CATCH_UP = 112;
-const leaders = new WeakMap<Entity, number>();
+/** Seconds without progress toward a leader before the pet steps around. */
+const STALL = 0.3;
+/** Seconds of a first sidestep; each further try in a row is longer. */
+const DETOUR = 0.45;
+/** Sidesteps in a row before the pet gives up and waits for its leader to move. */
+const TRIES = 6;
+/** A leader who has moved this far gives a pet that gave up a fresh start. */
+const FRESH_START = 48;
+
+/** One pet's walk: who it follows and how it is getting on. */
+interface Lead {
+  leader: number;
+  at: PositionComponent;
+  stalled: number;
+  /** Seconds left of stepping around something, to `side` of the way to the leader. */
+  detour: number;
+  side: 1 | -1;
+  tries: number;
+  /** Where the leader stood when the pet gave up finding a way to them. */
+  gaveUp?: PositionComponent;
+}
+const leads = new WeakMap<Entity, Lead>();
 
 function canLead(pet: Entity, player: Entity, range: number): boolean {
   return (
@@ -22,53 +43,128 @@ function canLead(pet: Entity, player: Entity, range: number): boolean {
   );
 }
 
-function stepToward(pet: Entity, leader: Entity, environment: WildlifeEnvironment) {
+/** A straight step the planner allows: dry, level and clear of walls. */
+function clearStep(pet: Entity, dx: number, dy: number, environment: WildlifeEnvironment) {
+  if (Math.hypot(dx, dy) < 1) return undefined;
   const { wx, wy } = pet.position;
-  const x = leader.position.wx - wx,
-    y = leader.position.wy - wy;
+  const surface = pet.groundZ ?? pet.wz ?? 0;
+  const clear = [0.25, 0.5, 0.75, 1].every((t) => {
+    const point = { wx: wx + dx * t, wy: wy + dy * t };
+    return (
+      !environment.isWater(point) &&
+      Math.abs((environment.surfaceZ?.(point) ?? surface) - surface) <= 4 &&
+      environment.canOccupy(pet, point)
+    );
+  });
+  return clear ? { wx: wx + dx, wy: wy + dy } : undefined;
+}
+
+function stepToward(pet: Entity, leader: Entity, environment: WildlifeEnvironment) {
+  const x = leader.position.wx - pet.position.wx,
+    y = leader.position.wy - pet.position.wy;
   const distance = Math.hypot(x, y);
   if (distance <= FOLLOW_GAP) return undefined;
   const extent = Math.min(STEP, distance - FOLLOW_GAP);
-  const surface = pet.groundZ ?? pet.wz ?? 0;
-  const clear = (point: PositionComponent) =>
-    !environment.isWater(point) &&
-    Math.abs((environment.surfaceZ?.(point) ?? surface) - surface) <= 4 &&
-    environment.canOccupy(pet, point);
   const dx = (x / distance) * extent,
     dy = (y / distance) * extent;
   // Straight first; around a corner one axis alone often stays clear. An axis
   // step never passes the leader's own row or column.
-  const alongX = { dx: Math.sign(x) * Math.min(extent, Math.abs(x)), dy: 0 },
-    alongY = { dx: 0, dy: Math.sign(y) * Math.min(extent, Math.abs(y)) };
-  const axes =
-    Math.abs(dx) >= Math.abs(dy) ? [{ dx, dy }, alongX, alongY] : [{ dx, dy }, alongY, alongX];
-  for (const direction of axes) {
-    if (Math.hypot(direction.dx, direction.dy) < 1) continue;
-    if (
-      [0.25, 0.5, 0.75, 1].every((t) =>
-        clear({ wx: wx + direction.dx * t, wy: wy + direction.dy * t }),
-      )
-    )
-      return { wx: wx + direction.dx, wy: wy + direction.dy };
+  const alongX = [Math.sign(x) * Math.min(extent, Math.abs(x)), 0] as const,
+    alongY = [0, Math.sign(y) * Math.min(extent, Math.abs(y))] as const;
+  const axes = Math.abs(dx) >= Math.abs(dy) ? [alongX, alongY] : [alongY, alongX];
+  for (const [stepX, stepY] of [[dx, dy] as const, ...axes]) {
+    const point = clearStep(pet, stepX, stepY, environment);
+    if (point) return point;
   }
   return undefined;
 }
 
 /**
+ * A step across the way to the leader, to get around whatever is in it: bodies
+ * and climbable props that the planner calls clear but a pet cannot walk through.
+ */
+function stepAround(pet: Entity, leader: Entity, lead: Lead, environment: WildlifeEnvironment) {
+  const x = leader.position.wx - pet.position.wx,
+    y = leader.position.wy - pet.position.wy;
+  const distance = Math.hypot(x, y) || 1;
+  const sides: readonly (1 | -1)[] = lead.side === 1 ? [1, -1] : [-1, 1];
+  for (const side of sides) {
+    const across = clearStep(
+      pet,
+      (-y / distance) * STEP * side,
+      (x / distance) * STEP * side,
+      environment,
+    );
+    if (!across) continue;
+    lead.side = side;
+    return across;
+  }
+  return undefined;
+}
+
+/**
+ * The pet's next step toward its leader. With no headway for a moment it
+ * sidesteps, longer each time and then to the other side; after `TRIES` it gives
+ * up (no step) until the leader has moved on.
+ */
+function nextStep(
+  pet: Entity,
+  leader: Entity,
+  lead: Lead,
+  environment: WildlifeEnvironment,
+  dt: number,
+): PositionComponent | undefined {
+  const moved = gap(pet.position, lead.at);
+  lead.at = { ...pet.position };
+  const far = gap(pet.position, leader.position) > FOLLOW_GAP + 6;
+  if (lead.gaveUp && gap(leader.position, lead.gaveUp) <= FRESH_START && far) return undefined;
+  if (lead.gaveUp || !far) {
+    delete lead.gaveUp;
+    lead.tries = 0;
+  }
+  lead.stalled = far && moved < WALK * dt * 0.25 ? lead.stalled + dt : 0;
+  if (lead.stalled > STALL) {
+    lead.stalled = 0;
+    if (lead.tries >= TRIES) {
+      lead.gaveUp = { ...leader.position };
+      return undefined;
+    }
+    // Longer each time; after three tries on one side, the other.
+    lead.detour = DETOUR * (1 + (lead.tries % 3));
+    if (lead.tries === TRIES / 2) lead.side = lead.side === 1 ? -1 : 1;
+    lead.tries++;
+  }
+  if (lead.detour > 0) {
+    lead.detour -= dt;
+    const across = stepAround(pet, leader, lead, environment);
+    if (across) return across;
+  }
+  return stepToward(pet, leader, environment);
+}
+
+/**
  * A found quest pet follows a walking player with ordinary fauna motion and
  * collision. It never startles or wanders while led: out of reach it sits where
- * it is and rejoins whoever comes back for it. Returns true while it owns the
- * animal's decisions.
+ * it is and rejoins whoever comes back for it. Something in its way that it
+ * cannot plan around, it steps around. `dt` is the time since its last decision.
+ * Returns true while it owns the animal's decisions.
  */
 export function leadPet(
   pet: Entity,
   players: readonly Entity[],
   environment: WildlifeEnvironment,
   cancelWork: () => void,
+  dt = 1 / 60,
 ): boolean {
   const ai = pet.fauna;
   if (!ai || pet.wanderAI?.state === "ridden") return false;
-  const previous = leaders.get(pet);
+  let lead = leads.get(pet);
+  if (!lead) {
+    cancelWork();
+    lead = { leader: -1, at: { ...pet.position }, stalled: 0, detour: 0, side: 1, tries: 0 };
+    leads.set(pet, lead);
+  }
+  const previous = lead.leader;
   let leader = players.find((player) => player.id === previous && canLead(pet, player, RETAIN));
   if (!leader) {
     let distance = ACQUIRE;
@@ -82,13 +178,13 @@ export function leadPet(
     delete ai.alarmFrom;
     settleFauna(pet);
   }
-  if (!leaders.has(pet)) {
-    cancelWork();
-    leaders.set(pet, -1);
-  }
-  const point = leader && stepToward(pet, leader, environment);
+  if (leader) lead.leader = leader.id;
+  const point = leader && nextStep(pet, leader, lead, environment, dt);
   if (!leader || !point) {
-    if (leader) leaders.set(pet, leader.id);
+    if (!leader) {
+      lead.stalled = lead.detour = lead.tries = 0;
+      delete lead.gaveUp;
+    }
     // Waiting: stay put, and make this the place ordinary life resumes from.
     if (ai.motion || ai.state !== "rest") settleFauna(pet);
     ai.home = ai.shelter = { ...pet.position };
@@ -97,7 +193,6 @@ export function leadPet(
     ai.timer = 1;
     return true;
   }
-  leaders.set(pet, leader.id);
   const speed = gap(pet.position, leader.position) > FOLLOW_GAP + STEP * 1.5 ? CATCH_UP : WALK;
   // One continuous walk: the clip clock keeps running while the target moves ahead.
   // It wraps on the walk cycle, well inside the replicated 16-bit phase.
@@ -129,8 +224,9 @@ export function tendQuestPet(
   players: readonly Entity[],
   environment: WildlifeEnvironment,
   cancelWork: () => void,
+  dt?: number,
 ): boolean {
-  if (role === "led") return leadPet(pet, players, environment, cancelWork);
+  if (role === "led") return leadPet(pet, players, environment, cancelWork, dt);
   const ai = pet.fauna;
   if (role === "sought" && ai && (ai.alarmFrom || ai.state === "startle")) {
     delete ai.alarmFrom;
@@ -145,7 +241,7 @@ export function releasePet(
   home: PositionComponent,
   yard?: { minX: number; minY: number; maxX: number; maxY: number },
 ): void {
-  leaders.delete(pet);
+  leads.delete(pet);
   const ai = pet.fauna,
     p = faunaProfile(pet.type);
   if (!ai || !p) return;

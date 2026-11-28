@@ -20,7 +20,7 @@ implementation scope and evidence.
 | Generated railways | Shared-physics services and station recall (218); regional network linking most neighbouring towns with hub platforms and road bridges in both orientations ([228](tactical/228-rail-network-loops-and-junctions.md) phase 1) | Owner play review, then city loops past the speedway and switchable junctions (228 phases 2–3); [trains](topics/trains.md) |
 | World geometry | Accepted car/train grade proofs; generated road bridges with roof-passenger clearance | Consider underground station access; connected indoor levels remain open; [use cases and open decisions](topics/world-geometry.md) |
 | Workshop and source art | Unified review inbox, authenticated feedback, source catalog and outdoor metadata/scene annotations | Address exact recorded feedback and review candidate geometry; [art review](topics/art-review.md) |
-| Quests | One picture-first quest in the starting town: a lost dog, walked home for gems | Owner and child play review, then a second quest and a sticker book; [quests](topics/quests.md) |
+| Quests | One picture-first quest in every town, listed on the Map: a lost dog, walked home for gems | Owner and child play review, then a second quest and a sticker book; [quests](topics/quests.md) |
 | Play ideas | Public text/screenshot suggestions, hold-to-speak input, spoken proofreading and private Workshop management | Try recognition and readback on the child's device; [play ideas topic](topics/play-ideas.md) |
 | Patterns and interiors | Shared semantic brushes, persistent gameplay room editing, furniture and static-layer caching | Review gameplay room editing and tree kit; explicit prefab import/promotion next; [patterns and interiors](topics/patterns-and-interiors.md) |
 

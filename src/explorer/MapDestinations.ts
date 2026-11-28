@@ -31,6 +31,7 @@ export function drawDestinations(
         garden: "🌳",
         play: "🛝",
         beach: "⛱️",
+        quest: "❗",
       }[place.kind],
       x,
       y,

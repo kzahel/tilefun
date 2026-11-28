@@ -10,6 +10,7 @@ import {
   type RegionalRequest,
   type RegionalResult,
 } from "./regional/RegionalPlanner.js";
+import { lostPetQuest } from "./regional/TownQuests.js";
 import { vehicleDepot } from "./regional/VehicleDepotPlanner.js";
 import type { RegionalWorld } from "./regional/WorldDescriptor.js";
 
@@ -64,6 +65,33 @@ export function* overviewVenues(
   return { racetracks, vehicleDepots, motocross, constructionYards };
 }
 
+/** Each town's quest as a map destination: the sidewalk in front of the neighbour
+ * who asks. Listed first, so a quest is easy to find. */
+function questPlaces(
+  towns: RegionalResult["settlements"],
+  districts: DenseDistrictSource,
+  nature: NaturalLandscape,
+  bounds: RegionalRequest["bounds"],
+  limit: number,
+): MapDestination[] {
+  const places: MapDestination[] = [];
+  for (const town of towns) {
+    const plan = places.length < limit ? districts.owner(town.owner.cx, town.owner.cy) : null;
+    const quest = plan && lostPetQuest(plan, nature.world.seed);
+    if (!quest) continue;
+    const x = quest.giver.wx / 16 - 1,
+      y = quest.giver.wy / 16 + 2;
+    if (intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y }))
+      places.push({
+        id: quest.id,
+        name: `${town.name} · Lost dog`,
+        kind: "quest",
+        arrival: { x, y },
+      });
+  }
+  return places;
+}
+
 export function* overviewOutings(
   request: RegionalRequest,
   result: RegionalResult,
@@ -71,8 +99,10 @@ export function* overviewOutings(
   districts: DenseDistrictSource,
 ) {
   const places = new Map<string, MapDestination>();
-  const limit = request.limits.maxFeatures - result.stats.features;
   const b = request.bounds;
+  const available = request.limits.maxFeatures - result.stats.features;
+  const quests = questPlaces(result.settlements, districts, nature, b, available);
+  const limit = available - quests.length;
   for (const town of result.settlements) {
     if (places.size >= limit) break;
     const plan = districts.owner(town.owner.cx, town.owner.cy);
@@ -107,5 +137,5 @@ export function* overviewOutings(
     }
     yield;
   }
-  return [...places.values()];
+  return [...quests, ...places.values()];
 }

@@ -224,6 +224,7 @@ export class GameClient implements GameTestHooks {
     this.mainMenu.onOptions = (opener) => this.chrome.openOptions(opener);
     this.mainMenu.onBuild = () => this.toggleEditor();
     this.worldMap = new WorldMap({
+      quests: () => this.stateView.quests,
       snapshot: () =>
         this.gcSendRequest({ type: "get-world-map", requestId: this.nextRequestId++ }),
       travel: (map, point) =>

@@ -1,9 +1,11 @@
 // Quest capture: an isolated Vite server, bundled Chromium and a fresh regional
-// world. Plays the starting town's lost-dog quest with the keyboard, the way a
-// player does, and photographs each stage. Captures are evidence, not image
-// assertions; `RealmQuests.test.ts` owns the rules.
+// world. Finds a town's lost-dog quest on the Map, travels there and plays it
+// with the keyboard, the way a player does, photographing each stage. Captures
+// are evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--out=DIR] [--seed=N] [--headed]
+//   node scripts/quests/capture.mjs [--out=DIR] [--seed=N] [--town=N] [--headed]
+//
+// `--town` picks the Nth quest the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -47,56 +49,79 @@ try {
   });
   await page.goto(`${origin}/tools.html`);
   const seed = Number(option("seed", "1"));
-  // The quest's plan, as the generator gives it to authority.
-  const { generation, quest } = await page.evaluate(async (seed) => {
+  const generation = await page.evaluate(async (seed) => {
     const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
-    const { createGenerator } = await import("/tilefun/src/generation/Generator.ts");
-    const { regionalStart } = await import("/tilefun/src/generation/regional/RegionalSpawn.ts");
-    const { regionalWorld } = await import("/tilefun/src/generation/regional/WorldDescriptor.ts");
-    const generation = createDescriptor("regional", seed);
-    const generator = createGenerator(generation);
-    const start = regionalStart(regionalWorld(seed));
-    for (let cy = Math.floor(start.y / 16) - 6; cy <= Math.floor(start.y / 16) + 6; cy++)
-      for (let cx = Math.floor(start.x / 16) - 6; cx <= Math.floor(start.x / 16) + 6; cx++) {
-        const [quest] = generator.quests(cx, cy);
-        if (quest) return { generation, quest };
-      }
-    throw new Error("The starting town offers no quest");
+    return createDescriptor("regional", seed);
   }, seed);
-  const arrival = { generation, x: quest.giver.wx / 16 - 6, y: quest.giver.wy / 16 + 2 };
   await page.goto(
-    `${origin}/?nogamepad&generation=${encodeURIComponent(JSON.stringify(generation))}&arrival=${encodeURIComponent(JSON.stringify(arrival))}`,
+    `${origin}/?nogamepad&generation=${encodeURIComponent(JSON.stringify(generation))}`,
   );
   await page.getByRole("button", { name: "New World", exact: true }).click();
-  await page.waitForFunction(
-    () => {
-      const canvas = document.querySelector("#game");
-      const game = canvas?.__game;
-      return canvas?.dataset.ready === "true" && game && !game.mainMenu.visible;
-    },
-    undefined,
-    { timeout: 60_000 },
-  );
+  const playing = () =>
+    page.waitForFunction(
+      () => {
+        const canvas = document.querySelector("#game");
+        const game = canvas?.__game;
+        return canvas?.dataset.ready === "true" && game && !game.mainMenu.visible;
+      },
+      undefined,
+      { timeout: 60_000 },
+    );
+  await playing();
+  let questId;
   const state = () =>
-    page.evaluate(() => {
+    page.evaluate((questId) => {
       const g = document.querySelector("#game").__game;
-      const [quest] = g.stateView.quests;
+      const player = { ...g.stateView.playerEntity.position };
+      const near = (q) => Math.hypot(q.giver.wx - player.wx, q.giver.wy - player.wy);
+      const quests = [...g.stateView.quests].sort((a, b) => near(a) - near(b));
+      const quest = quests.find((q) => q.id === questId) ?? quests[0];
       const pet = g.stateView.entities.find((e) => e.id === quest?.petId);
       return {
-        player: { ...g.stateView.playerEntity.position },
-        editor: g.stateView.editorEnabled,
+        player,
         gems: g.stateView.gemsCollected,
+        known: quests.length,
+        quest: quest?.id,
         stage: quest?.stage,
+        giver: quest?.giver,
+        trail: quest?.trail,
         pet: pet ? { ...pet.position } : (quest?.pet ?? null),
         prompt: document.querySelector(".farm-control:not([hidden])")?.textContent ?? "",
       };
-    });
+    }, questId);
   const shoot = async (name) => {
     await page.waitForTimeout(700);
     const file = path.join(output, `${name}.png`);
     await page.screenshot({ path: file });
-    report.shots.push({ name, file, ...(await state()) });
+    const { trail: _, ...rest } = await state();
+    report.shots.push({ name, file, ...rest });
   };
+  await page.waitForTimeout(Number(option("settle", "5000")));
+  await shoot("0-where-the-world-starts");
+
+  // Find the quest the way a player can: the Map lists every town's, and travels there.
+  await page.getByTestId("open-world-map").click();
+  const places = page.locator('[data-testid="world-map-outing"]', { hasText: "Lost dog" });
+  await places.first().waitFor({ timeout: 30_000 });
+  report.mapQuests = await places.allTextContents();
+  await places.nth(Number(option("town", "0"))).click();
+  await shoot("0-map-with-quests");
+  await page.getByRole("button", { name: "Travel to selected point" }).click();
+  await page.waitForFunction(
+    () => {
+      const game = document.querySelector("#game").__game;
+      const { wx, wy } = game.stateView.playerEntity.position;
+      return (
+        document.querySelector('[data-testid="world-map"]')?.hidden &&
+        game.stateView.quests.some((q) => Math.hypot(q.giver.wx - wx, q.giver.wy - wy) < 200)
+      );
+    },
+    undefined,
+    { timeout: 60_000 },
+  );
+  await playing();
+  const quest = await state();
+  questId = quest.quest;
   const KEYS = { left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS" };
   /** Hold the movement keys toward a world point until the player is there. */
   const walkTo = async (to, reach = 5) => {
@@ -121,15 +146,17 @@ try {
   };
   const stage = async (wanted) => {
     await page.waitForFunction(
-      (wanted) => document.querySelector("#game").__game.stateView.quests[0]?.stage === wanted,
-      wanted,
+      ([id, wanted]) =>
+        document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id)?.stage ===
+        wanted,
+      [questId, wanted],
       { timeout: 15_000 },
     );
     report.stages.push(wanted);
   };
 
-  await page.waitForTimeout(Number(option("settle", "5000")));
-  await shoot("1-offer-from-afar");
+  await page.waitForTimeout(2000);
+  await shoot("1-arrived-from-the-map");
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");

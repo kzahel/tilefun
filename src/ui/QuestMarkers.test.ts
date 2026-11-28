@@ -57,7 +57,7 @@ describe("quest markers", () => {
     expect(edge?.y).toBeGreaterThan(270);
     expect(edge?.y).toBeLessThan(300);
     expect(Math.abs(edge?.angle ?? 0)).toBeCloseTo(Math.PI, 0);
-    expect(collectQuestMarkers(view(3000, 0), [quest], [], { wx: 3000, wy: 0 }, 1)).toEqual([]);
+    expect(collectQuestMarkers(view(5000, 0), [quest], [], { wx: 5000, wy: 0 }, 1)).toEqual([]);
   });
 
   it("while searching: a grey ? at home, the pet's picture at the edge, then ! over the pet", () => {

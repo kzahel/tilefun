@@ -11,13 +11,16 @@ import { descriptorKey } from "../generation/GenerationDescriptor.js";
 import type { OverviewResult } from "../generation/Overview.js";
 import type { FarmDestination } from "../generation/regional/FarmsteadPlanner.js";
 import { type Point, QUERY_LIMITS } from "../generation/regional/RegionalPlanner.js";
+import type { QuestView } from "../quests/Quest.js";
 import { townStops } from "../railway/RailwayPlanner.js";
 import type { WorldMapMessage, WorldMapPlayer } from "../shared/protocol.js";
 import { activateMenu, deactivateMenu } from "./MenuNavigation.js";
-import { venueButtons } from "./WorldMapVenues.js";
+import { venueButtons, withoutFinishedQuests } from "./WorldMapVenues.js";
 import "./WorldMap.css";
 
 interface MapActions {
+  /** The realm's quests as the replica knows them; finished ones leave the map. */
+  quests?(): readonly QuestView[];
   snapshot(): Promise<WorldMapMessage>;
   travel(map: WorldMapMessage, point: Point): Promise<unknown>;
   close(): void;
@@ -267,7 +270,7 @@ export class WorldMap {
           (response) => {
             if (!this.open || epoch !== this.epoch) return;
             if (response.type === "result") {
-              this.result = response.result;
+              this.result = withoutFinishedQuests(response.result, this.actions.quests?.());
               if (!this.didFindFarm) {
                 this.nearestFarm = response.nearestFarm;
                 this.didFindFarm = true;
