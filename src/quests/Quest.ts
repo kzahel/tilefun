@@ -44,7 +44,8 @@ export type QuestKind =
   | "collect"
   | "tend"
   | "clear"
-  | "picnic";
+  | "picnic"
+  | "plant-tree";
 export type QuestAction = "quest-accept" | "quest-step";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
@@ -53,6 +54,7 @@ export interface QuestChoice {
   request: QuestRequest | null;
   label: string;
   status?: string;
+  picture?: QuestPromptPicture;
   /** The verb belongs to the tool in hand, so the prompt names the use button. */
   use?: true;
 }
@@ -78,9 +80,23 @@ export const QUEST_ITEMS = {
   cake: { glyph: "🎂", name: "A cake" },
   friend: { glyph: "🧒", name: "A friend" },
   picnic: { glyph: "🧺", name: "A picnic" },
+  sapling: { name: "A sapling" },
+  "young-tree": { name: "A young tree" },
 } as const;
 export type QuestItem = keyof typeof QUEST_ITEMS;
 export const isQuestItem = (picture: string): picture is QuestItem => picture in QUEST_ITEMS;
+
+export interface QuestPromptPicture {
+  item: QuestItem;
+  mark: "?" | "heart";
+}
+
+/** A single use place shows a ring during its step and this picture afterwards. */
+export interface QuestResult {
+  readonly item: QuestItem;
+  /** Height of the picture in world pixels. */
+  readonly size: number;
+}
 
 /** Hotbar tools a `use` step can ask for; every player carries them. */
 export const QUEST_TOOLS = {
@@ -120,6 +136,8 @@ export interface QuestStepPlan {
   readonly tool?: QuestTool;
   /** `gather`: what there is to do, in any order. */
   readonly parts?: readonly QuestPartPlan[];
+  /** `use` at a single place: the world picture left there permanently. */
+  readonly result?: QuestResult;
   /** The prompt's one word, where the verb's own does not say it ("Water"). */
   readonly word?: string;
   /** Walkable corner route to this step, for the trail marks; empty for none. */
@@ -212,6 +230,7 @@ export interface QuestStepView {
   things?: PositionComponent[];
   tool?: QuestTool;
   parts?: QuestPartView[];
+  result?: QuestResult;
   word?: string;
   trail: PositionComponent[];
   line: string;
@@ -385,8 +404,22 @@ export const questPlaceReach = (player: Entity, at: PositionComponent) =>
   player.parentId === undefined && gap(player.position, at) <= QUEST_REACH;
 
 /** Pictures carry the meaning; each prompt has at most one short word. */
-export const questGlyph = (picture: string) =>
-  isQuestItem(picture) ? QUEST_ITEMS[picture].glyph : picture.includes("-cat") ? "🐱" : "🐶";
+function questGlyph(picture: string): string {
+  if (!isQuestItem(picture)) return picture.includes("-cat") ? "🐱" : "🐶";
+  const item = QUEST_ITEMS[picture];
+  return "glyph" in item ? item.glyph : "";
+}
+
+/** Canvas pictures can share the place button with its text and input hint. */
+function promptPicture(
+  item: string,
+  mark: QuestPromptPicture["mark"],
+  label: string,
+): Pick<QuestChoice, "label" | "picture"> {
+  if (isQuestItem(item) && !("glyph" in QUEST_ITEMS[item]))
+    return { label, picture: { item, mark } };
+  return { label: `${questGlyph(item)}${mark === "?" ? "❓" : "💛"} ${label}` };
+}
 
 /** The one word beside each step's pictures. A walk home has no button. */
 const WORDS: Record<QuestVerb, string> = {
@@ -416,7 +449,9 @@ function placeChoice(
   return [
     {
       request: { type: "farm-action", action: "quest-step", questId: quest.id },
-      label: `${tool?.glyph ?? questGlyph(questWants(quest))}💛 ${step.word ?? WORDS[step.do]}`,
+      ...(tool
+        ? { label: `${tool.glyph}💛 ${step.word ?? WORDS[step.do]}` }
+        : promptPicture(questWants(quest), "heart", step.word ?? WORDS[step.do])),
       ...(tool ? { use: true as const } : {}),
     },
     at,
@@ -437,7 +472,7 @@ function partChoices(
       [
         {
           request: { type: "farm-action", action: "quest-step", questId: quest.id },
-          label: `${questGlyph(part.item)}💛 ${part.do === "bring" ? "Come" : "Take"}`,
+          ...promptPicture(part.item, "heart", part.do === "bring" ? "Come" : "Take"),
         },
         at,
       ],
@@ -469,7 +504,7 @@ function choices(
       found.push([
         {
           request: { type: "farm-action", action: "quest-step", questId: quest.id },
-          label: `${questGlyph(questWants(quest))}💛 ${step.word ?? WORDS[step.do]}`,
+          ...promptPicture(questWants(quest), "heart", step.word ?? WORDS[step.do]),
         },
         at,
       ]);
@@ -478,7 +513,7 @@ function choices(
     found.push([
       {
         request: { type: "farm-action", action: "quest-accept", questId: quest.id },
-        label: `${questGlyph(quest.picture)}❓ ${quest.word ?? "Help"}`,
+        ...promptPicture(quest.picture, "?", quest.word ?? "Help"),
         status: quest.offer,
       },
       giver.position,
@@ -488,7 +523,9 @@ function choices(
     found.push([
       {
         request: null,
-        label: `${step.do === "call" ? "🐾" : questGlyph(questWants(quest))} ${step.line}`,
+        label: [step.do === "call" ? "🐾" : questGlyph(questWants(quest)), step.line]
+          .filter(Boolean)
+          .join(" "),
       },
       giver.position,
     ]);

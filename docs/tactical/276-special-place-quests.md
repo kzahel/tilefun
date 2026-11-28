@@ -1,6 +1,6 @@
 # 276 A quest for every special place
 
-Status: in progress · 2026-11-28. Owner request: "Each special area like school
+Status: in progress, 1 of 17 delivered · 2026-11-28. Owner request: "Each special area like school
 or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
 and unique and interesting." The owner approved the concepts below and asked
 for them to be built one at a time, each committed as it lands.
@@ -61,13 +61,14 @@ marble run** at the construction playground in place of the dump truck;
 - **Animals.** The hens quest uses existing chickens only; wildlife art
   production stays within its authorized scope.
 - **Rewards.** Every quest gives five gems. The treasure gives more; a sticker
-  per place waits for the sticker book.
+  per place waits for the sticker book. Plant a tree gives its five at the
+  planting ring.
 
 ## Progress
 
 | # | Quest | State |
 | --- | --- | --- |
-| 1 | Plant a tree | planned |
+| 1 | Plant a tree | **delivered**. 38 of 54 towns, including all 38 nurseries. The keeper hands over the sapling on acceptance, then one Plant action leaves a young tree. |
 | 2 | Light the lanterns | planned |
 | 3 | Teddy clinic | planned |
 | 4 | Mail round | planned |

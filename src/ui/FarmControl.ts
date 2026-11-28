@@ -3,6 +3,7 @@ import type { FarmChoice, FarmRequest } from "../farming/FarmInteraction.js";
 import { actionHint, type KeyHint } from "../input/InputHints.js";
 import { type PageInset, shift } from "../input/ViewRect.js";
 import type { QuestChoice, QuestRequest } from "../quests/Quest.js";
+import { drawQuestPromptPicture } from "./QuestMarkerArt.js";
 
 type PlaceAction = FarmRequest | QuestRequest;
 type PlaceChoice = FarmChoice | QuestChoice;
@@ -20,6 +21,8 @@ function targetKey(request: PlaceAction | null | undefined): string {
 export class FarmControl {
   private readonly root = document.createElement("div");
   private readonly button = document.createElement("button");
+  private readonly picture = document.createElement("canvas");
+  private readonly caption = document.createElement("span");
   private readonly text = document.createElement("p");
   private choice: PlaceChoice | undefined;
   private busy = false;
@@ -33,12 +36,25 @@ export class FarmControl {
     this.root.hidden = true;
     this.button.type = "button";
     this.button.onclick = () => this.activate();
+    this.picture.width = 36;
+    this.picture.height = 22;
+    this.picture.hidden = true;
+    this.picture.setAttribute("aria-hidden", "true");
+    this.button.append(this.picture, this.caption);
     this.text.setAttribute("role", "status");
     this.root.append(this.button, this.text);
     document.body.append(this.root);
   }
 
   update(choice: PlaceChoice | undefined): void {
+    const picture = choice && "picture" in choice ? choice.picture : undefined;
+    const previous = this.choice && "picture" in this.choice ? this.choice.picture : undefined;
+    this.picture.hidden = !picture;
+    if (picture && (picture.item !== previous?.item || picture.mark !== previous.mark)) {
+      const ctx = this.picture.getContext("2d");
+      ctx?.clearRect(0, 0, this.picture.width, this.picture.height);
+      if (ctx) drawQuestPromptPicture(ctx, picture, 0, this.picture.height / 2);
+    }
     if (
       targetKey(choice?.request) !== targetKey(this.choice?.request) ||
       choice?.label !== this.choice?.label
@@ -50,7 +66,7 @@ export class FarmControl {
     this.button.disabled = this.busy;
     const hint = actionHint(choice?.use ? "use_item" : "enter_place", this.keyHint);
     const label = choice?.request ? [choice.label, hint].filter(Boolean).join(" · ") : "";
-    if (this.button.textContent !== label) this.button.textContent = label;
+    if (this.caption.textContent !== label) this.caption.textContent = label;
     const status =
       this.feedback || (choice?.request ? (choice.status ?? "") : (choice?.label ?? ""));
     if (this.text.textContent !== status) this.text.textContent = status;

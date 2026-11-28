@@ -9,6 +9,7 @@ import { presentedSeatBody, seatBody, seatEntity } from "../session/SeatFocus.js
 import { sharedGuestRegion, sharedHudTop } from "../session/SharedScreenCamera.js";
 import type { View } from "../session/View.js";
 import { drawPlayerMarkers } from "../ui/PlayerMarkers.js";
+import { drawQuestPromptPicture } from "../ui/QuestMarkerArt.js";
 import { drawCrosshair } from "./firstPersonPlay.js";
 import { drawQuestOverlays } from "./questPlay.js";
 
@@ -307,7 +308,10 @@ function drawSeatPrompts(
   ctx.textBaseline = "middle";
   let top = anchorY ?? view.region.height - (hotbar ? 72 : 16) - lines.length * 36;
   for (const line of lines) {
-    const width = Math.min(maxWidth, ctx.measureText(line).width + 24);
+    const label = typeof line === "string" ? line : line.label;
+    const picture = typeof line === "string" ? undefined : line.picture;
+    const extra = picture ? 42 : 0;
+    const width = Math.min(maxWidth, ctx.measureText(label).width + 24 + extra);
     ctx.fillStyle = "#243a32ee";
     ctx.strokeStyle = "#c5d3b6";
     ctx.lineWidth = 1;
@@ -316,7 +320,8 @@ function drawSeatPrompts(
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(line, centre, top + 15, width - 16);
+    ctx.fillText(label, centre + extra / 2, top + 15, width - 16 - extra);
+    if (picture) drawQuestPromptPicture(ctx, picture, centre - width / 2 + 9, top + 15);
     top += 36;
   }
 }

@@ -187,6 +187,7 @@ export class RealmQuests {
     if (step.item) view.item = step.item;
     if (step.things) view.things = step.things.map((p) => ({ wx: p.wx, wy: p.wy }));
     if (step.tool) view.tool = step.tool;
+    if (step.result) view.result = step.result;
     if (step.parts)
       view.parts = step.parts.map((part) => {
         const person = this.person(quest, part);
@@ -559,9 +560,10 @@ export class RealmQuests {
     quest.progress = plan.steps.length + 1;
     quest.got = 0;
     quest.holderId = undefined;
-    // The reward appears where the quest ends: beside the friend, or the giver.
-    const last = plan.steps.at(-1)?.spot;
-    const at: PositionComponent = last?.who === "person" ? last.actor : plan.giver;
+    // At the new world picture, beside the friend, or beside the giver.
+    const last = plan.steps.at(-1);
+    const at =
+      last && (last.result || last.spot.who === "person") ? questSpotAt(plan, last) : plan.giver;
     if (pet) {
       quest.petAt = { ...pet.position };
       // The pet now lives in its owner's front yard, beside them.

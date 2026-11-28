@@ -12,9 +12,12 @@ import {
   type QuestPlan,
   type QuestStepPlan,
   type QuestView,
+  questCarried,
+  questChoice,
 } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
 import { required } from "../shared/required.js";
+import { collectQuestThings } from "../ui/QuestMarkers.js";
 import { GameServer } from "./GameServer.js";
 
 type Setup = Awaited<ReturnType<typeof createTestSetup>>;
@@ -816,4 +819,115 @@ describe("the picnic of the town a new world starts in", () => {
     },
     180_000,
   );
+});
+
+describe("the nursery's Plant a tree quest", () => {
+  it("hands over a sapling, lets a second player plant it, and saves both stages", async () => {
+    const seed = 4;
+    const setup = await openWorld(seed);
+    const { server } = setup;
+    let id: string;
+    let site: PositionComponent;
+    const parkView = () => ({
+      x: site.wx,
+      y: site.wy,
+      zoom: 1,
+      viewportWidth: 800,
+      viewportHeight: 600,
+    });
+    try {
+      await wait(server, 90);
+      const offered = required(setup.quest(undefined, "plant-tree"));
+      id = offered.id;
+      const plan = planOf(seed, offered);
+      const { spot } = stepOf(plan, 0);
+      if (spot.who !== "place") throw new Error("Missing planting site");
+      site = spot.at;
+      const quest = () => required(setup.quest(id, "plant-tree"));
+      await server.loadWorld(setup.meta.id, {
+        x: plan.giver.wx / 16 - 1,
+        y: plan.giver.wy / 16 + 2,
+        generation: setup.generation,
+      });
+      const player = server.getLocalSession().player;
+      await wait(server, 30);
+      expect(collectQuestThings(parkView(), [quest()])).toEqual([]);
+      setBodyPose(player, { wx: site.wx, wy: site.wy + 24 });
+      await request(setup, "quest-step", id);
+      await request(setup, "quest-accept", id);
+      expect(quest().progress).toBe(0);
+      setBodyPose(player, { wx: plan.giver.wx, wy: plan.giver.wy + 24 });
+      await wait(server, 30);
+      await request(setup, "quest-accept", id);
+      expect(quest()).toMatchObject({ progress: 1, holderId: player.id });
+      await request(setup, "quest-accept", id);
+      await request(setup, "quest-step", id);
+      expect(quest().progress).toBe(1);
+      expect(questCarried(quest())).toBe("sapling");
+    } finally {
+      await server.destroy();
+    }
+
+    const resumed = await openWorld(seed, setup);
+    try {
+      const { server, transport } = resumed;
+      const host = server.getLocalSession();
+      await wait(server, 30);
+      const quest = () => required(resumed.quest(id, "plant-tree"));
+      expect(quest()).toMatchObject({ progress: 1, holderId: host.player.id });
+      expect(questCarried(quest())).toBe("sapling");
+      expect(collectQuestThings(parkView(), [quest()])).toEqual([
+        { done: false, x: 400, y: 300, size: 48 },
+      ]);
+
+      transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+      await server.settle();
+      const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+      const { trail } = required(quest().steps[0]);
+      for (const point of trail.slice(1, -1)) await walk(server, guest.player, point, 128);
+      await walk(server, guest.player, { wx: site.wx, wy: site.wy + 24 }, 128);
+      expect(gap(host.player.position, site)).toBeGreaterThan(40);
+      expect(questChoice(guest.player, server.entityManager.entities, [quest()])).toMatchObject({
+        label: "Plant",
+        picture: { item: "sapling", mark: "heart" },
+        request: { action: "quest-step", questId: id },
+      });
+      const plant = async () => {
+        transport.clientSend("local", {
+          type: "seat",
+          seat: 1,
+          message: {
+            type: "farm-action",
+            action: "quest-step",
+            questId: id,
+            requestId: nextRequest++,
+          },
+        });
+        await wait(server, 16);
+      };
+      const localGems = gemsNear(server, site);
+      const gems = () => localGems() + guest.gameplaySession.gemsCollected;
+      const before = gems();
+      await plant();
+      expect(quest().progress).toBe(2);
+      expect(questCarried(quest())).toBeUndefined();
+      expect(quest().holderId).toBeUndefined();
+      await plant();
+      expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+    } finally {
+      await resumed.server.destroy();
+    }
+
+    const reopened = await openWorld(seed, setup);
+    try {
+      await wait(reopened.server, 30);
+      const saved = required(reopened.quest(id, "plant-tree"));
+      expect(saved.progress).toBe(2);
+      expect(collectQuestThings(parkView(), [saved])).toEqual([
+        { item: "young-tree", done: true, x: 400, y: 300, size: 96 },
+      ]);
+    } finally {
+      await reopened.server.destroy();
+    }
+  }, 120_000);
 });

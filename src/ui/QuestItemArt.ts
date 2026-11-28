@@ -264,6 +264,32 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes) => void> = {
     );
     to.oval(0, -0.02, 0.06, 0.06, "#fff6dc");
   },
+  // A nursery sapling with a bare root ball and two broad leaves.
+  sapling(ctx, to) {
+    to.oval(0, 0.34, 0.23, 0.16, "#92603c");
+    to.rect(-0.045, -0.27, 0.09, 0.59, "#8e5e36", 0.03);
+    ctx.save();
+    ctx.rotate(0.43);
+    to.oval(-0.22, -0.13, 0.24, 0.115, "#469a58");
+    ctx.restore();
+    ctx.rotate(-0.56);
+    to.oval(0.23, -0.28, 0.26, 0.13, "#83c55d");
+  },
+  // A young tree with a slim trunk and an upright crown.
+  "young-tree"(_ctx, to) {
+    to.oval(0, 0.46, 0.23, 0.06, "#726142");
+    to.path(
+      [
+        [-0.072, 0.44],
+        [-0.045, -0.1],
+        [0.04, -0.1],
+        [0.08, 0.44],
+      ],
+      "#a77543",
+    );
+    to.oval(0, -0.16, 0.33, 0.33, "#449459");
+    to.oval(-0.1, -0.27, 0.19, 0.19, "#78c15e");
+  },
 };
 
 /** A thirsty flower: a bent stem and a brown head hanging down. */

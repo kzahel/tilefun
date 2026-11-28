@@ -173,6 +173,7 @@ class QuestPlay {
       else if (moved || questGot(quest, i)) this.bursts.push({ at, from: gc.time.elapsed });
     }
     if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
+    if (moved && step?.result) this.bursts.push({ at: step.at, from: gc.time.elapsed });
     // A picnic that has just been laid pops on its blanket.
     if (moved && questDone(quest) && quest.spread)
       this.bursts.push({ at: quest.spread, from: gc.time.elapsed });

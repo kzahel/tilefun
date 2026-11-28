@@ -1,5 +1,6 @@
 import {
   isQuestItem,
+  type QuestPromptPicture,
   type QuestStepView,
   type QuestView,
   questGot,
@@ -58,6 +59,20 @@ function heart(ctx: Ctx, x: number, y: number, size: number) {
   ctx.fill();
 }
 
+/** The item and action mark beside the word on a place prompt. */
+export function drawQuestPromptPicture(
+  ctx: Ctx,
+  { item, mark }: QuestPromptPicture,
+  x: number,
+  y: number,
+): void {
+  ctx.save();
+  drawQuestItem(ctx, item, x + 10, y, 18);
+  if (mark === "?") glyph(ctx, mark, x + 28, y + 1, 15, GOLD);
+  else heart(ctx, x + 28, y + 1, 13);
+  ctx.restore();
+}
+
 /**
  * Things lying about in the world, scaled with it: each one still to do sits on
  * a pulsing gold ring, so it reads as something to go to.
@@ -85,7 +100,7 @@ export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: n
     }
     // Standing on the ground: its foot at the place, bobbing a little while it waits.
     const bob = done ? 0 : Math.abs(Math.sin(time * 3 + i)) * size * 0.08;
-    drawQuestItem(ctx, type, x, y - size * 0.5 - bob, size, !done);
+    if (type) drawQuestItem(ctx, type, x, y - size * 0.5 - bob, size, !done);
   }
 }
 
@@ -340,6 +355,11 @@ export function drawQuestTracker(
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;
     ctx.beginPath();
+    if (now?.result) {
+      drawQuestItem(ctx, now.result.item, centre + 51, y, 32);
+      ctx.restore();
+      return;
+    }
     if (step === "use") {
       // To its place: a little tree.
       ctx.rect(centre + 48, y + 2, 6, 12);

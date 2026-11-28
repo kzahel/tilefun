@@ -7,7 +7,9 @@ import {
   type QuestStepPlan,
   questBitCount,
   questPeople,
+  questSpotAt,
 } from "../../quests/Quest.js";
+import { RoadType } from "../../road/RoadType.js";
 import { required } from "../../shared/required.js";
 import { createDescriptor } from "../GenerationDescriptor.js";
 import type { ActorPlacement } from "../Generator.js";
@@ -15,7 +17,10 @@ import { createGenerator, type WorldGenerator } from "../Generator.js";
 import { overviewSteps } from "../Overview.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { NaturalStrategy } from "./NaturalStrategy.js";
+import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { QUERY_LIMITS, settlementForOwner } from "./RegionalPlanner.js";
+import { greenSurfaceAt } from "./SettlementGreen.js";
+import { settlementGreenProps } from "./SettlementPets.js";
 import {
   deliveryQuest,
   fetchQuests,
@@ -124,6 +129,73 @@ function towns(seed: number): Town[] {
 }
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
+
+describe("planting a tree at a town's nursery", () => {
+  it("finds a clear park and a clear route in every sampled nursery town", () => {
+    let planted = 0;
+    for (const [, name, { generator, plan, quests }] of TOWNS) {
+      const nursery = plan.civicSites?.find((site) => site.kind === "nursery");
+      const plant = quests.find((quest) => quest.kind === "plant-tree");
+      expect(Boolean(plant), name).toBe(Boolean(nursery));
+      if (!plant || !nursery) continue;
+      planted++;
+      expect(plant).toMatchObject({ name: "Plant a tree", handed: "sapling", picture: "sapling" });
+      expect(plant.steps).toHaveLength(1);
+      const planting = step(plant, 0);
+      expect(planting).toMatchObject({
+        do: "use",
+        word: "Plant",
+        spot: { who: "place" },
+        result: { item: "young-tree" },
+      });
+      const at = questSpotAt(plant, planting);
+      const x = at.wx / 16,
+        y = at.wy / 16;
+      expect(plant.giver.wy / 16).toBeCloseTo(nursery.bounds.maxY - 0.75);
+      expect(plant.giver.wx / 16).toBeGreaterThan(nursery.bounds.minX);
+      expect(plant.giver.wx / 16).toBeLessThan(nursery.bounds.maxX);
+      expect(
+        plan.blocks.some(
+          ({ kind, bounds: b }) =>
+            kind === "park" && x > b.minX && x < b.maxX && y > b.minY && y < b.maxY,
+        ),
+      ).toBe(true);
+      expect(greenSurfaceAt(plan, Math.floor(x), Math.floor(y))).toBe(RoadType.None);
+      expectClearGround(generator, { ...plant.giver, ...at });
+      expect(planting.trail.at(-1)).toEqual(at);
+      expectSidewalkTrail(plan, planting.trail);
+      const reserved = [
+        ...settlementGreenProps(plan),
+        ...quests
+          .filter((quest) => quest !== plant)
+          .flatMap((quest) => [
+            ...questActors(quest),
+            ...(quest.spread ? [quest.spread] : []),
+            ...quest.steps.flatMap((s) =>
+              [s, ...(s.parts ?? [])].flatMap((part) => [
+                questSpotAt(quest, part),
+                ...(part.things ?? []),
+              ]),
+            ),
+          ]),
+      ];
+      for (const point of reserved)
+        expect(
+          Math.max(Math.abs(point.wx - at.wx), Math.abs(point.wy - at.wy)),
+        ).toBeGreaterThanOrEqual(64);
+    }
+    expect(planted).toBe(38);
+  });
+
+  it("skips a nursery without a park or without a reachable door", () => {
+    const [seed, , { plan, quests }] = required(
+      TOWNS.find(([, , town]) => town.quests.some((quest) => quest.kind === "plant-tree")),
+    );
+    const blocks = plan.blocks.filter((block) => block.kind !== "park");
+    expect(plantTreeQuest({ ...plan, blocks }, seed, quests)).toBeUndefined();
+    expect(plantTreeQuest({ ...plan, entrancePaths: [] }, seed, quests)).toBeUndefined();
+  });
+});
 
 describe("a lost-pet quest in every town", () => {
   it("covers villages and cities, each town with its own quest", () => {
@@ -267,13 +339,15 @@ describe("a town's whole set of quests", () => {
     for (const [, name, town] of TOWNS) {
       expect(town.fetches.length, name).toBeGreaterThanOrEqual(1);
       expect(town.fetches.length, name).toBeLessThanOrEqual(2);
-      expect(town.quests.filter((quest) => quest.kind !== "picnic")).toEqual([
-        town.quest,
-        town.delivery,
-        ...town.fetches,
-        ...(town.rescue ? [town.rescue] : []),
-        ...town.easy,
-      ]);
+      expect(town.quests.filter((quest) => !["picnic", "plant-tree"].includes(quest.kind))).toEqual(
+        [
+          town.quest,
+          town.delivery,
+          ...town.fetches,
+          ...(town.rescue ? [town.rescue] : []),
+          ...town.easy,
+        ],
+      );
       expect(new Set(town.quests.map((quest) => quest.id)).size).toBe(town.quests.length);
       expect(new Set(town.fetches.map((quest) => quest.picture)).size).toBe(town.fetches.length);
     }
@@ -514,11 +588,12 @@ describe("a picnic to gather", () => {
     return picnic ? [[seed, name, town, picnic] as const] : [];
   });
 
-  it("is planned last, in most towns, and by the town's own planner", () => {
+  it("is planned in most towns by the town's own planner", () => {
     expect(PICNICS.length).toBeGreaterThan(TOWNS.length * 0.8);
     for (const [seed, , town, picnic] of PICNICS) {
-      expect(town.quests.at(-1)).toBe(picnic);
-      expect(picnicQuest(town.plan, seed, town.quests.slice(0, -1))).toEqual(picnic);
+      expect(
+        picnicQuest(town.plan, seed, town.quests.slice(0, town.quests.indexOf(picnic))),
+      ).toEqual(picnic);
     }
   });
 

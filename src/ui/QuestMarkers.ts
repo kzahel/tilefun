@@ -187,6 +187,7 @@ function stepMarks(
       ...(step.do === "collect" ? waiting : []),
       [spot, { glyph: "!", tone: "gold", picture: questWants(quest) }, true, true],
     ];
+  if (step.result) return [[spot, { ...QUESTION, picture: questWants(quest) }, true, true]];
   switch (step.do) {
     case "collect":
     case "gather":
@@ -270,7 +271,7 @@ function apart(markers: QuestMarker[]): QuestMarker[] {
 function standing(quest: QuestView): { item: QuestItem; at: PositionComponent } | undefined {
   const used = questOffered(quest) ? -1 : Math.min(quest.progress, quest.steps.length + 1) - 2;
   const step = quest.steps[used];
-  if (step?.do !== "use" || step.things) return undefined;
+  if (step?.do !== "use" || step.things || step.result) return undefined;
   const item = questHolding({ ...quest, progress: used + 1 }).at(-1);
   return item && { item, at: step.at };
 }
@@ -311,7 +312,7 @@ export function collectQuestHeld(
           item,
           x: sx + (i - (items.length - 1) / 2) * 13 * scale,
           y: sy,
-          size: (item === "ladder" ? 22 : 12) * scale,
+          size: (item === "ladder" ? 22 : item === "sapling" ? 18 : 12) * scale,
         });
     }
     const stood = questDone(quest) && quest.id !== thanked ? undefined : standing(quest);
@@ -324,7 +325,8 @@ export function collectQuestHeld(
 
 /** One of a step's things on the ground: still to do, or done and staying (a watered flower). */
 export interface QuestThing {
-  item: QuestItem;
+  /** A place may show just its ring until a picture is left there. */
+  item?: QuestItem;
   x: number;
   y: number;
   size: number;
@@ -340,19 +342,33 @@ const STAYS: ReadonlySet<QuestItem> = new Set(["flower"]);
  * sight. Watered flowers stay in bloom for good.
  */
 export function collectQuestThings(view: RenderView, quests: readonly QuestView[]): QuestThing[] {
-  const size = 12 * PIXEL_SCALE * view.zoom;
-  const inView = (at: number, extent: number) => at >= -size && at <= extent + size;
+  const scale = PIXEL_SCALE * view.zoom;
+  const atScreen = (
+    at: PositionComponent,
+    size: number,
+    thing: Pick<QuestThing, "done" | "item">,
+  ) => {
+    const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, 0);
+    const inView = (at: number, extent: number) => at >= -size && at <= extent + size;
+    return inView(x, view.viewportWidth) && inView(y, view.viewportHeight)
+      ? [{ x, y, size, ...thing }]
+      : [];
+  };
   return quests.flatMap((quest) =>
     quest.steps.flatMap((step, i) => {
       // Steps before the current one are done whole; later ones not at all.
       const past = quest.progress > i + 1,
         now = quest.progress === i + 1;
+      if (step.result)
+        return past
+          ? atScreen(step.at, step.result.size * scale, { item: step.result.item, done: true })
+          : now
+            ? atScreen(step.at, 16 * scale, { done: false })
+            : [];
       return lying(step).flatMap(({ item, things, from }) =>
         things.flatMap((at, n): QuestThing[] => {
           const done = past || (now && questGot(quest, from + n));
-          const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, 0);
-          const shown = (!done || STAYS.has(item)) && inView(x, view.viewportWidth);
-          return shown && inView(y, view.viewportHeight) ? [{ item, x, y, size, done }] : [];
+          return !done || STAYS.has(item) ? atScreen(at, 12 * scale, { item, done }) : [];
         }),
       );
     }),

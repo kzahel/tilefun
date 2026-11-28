@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: five to eleven quests in every town in Play: the errands (a lost dog or cat, a delivery, one or two fetches, and in most towns a cat in a tree), up to four easy ones in a park (a high five, things to pick up, flowers to water, a mess to clear with a tool) and in most towns a picnic gathered in any order; owner play review pending.
+Status: town errands, easy park quests, a picnic in most towns, and Plant a tree where a nursery and clear park spot exist. Owner play review pending.
 Updated: 2026-11-28.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -9,8 +9,8 @@ overhead needs help, and a `?` marks where to finish. The player is about six an
 still learning to read, so pictures carry the meaning. Tacticals
 [270](../tactical/270-lost-dog-quest.md), [271](../tactical/271-present-delivery-quest.md),
 [272](../tactical/272-quest-variety.md), [273](../tactical/273-quest-steps-and-tree-rescue.md),
-[274](../tactical/274-easy-park-quests.md) and [275](../tactical/275-picnic-list-quest.md)
-record the slices.
+[274](../tactical/274-easy-park-quests.md), [275](../tactical/275-picnic-list-quest.md)
+and [276](../tactical/276-special-place-quests.md) record the slices.
 
 Every town in a regional world has a lost pet, a delivery and one or two
 fetches, each with its own neighbour. A town whose park has a cat the lost-pet
@@ -18,6 +18,8 @@ quest has not taken (33 of 54 sampled) also has a cat in a tree. Every town
 also has easy quests in a park, for learning the buttons: always a high five,
 and in over four towns in five all four of them. Over four towns in five
 also have a picnic, the one quest with a list to gather in any order.
+A town with a plant nursery and a clear grass spot in a park offers Plant a tree
+(38 of 54 sampled towns, including all 38 with a nursery).
 **Finding one:** open the **Map**. Each town's quests are listed first, marked
 ❗, with names such as "*Town* · Lost cat", "*Town* · Deliver flowers",
 "*Town* · Fetch ice cream" and "*Town* · Cat in a tree". Choose one, then **Travel to selected point**, and
@@ -178,6 +180,26 @@ It is listed on the Map as "*Town* · A picnic".
 - In a village whose doors are all taken, the cake's keeper and the friend
   wait at free spots in a park instead.
 
+## Plant a tree
+
+Find **Town · Plant a tree** on the Map. The keeper waits on the nursery's
+front path. If both sides of the path are occupied, the gardener waits beside it.
+
+1. **Help.** The offer bubble and the Help button show a sapling and a question
+   mark. The keeper says "Help me plant a tree!" and hands over the sapling
+   when the player accepts.
+2. **Carry.** The sapling rides overhead. "Plant it in the park!" Gold dots run
+   along the sidewalks and into the park from the side. The chip shows a
+   sapling pointing to a young tree, and the edge arrow leads to a gold ring.
+3. **Plant.** Use the Plant prompt beside the ring with Interact (E, controller
+   Y, or tap). A young tree takes its place, stars pop, five gems appear there
+   and "Thank you!" is read aloud. Any co-op player can plant it. The tree stays
+   when the world is reopened, and the quest leaves the Map.
+
+The planner picks an open grass spot with a clear approach and gives nearby
+furniture and quest locations four tiles of room. The tree is drawn with the
+other quest objects in top-down play and has no collider.
+
 ## Shared rules
 
 There is no timer and no way to fail. Each quest happens once per town, and
@@ -216,10 +238,10 @@ have two people with different quests.
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
   dropped things are `collect, give`; watering and clearing are one `use`; a
   high five has no steps and is done by accepting it; a picnic is
-  `gather, give`.
+  `gather, give`; planting is one `use` with a sapling handed over on accepting.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
-  `clear`, `picnic`) only labels the formula a
+  `clear`, `picnic`, `plant-tree`) only labels the formula a
   plan came from, for tests and the capture runner. A new quest is a new list;
   a new verb is added in `Quest.ts`, `RealmQuests.perform` and `questMarks`.
 - **A step can have several things.** `collect`, and a `use` with `things`, is
@@ -230,6 +252,11 @@ have two people with different quests.
   reaches it through `RealmQuests.toolUsed`, before the axe looks for a
   woodlot tree. A step may carry its own prompt word ("Water", "Chop"), and a
   plan its own offer word ("High five").
+- **A single-place `use` can leave a `result`.** The active step draws a gold
+  ring at its place. After the step, the result's item picture and world size
+  draw there permanently. Replicas get the result in the step view and derive
+  its appearance from saved progress. A quest ending with this step puts the
+  reward at the place.
 - **A step can be a list.** A `gather` step has `parts`, done in any order:
   `collect` (things walked over), `take` (handed over by a person) or `bring`
   (a person called, who walks along to the quest's `spread`). The parts share
@@ -300,7 +327,9 @@ have two people with different quests.
   `questPartBits` and `questPartDone`) and `questChoice`.
 - `generation/regional/TownQuests.ts`: a town's plans and their words
   (`ParkQuests.ts`: the easy quests and their park plots; `PicnicQuest.ts`:
-  the picnic's blanket, apples, keeper and friend; `QuestDoors.ts`: front paths
+  the picnic's blanket, apples, keeper and friend; `PlantTreeQuest.ts`: nursery
+  giver and clear planting spot; `QuestWalks.ts`: shared park-side trail;
+  `QuestDoors.ts`: front paths
   people can wait on; `QuestPeople.ts`: a waiting neighbour and a quest's actors; `lostPetQuest`: home, park pet, sidewalk trail, front yard; `deliveryQuest`:
   two front paths and the sidewalk trail between them; `fetchQuests`: a shop's
   keeper and a neighbour; `treeRescueQuest`: a park's oak and spare cat, the
@@ -314,13 +343,14 @@ have two people with different quests.
   `wildlife/TreedPet.ts`: waiting in the crown and climbing down.
 - `ui/QuestMarkers.ts` (what to mark and what is held, pure),
   `ui/QuestMarkerArt.ts` (drawing) and `ui/QuestItemArt.ts` (each item's picture); `scenes/questPlay.ts` (sounds, speech,
-  per-view overlays).
+  per-view overlays). `FarmControl.ts` and the guest prompt renderer in
+  `scenes/playViews.ts` can draw the quest's item beside its action and input hint.
 - `quests/QuestTrail.ts` spaces the trail marks. `FirstPersonQuestTrails.ts`
   batches them in the world scene, caching tile geometry until the trail or its
   rendered terrain changes.
 - `scripts/quests/capture.mjs`: plays a quest by keyboard in an isolated
   browser and photographs each step (`--quest=pet`, `deliver`, `fetch`, `tree`,
-  `greet`, `collect`, `tend`, `clear` or `picnic`). When it stops early it
+  `greet`, `collect`, `tend`, `clear`, `picnic` or `plant-tree`). When it stops early it
   saves `stopped.png` and prints the quest as the page knew it.
 
 ## Validation
@@ -349,13 +379,18 @@ have two people with different quests.
   left behind and called again, the friend walking to the blanket at an
   ordinary pace, one reward, and after reopening the quest done and the friend
   still beside the blanket.
+  For Plant a tree on seed 4, authority refuses steps before accepting and
+  actions out of reach. The sapling and ring survive reopening mid-quest, a
+  second player plants it, a repeated request produces no extra gems, and the
+  saved result draws the young tree after reopening.
 - `wildlife/PetLead.test.ts`, `wildlife/TreedPet.test.ts`,
   `generation/regional/TownQuests.test.ts` (every town in two regions, every
   quest: clear ground, sidewalk-only trails, nobody standing on anybody else, at
   least one fetch, the tree rescue's oak, cat, owner and ladder door, the easy
   quests' people and things inside a park, in sight, on clear ground and clear
   of every other quest, the picnic's blanket, people and apples each in a place
-  of their own, Map listing), `quests/Quest.test.ts`, `ui/QuestMarkers.test.ts`, and a prompt case
+  of their own, the nursery quest's clear grass and trail in 38 of 54 towns,
+  and Map listing), `quests/Quest.test.ts`, `ui/QuestMarkers.test.ts`, and a prompt case
   in `client/PlaceControls.test.ts`.
 
 - Browser (`scripts/quests/capture.mjs`, 2026-11-28): each easy quest played
@@ -368,6 +403,11 @@ have two people with different quests.
   followed about 700 world pixels across town to the apples; the capture's
   straight-line walking then stopped at park furniture, so that run did not
   reach the reward in the browser (the headless test does, on both seeds).
+- Plant a tree was played by keyboard from the Map to the reward in Brookhaven
+  in bundled Chromium (2026-11-28, seed 4). The capture shows the drawn prompt,
+  held sapling, dotted trail, ring and young tree after the thanks, with no
+  page errors or missing responses. Physical controller and touch, and audible
+  speech and chimes, await hands-on review.
 
 ## Gaps and next work
 

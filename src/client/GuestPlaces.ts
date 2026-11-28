@@ -3,7 +3,7 @@ import { postalChoice } from "../farming/PostalInteraction.js";
 import { cssRegion, pageInset } from "../input/ViewRect.js";
 import { type QuestChoice, questChoice } from "../quests/Quest.js";
 import type { RenderRegion } from "../rendering/ViewLayout.js";
-import type { ClientSeat } from "../session/ClientSeat.js";
+import type { ClientSeat, SeatPrompt } from "../session/ClientSeat.js";
 import type { DeviceSession } from "../session/DeviceSession.js";
 import { sharedGuestRegion } from "../session/SharedScreenCamera.js";
 import { HotbarControl, heldStep } from "../ui/HotbarControl.js";
@@ -241,19 +241,21 @@ class GuestPlace {
   }
 
   /** Each line with this seat's own key or button ("Drive car · '", "Enter shop · Y"). */
-  private prompts(): string[] {
+  private prompts(): SeatPrompt[] {
     const hint = (action: "enter_place" | "vehicle_recover" | "use_item") => {
       const label = this.seat.input?.hint(action) ?? "";
       return label ? ` · ${label}` : "";
     };
-    const lines: string[] = [];
+    const lines: SeatPrompt[] = [];
     const { vehicle, door } = this;
     if (vehicle?.equipment) lines.push(`${vehicle.equipment.label}${hint("vehicle_recover")}`);
     if (vehicle?.request) lines.push(`${vehicle.label}${hint("enter_place")}`);
     else if (door?.request) lines.push(`${door.label}${hint("enter_place")}`);
     else if (this.farm) {
       const key = this.farm.use ? "use_item" : "enter_place";
-      lines.push(`${this.farm.label}${this.farm.request ? hint(key) : ""}`);
+      const label = `${this.farm.label}${this.farm.request ? hint(key) : ""}`;
+      const picture = "picture" in this.farm ? this.farm.picture : undefined;
+      lines.push(picture ? { label, picture } : label);
       if (this.farm.status) lines.push(this.farm.status);
     }
     if (this.status) lines.push(this.status);

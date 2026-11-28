@@ -22,6 +22,10 @@
 .farm-control button {
   cursor: pointer;
 }
+.farm-control button canvas {
+  margin-right: 6px;
+  vertical-align: middle;
+}
 .farm-control button + p {
   margin-top: 4px;
 }

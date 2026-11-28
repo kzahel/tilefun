@@ -3,12 +3,12 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
 // `--quest` chooses a lost pet (the default), a delivery, a fetch, a cat in a tree,
-// one of the easy ones in a park, or the picnic (a list gathered around the town);
+// one of the easy ones in a park, the picnic, or the nursery's Plant a tree;
 // `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -32,8 +32,9 @@ const EASY = {
 };
 const easy = wanted in EASY;
 const picnic = wanted === "picnic";
+const planting = wanted === "plant-tree";
 const kind =
-  easy || picnic
+  easy || picnic || planting
     ? wanted
     : present
       ? "delivery"
@@ -75,7 +76,7 @@ try {
     if (response.status() >= 400) report.missing.push(`${response.status()} ${response.url()}`);
   });
   await page.goto(`${origin}/tools.html`);
-  const seed = Number(option("seed", "1"));
+  const seed = Number(option("seed", planting ? "4" : "1"));
   const generation = await page.evaluate(async (seed) => {
     const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
     return createDescriptor("regional", seed);
@@ -145,17 +146,19 @@ try {
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
   const places = page.locator('[data-testid="world-map-outing"]', {
-    hasText: picnic
-      ? "A picnic"
-      : easy
-        ? EASY[wanted]
-        : present
-          ? "Deliver"
-          : fetching
-            ? "Fetch"
-            : rescue
-              ? "Cat in a tree"
-              : "Lost",
+    hasText: planting
+      ? "Plant a tree"
+      : picnic
+        ? "A picnic"
+        : easy
+          ? EASY[wanted]
+          : present
+            ? "Deliver"
+            : fetching
+              ? "Fetch"
+              : rescue
+                ? "Cat in a tree"
+                : "Lost",
   });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
@@ -182,9 +185,16 @@ try {
   const walkTo = async (to, reach = 5) => {
     const held = new Set();
     const hold = async (wanted) => {
-      for (const key of [...held])
-        if (!wanted.has(key)) held.delete(key), await page.keyboard.up(key);
-      for (const key of wanted) if (!held.has(key)) held.add(key), await page.keyboard.down(key);
+      for (const key of held) {
+        if (wanted.has(key)) continue;
+        held.delete(key);
+        await page.keyboard.up(key);
+      }
+      for (const key of wanted) {
+        if (held.has(key)) continue;
+        held.add(key);
+        await page.keyboard.down(key);
+      }
     };
     for (let guard = 0; guard < 1200; guard++) {
       const { player } = await state();
@@ -216,6 +226,20 @@ try {
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  if (planting) {
+    await stage(1);
+    await shoot("3-sapling-overhead");
+    for (const point of quest.trail.slice(1, -1)) await walkTo(point);
+    await shoot("4-trail-and-planting-ring");
+    await walkTo(quest.place, 28);
+    await shoot("5-plant-prompt");
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    await shoot("6-planted-with-stars-and-gems", 120);
+    await page.waitForTimeout(6000);
+    await shoot("7-young-tree-afterwards");
+    throw "finished";
+  }
   if (easy) {
     const got = (bits) =>
       page.waitForFunction(

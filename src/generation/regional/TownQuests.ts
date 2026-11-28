@@ -7,8 +7,10 @@ import type { DistrictBlock } from "./DistrictPlan.js";
 import { inActorChunk } from "./OutingRealization.js";
 import { parkQuests } from "./ParkQuests.js";
 import { picnicQuest } from "./PicnicQuest.js";
+import { plantTreeQuest } from "./PlantTreeQuest.js";
 import { type Door, type FrontPath, frontPaths } from "./QuestDoors.js";
 import { neighbour, questActors } from "./QuestPeople.js";
+import { corners, KERB, parkSideTrail } from "./QuestWalks.js";
 import type { Point } from "./RegionalPlanner.js";
 import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
 
@@ -16,7 +18,8 @@ import { settlementGreenProps, settlementPets } from "./SettlementPets.js";
  * to deliver where two more buildings have front paths, up to two things to
  * fetch from the shops that have them, a cat to get down from a park's tree
  * where a park has a cat to spare, the easy ones in its parks, and a picnic
- * to gather where a park has room left for the blanket. */
+ * to gather where a park has room left for the blanket. A nursery with a
+ * clear spot in a park also asks for a tree to plant. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -29,7 +32,10 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): QuestPlan[] {
   const errands = rescue ? [...first, rescue] : first;
   const quests = [...errands, ...parkQuests(plan, seed, errands)];
   const picnic = picnicQuest(plan, seed, quests);
-  return picnic ? [...quests, picnic] : quests;
+  if (picnic) quests.push(picnic);
+  const planting = plantTreeQuest(plan, seed, quests);
+  if (planting) quests.push(planting);
+  return quests;
 }
 
 /** Every town's quests by the chunk their giver stands in, and the actors they
@@ -55,8 +61,6 @@ export function townQuests(districts: DenseDistrictSource, seed: number) {
   };
 }
 
-/** A block's sidewalk runs this far outside its bounds. */
-const KERB = 1.5;
 /** Two sidewalk rows this close face each other across one street. */
 const ACROSS_STREET = 24;
 
@@ -107,32 +111,6 @@ function homeTrail(from: Door, to: Door) {
     { x: to.stand.x, y: last },
     to.stand,
   ]);
-}
-
-/**
- * The corner route from a door to a spot in a park that comes in from the side:
- * along the door's own sidewalk, down the side street nearer the spot and in
- * along the spot's own row, so it does not cross the middle of the park.
- */
-function parkSideTrail(stand: Point, home: DistrictBlock, park: DistrictBlock, spot: Point) {
-  const row = home.bounds.maxY + KERB;
-  const west = park.bounds.minX - KERB,
-    east = park.bounds.maxX + KERB;
-  const side = spot.x - west <= east - spot.x ? west : east;
-  return corners([
-    stand,
-    { x: stand.x, y: row },
-    { x: side, y: row },
-    { x: side, y: spot.y },
-    spot,
-  ]);
-}
-
-/** Tile corners as world pixels, without repeats. */
-function corners(points: Point[]) {
-  return points
-    .filter((p, i, all) => i === 0 || p.x !== all[i - 1]?.x || p.y !== all[i - 1]?.y)
-    .map((p) => ({ wx: p.x * 16, wy: p.y * 16 }));
 }
 
 /** The home's front garden and the sidewalk before it, short of the road. */

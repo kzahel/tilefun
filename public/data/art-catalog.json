@@ -13105,7 +13105,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:372"
+          "source": "src/generation/regional/TownQuests.ts:350"
         },
         {
           "system": "Gameplay",
@@ -14512,6 +14512,10 @@
         {
           "system": "Regional district facades",
           "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/PlantTreeQuest.ts:82"
         }
       ]
     },
@@ -31599,7 +31603,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:211"
+          "source": "src/generation/regional/TownQuests.ts:189"
         },
         {
           "system": "Interiors",
@@ -41673,7 +41677,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:372"
+          "source": "src/generation/regional/TownQuests.ts:350"
         },
         {
           "system": "Gameplay",

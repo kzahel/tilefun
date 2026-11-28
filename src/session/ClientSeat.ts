@@ -1,6 +1,9 @@
 import { SeatComposer } from "../input/SeatComposer.js";
 import type { SeatInput } from "../input/SeatInput.js";
+import type { QuestPromptPicture } from "../quests/Quest.js";
 import type { ClientMessage } from "../shared/protocol.js";
+
+export type SeatPrompt = string | { label: string; picture: QuestPromptPicture };
 
 /**
  * One local player on a device (226): its seat on the connection, its input
@@ -11,7 +14,7 @@ export class ClientSeat {
   /** Replaced when a new play scene starts the seat afresh. */
   composer = new SeatComposer();
   /** The place prompts a guest's view shows ("Drive car · '"); seat 0's are page controls. */
-  prompts: readonly string[] = [];
+  prompts: readonly SeatPrompt[] = [];
   private jumpLatched = false;
   private cancelled = false;
 
