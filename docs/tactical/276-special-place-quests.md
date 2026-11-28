@@ -1,0 +1,89 @@
+# 276 A quest for every special place
+
+Status: in progress · 2026-11-28. Owner request: "Each special area like school
+or junkyard or garden or racetrack etc needs to have a quest. Aim for variety
+and unique and interesting." The owner approved the concepts below and asked
+for them to be built one at a time, each committed as it lands.
+Owner: [quests](../topics/quests.md).
+
+## Principles
+
+- **One quest per place, built on its own toy.** The forklift, the bus, the
+  boat and the track each get a quest no town errand could have.
+- **Each leaves something behind.** A planted tree, lit lanterns or a filled
+  hole stays in the world, so the place looks different after the help.
+- **Same rules as every quest.** No timer, no failing, pictures first, one
+  short spoken line, any co-op player can do any step, and the action is
+  reachable by keyboard, controller and touch.
+- **A place without its quest's needs simply has none.** As with the cat in a
+  tree, the generator plans a quest only where the place and its pieces exist.
+
+## Concepts
+
+Built in this order. The first eight use the verbs the quests already have;
+the rest add one verb each where noted. Verb names are working names; the
+picnic's `bring` part (a friend who walks along) already owns that word.
+
+| # | Place | Quest | What the player does | Steps |
+| --- | --- | --- | --- | --- |
+| 1 | Plant nursery | **Plant a tree** | Takes a sapling, carries it to a gold ring on the town green and plants it. A tree grows there and stays. | `take, use` |
+| 2 | Memorial garden | **Light the lanterns** | The caretaker hands over a light; three lanterns along the path are lit and stay lit. A quiet quest: soft notes instead of stars. | `use` with three things |
+| 3 | Hospital or clinic | **Teddy clinic** | A child's teddy has a torn arm. Take it to the doctor, get it back bandaged, bring it home. The picture changes mid-quest. | `give, take, give` (the child hands the teddy over on accepting) |
+| 4 | Parcel depot or post office | **Mail round** | Three letters for three mailboxes, in any order. | a give at each of three places |
+| 5 | Railway station | **Forgotten suitcase** | A suitcase was left on the platform. Ride the train to the next town and hand it to the traveller waiting there. The first quest that crosses towns. | `take, give` |
+| 6 | Woodland camp | **Campfire** | Gather three sticks around the tents and lay them on the fire circle. The fire lights and stays lit. | `collect, use` |
+| 7 | Beach | **Buried treasure** | The kiosk keeper or a beachgoer has a map. Dig with the stick at three X marks in the sand; the last holds a chest with extra gems. | `use` with three things and a tool |
+| 8 | Lake | **Ball on the water** | A beach ball has drifted out. Take the boat from the landing, glide over the ball and bring it back to the child on the beach. | `collect, give`, reachable only by boat |
+| 9 | Garden park | **The right flower** | The gardener asks for "a red one" with a picture. Three beds hold three colours; a wrong pick gets a friendly head shake, not a failure. | new: one of several things is right |
+| 10 | Farmstead | **Hens are out** | Three hens escaped the pen. Call each; they follow in a line and the quest finishes when all are back inside. Uses the chickens already there. | new: several followers |
+| 11 | Salvage yard | **Sort the pallet** | Carry one pallet on the forklift to the gold square on the sorting apron. | new: a named vehicle or load at a spot |
+| 12 | Fire station | **Smoke!** | A bin is smoking down the street. Drive the ladder engine there and press once to spray; steam, cheers. | the vehicle verb, then `use` |
+| 13 | Vehicle depot | **Tow it home** | A race car has stopped on the track. Hook it with the tow truck and bring it to the depot bay. | the vehicle verb, towed |
+| 14 | Construction yard | **Fill the hole** | Load the dump truck at the dirt pile and tip it into the hole; the hole becomes flat ground for good. | the vehicle verb, then `use` |
+| 15 | Racetrack | **One lap** | Drive a sports car through four chequered gates in order. Crowd and flag at the line; no clock. | new: gates passed in order, in a vehicle |
+| 16 | Motocross park | **Big jump** | Ride the dirt bike over the marked jump and land it. One feat, one cheer. | the gate verb, airborne |
+| 17 | School | **School bus run** | Drive the bus to three stops; a waiting child hops in at each, then back to the school gate. | new: passengers picked up and dropped |
+
+Spares, if a concept proves wrong for its place: **hide and seek** at the camp
+or school (three giggling children, louder when near, like the lost pet's
+call); **a wrench on a broken-down car** at the salvage office; **start the
+marble run** at the construction playground in place of the dump truck;
+**score a goal** at the school or **a basket** at the play yard.
+
+## Open questions, answered as each quest is built
+
+- **Vehicles.** Whether each venue's vehicle (forklift, ladder engine, tow
+  truck, dump truck, bus, boat) is reliably present and can be named by a
+  quest; a moved or deleted one needs a recall rule or a quest that accepts
+  any vehicle of the kind.
+- **Steps from a seat.** A place is reached on foot today. The vehicle, gate
+  and lake quests need steps that work while driving or boating.
+- **Animals.** The hens quest uses existing chickens only; wildlife art
+  production stays within its authorized scope.
+- **Rewards.** Every quest gives five gems. The treasure gives more; a sticker
+  per place waits for the sticker book.
+
+## Progress
+
+| # | Quest | State |
+| --- | --- | --- |
+| 1 | Plant a tree | planned |
+| 2 | Light the lanterns | planned |
+| 3 | Teddy clinic | planned |
+| 4 | Mail round | planned |
+| 5 | Forgotten suitcase | planned |
+| 6 | Campfire | planned |
+| 7 | Buried treasure | planned |
+| 8 | Ball on the water | planned |
+| 9 | The right flower | planned |
+| 10 | Hens are out | planned |
+| 11 | Sort the pallet | planned |
+| 12 | Smoke! | planned |
+| 13 | Tow it home | planned |
+| 14 | Fill the hole | planned |
+| 15 | One lap | planned |
+| 16 | Big jump | planned |
+| 17 | School bus run | planned |
+
+Each row is updated to **delivered** with a one-line note (how many sampled
+places have it, anything cut) by the session that builds it.
