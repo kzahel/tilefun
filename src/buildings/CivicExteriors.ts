@@ -72,7 +72,8 @@ const models: Record<string, BuildingExterior> = {
     box(-26, 36, -204, -48, 80, { base: 56 }),
   ),
   school: body(
-    [2192, 2896, 16, 32],
+    // Plain plaster repeats cleanly along the side walls.
+    [2160, 2936, 16, 16],
     box(-187, -61, -147, -23, 133, { topRight: 149 }),
     box(-61, 62, -147, -23, 149, { topRight: 133 }),
     box(72, 185, -94, -22, 164),

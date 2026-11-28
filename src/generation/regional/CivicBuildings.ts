@@ -68,12 +68,19 @@ register("clinic", "Town clinic", 160, 160, 74, -9, [
   [[912, 2496, 160, 160], 0, 0],
   [[528, 2272, 80, 80], 38, -36],
 ]);
-// Keep one entrance wing and the clock tower, leaving the rear of the block for play.
+// Shorten the two-door atlas building between windows and across the roof tiles.
+// Keep the full gable, one door centered on the entrance, and both stair ends.
 register("school", "Clocktower school", 384, 352, 132, -18, [
-  [[2144, 2672, 192, 336], 0, 0],
-  [[2464, 2672, 64, 336], 192, 0],
+  [[2144, 2672, 68, 246], 0, 0],
+  [[2276, 2672, 120, 246], 68, 0],
+  [[2460, 2672, 68, 246], 188, 0],
+  [[2144, 2918, 16, 90], 0, 246],
+  [[2172, 2918, 148, 90], 16, 246],
+  [[2416, 2918, 74, 90], 164, 246],
+  [[2510, 2918, 18, 90], 238, 246],
   [[2528, 2768, 128, 240], 256, 92],
-  [[2256, 3008, 80, 32], 112, 316],
+  [[2240, 3012, 48, 27], 84, 325],
+  [[2384, 3012, 48, 27], 132, 325],
 ]);
 export function civicBuilding(type: string) {
   return recipes.get(type);

@@ -28,6 +28,10 @@ interaction on keyboard, controller and touch. [Mail round](quests.md#mail-round
 uses nearby blue boxes and can add ordinary ones at clear residential
 sidewalks to shorten the walk. Added boxes also accept ordinary parcels.
 
+The school facade joins the atlas between windows and roof details, with one
+complete entrance and its stairs aligned to the existing classroom doorway.
+The perspective side walls use plaster from the same atlas.
+
 ## Parks, camps and beaches
 
 On a fresh regional world, open the map, select a named outing and choose

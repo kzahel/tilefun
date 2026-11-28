@@ -14709,8 +14709,8 @@
       "rect": [
         2144,
         2672,
-        192,
-        336
+        68,
+        246
       ],
       "label": "prop-city-civic-school · piece 1",
       "kind": "recipe",
@@ -14729,10 +14729,10 @@
       "id": "recipe:prop-city-civic-school:1",
       "sheetId": "me-complete",
       "rect": [
-        2464,
+        2276,
         2672,
-        64,
-        336
+        120,
+        246
       ],
       "label": "prop-city-civic-school · piece 2",
       "kind": "recipe",
@@ -14751,10 +14751,10 @@
       "id": "recipe:prop-city-civic-school:2",
       "sheetId": "me-complete",
       "rect": [
-        2528,
-        2768,
-        128,
-        240
+        2460,
+        2672,
+        68,
+        246
       ],
       "label": "prop-city-civic-school · piece 3",
       "kind": "recipe",
@@ -14773,12 +14773,144 @@
       "id": "recipe:prop-city-civic-school:3",
       "sheetId": "me-complete",
       "rect": [
-        2256,
-        3008,
-        80,
-        32
+        2144,
+        2918,
+        16,
+        90
       ],
       "label": "prop-city-civic-school · piece 4",
+      "kind": "recipe",
+      "consumers": [
+        {
+          "system": "Regional district facades",
+          "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
+        }
+      ]
+    },
+    {
+      "id": "recipe:prop-city-civic-school:4",
+      "sheetId": "me-complete",
+      "rect": [
+        2172,
+        2918,
+        148,
+        90
+      ],
+      "label": "prop-city-civic-school · piece 5",
+      "kind": "recipe",
+      "consumers": [
+        {
+          "system": "Regional district facades",
+          "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
+        }
+      ]
+    },
+    {
+      "id": "recipe:prop-city-civic-school:5",
+      "sheetId": "me-complete",
+      "rect": [
+        2416,
+        2918,
+        74,
+        90
+      ],
+      "label": "prop-city-civic-school · piece 6",
+      "kind": "recipe",
+      "consumers": [
+        {
+          "system": "Regional district facades",
+          "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
+        }
+      ]
+    },
+    {
+      "id": "recipe:prop-city-civic-school:6",
+      "sheetId": "me-complete",
+      "rect": [
+        2510,
+        2918,
+        18,
+        90
+      ],
+      "label": "prop-city-civic-school · piece 7",
+      "kind": "recipe",
+      "consumers": [
+        {
+          "system": "Regional district facades",
+          "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
+        }
+      ]
+    },
+    {
+      "id": "recipe:prop-city-civic-school:7",
+      "sheetId": "me-complete",
+      "rect": [
+        2528,
+        2768,
+        128,
+        240
+      ],
+      "label": "prop-city-civic-school · piece 8",
+      "kind": "recipe",
+      "consumers": [
+        {
+          "system": "Regional district facades",
+          "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
+        }
+      ]
+    },
+    {
+      "id": "recipe:prop-city-civic-school:8",
+      "sheetId": "me-complete",
+      "rect": [
+        2240,
+        3012,
+        48,
+        27
+      ],
+      "label": "prop-city-civic-school · piece 9",
+      "kind": "recipe",
+      "consumers": [
+        {
+          "system": "Regional district facades",
+          "source": "src/generation/regional/CivicBuildings.ts"
+        },
+        {
+          "system": "World generation",
+          "source": "src/generation/regional/SchoolBusQuest.ts:63"
+        }
+      ]
+    },
+    {
+      "id": "recipe:prop-city-civic-school:9",
+      "sheetId": "me-complete",
+      "rect": [
+        2384,
+        3012,
+        48,
+        27
+      ],
+      "label": "prop-city-civic-school · piece 10",
       "kind": "recipe",
       "consumers": [
         {
