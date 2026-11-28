@@ -101,6 +101,7 @@ import {
 } from "./RealmPlayerRestore.js";
 import { RealmPropActivity } from "./RealmPropActivity.js";
 import { publishStreams, replicationStreams } from "./RealmPublication.js";
+import { RealmQuests } from "./RealmQuests.js";
 import { RealmReplicator } from "./RealmReplicator.js";
 import { dismountPlayer, restoreSavedMount } from "./RealmRiding.js";
 import { resolveSimulationGameplay } from "./RealmSimulation.js";
@@ -223,6 +224,7 @@ export class Realm {
     return this.generator.descriptor;
   }
   private proceduralActors!: ProceduralActors;
+  readonly quests = new RealmQuests(this, (cx, cy) => this.generator.quests?.(cx, cy) ?? []);
   vehicleRegistry: VehicleRegistry | null = null;
   private proceduralProps: ProceduralProps;
 
@@ -603,6 +605,7 @@ export class Realm {
 
     this.updateSpawners(activeSessions, storagePaused, dormantClientIds);
     if (!this.interior && this.tickCounter % 6 === 0) updateFarm(this, activeSessions);
+    if (this.tickCounter % 15 === 0) this.quests.update(activeSessions.map((s) => s.player));
     for (const session of activeSessions) this.savePlayerData(session);
     this.worldAPI.advanceTime(dt);
     this.records?.tick(dt);
@@ -871,6 +874,7 @@ export class Realm {
         tickCounter: this.tickCounter,
         simulationTime: this.worldAPI.time,
         sky: this.sky.clock,
+        quests: this.quests,
         tickRate: this.tickRate,
         ...(scene ? { physicsSnapshot: scene.snapshotAround.bind(scene) } : {}),
         playerNamesRevision: this.playerNamesRevision,
@@ -951,6 +955,7 @@ export class Realm {
     await loadWildlifeReturns(this, saveManager, this.entityManager);
     this.restoreInterior(worldMeta, savedMeta);
     this.sky.load(worldId, worldMeta, savedMeta);
+    this.quests.load(savedMeta?.quests);
     // Bind save accessors
     saveManager.bind(
       (key) => this.world.chunks.getChunkDataByKey(key),
@@ -1274,6 +1279,7 @@ export class Realm {
       cameraZoom,
       gemsCollected,
       ...this.sky.saved(),
+      ...this.quests.saved(),
     };
   }
 

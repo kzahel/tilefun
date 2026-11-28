@@ -2,7 +2,7 @@
 
 Topic: gem-progression
 Status: exploration collection restored; spending and unlocks remain undecided.
-Updated: 2026-10-25.
+Updated: 2026-11-28.
 
 ## Current behavior
 
@@ -61,6 +61,9 @@ Validation: focused native generation, base-game, WorldAPI and GameServer tests,
 all TypeScript projects, changed-file lint and `git diff --check` pass. The isolated
 bundled-Chromium streaming benchmark passes `--assert-ready`. Art catalog and
 Workshop manifest are regenerated through the normal scripts.
+
+Gems are also earned: a parcel delivery pays one, and the starting town's
+lost-dog [quest](quests.md) pays five as ordinary gem pickups, once per world.
 
 ## Next decisions
 

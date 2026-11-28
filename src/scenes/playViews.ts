@@ -10,6 +10,7 @@ import { sharedGuestRegion, sharedHudTop } from "../session/SharedScreenCamera.j
 import type { View } from "../session/View.js";
 import { drawPlayerMarkers } from "../ui/PlayerMarkers.js";
 import { drawCrosshair } from "./firstPersonPlay.js";
+import { drawQuestOverlays } from "./questPlay.js";
 
 /**
  * Play's split-screen views (226): one view per seat, laid out each tick. Seat 0's
@@ -135,6 +136,7 @@ export function drawViewOverlays(gc: GameContext, alpha: number): void {
         const own = view.sharedScreen ? -1 : seatEntityId(gc, view.seat);
         drawPlayerMarkers({ ctx, camera: view.camera, stateView: gc.stateView }, alpha, own);
       }
+      drawQuestOverlays(gc, view, alpha);
       if (split) drawSeatBadge(gc, view);
       if (view.sharedScreen) {
         drawSharedGuests(gc, view, alpha);

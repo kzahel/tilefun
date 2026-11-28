@@ -55,6 +55,7 @@ function silentAudio() {
     updateCarEngine: noop,
     updateTrains: noop,
     updateCreatureCalls: noop,
+    hurryAnimalCall: noop,
     getBuffer: () => undefined,
     playOneShot: noop,
   };
@@ -82,6 +83,7 @@ function playHarness(options: HarnessOptions = {}) {
     stateAppliedThisTick: false,
     world: {},
     props: [],
+    quests: [],
     invincibilityTimer: 0,
     gemsCollected: 0,
     editorEnabled: false,

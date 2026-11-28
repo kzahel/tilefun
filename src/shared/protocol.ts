@@ -63,7 +63,10 @@ export type VehicleHornMessage = {
 };
 
 export type ClientMessage =
-  | (import("../farming/FarmInteraction.js").FarmRequest & { requestId: number })
+  | ((
+      | import("../farming/FarmInteraction.js").FarmRequest
+      | import("../quests/Quest.js").QuestRequest
+    ) & { requestId: number })
   | (import("../inventory/Inventory.js").InventoryRequest & { requestId: number })
   | { type: "call-train"; requestId: number; benchId: number }
   | { type: "vehicle-horn"; active: boolean }
@@ -427,8 +430,15 @@ export interface SyncEditorCursorsMessage {
   editorCursors: RemoteEditorCursor[];
 }
 
+/** Every quest the realm knows, resent whole whenever one changes (`RealmQuests`). */
+export interface SyncQuestsMessage {
+  type: "sync-quests";
+  quests: import("../quests/Quest.js").QuestView[];
+}
+
 export type SyncMessage =
   | { type: "sync-room"; room: import("../interiors/GameplayRoom.js").GameplayRoomState | null }
+  | SyncQuestsMessage
   | SyncSessionMessage
   | SyncInvincibilityMessage
   | SyncChunksMessage

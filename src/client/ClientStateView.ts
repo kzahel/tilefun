@@ -85,6 +85,8 @@ export class RemoteStateView implements ClientStateView {
   readonly serverEntityMap: ReadonlyMap<number, Entity> = this._entityMap;
   private authoritativeClipPhases = new Map<number, number>();
   private _entities: Entity[] = [];
+  /** The realm's quests as authority last gave them (`sync-quests`). */
+  quests: readonly import("../quests/Quest.js").QuestView[] = [];
   private _props: Prop[] = [];
   private _playerEntityId = -1;
   private _gemsCollected = 0;
@@ -232,6 +234,9 @@ export class RemoteStateView implements ClientStateView {
         break;
       case "sync-room":
         this.roomState = msg.room;
+        break;
+      case "sync-quests":
+        this.quests = msg.quests;
         break;
       case "sync-session":
         this.applySyncSession(msg);
@@ -407,6 +412,7 @@ export class RemoteStateView implements ClientStateView {
     this.presentation.clear();
     this.endPresentation();
     this.roomState = null;
+    this.quests = [];
     console.log(
       `[tilefun:rsv] clear() — playerEntityId=${this._playerEntityId}, pendingStates=${this._pendingStates.length}, predictor=${!!this._predictor?.player}, editorEnabled=${this._editorEnabled}, chunks=${this._world.chunks.loadedCount}`,
     );

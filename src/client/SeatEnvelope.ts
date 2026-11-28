@@ -35,6 +35,7 @@ export function seatRoute(message: ServerMessage): SeatRoute {
     // (each seat's body comes from the frame seat list).
     case "frame":
     case "sync-room":
+    case "sync-quests":
     case "sync-chunks":
     case "sync-props":
     case "sync-cvars":

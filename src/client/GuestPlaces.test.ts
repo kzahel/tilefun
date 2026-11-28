@@ -10,6 +10,7 @@ import { ActionManager } from "../input/ActionManager.js";
 import { seatKeyMap } from "../input/KeyboardSchemes.js";
 import { PadActions } from "../input/PadActions.js";
 import { ActionSeatInput } from "../input/SeatInput.js";
+import type { QuestView } from "../quests/Quest.js";
 import { DeviceSeats } from "../session/DeviceSeats.js";
 import { createVehicle } from "../traffic/Vehicle.js";
 import type { DoorRequest, VehicleRequest } from "../ui/PlacePrompts.js";
@@ -48,6 +49,7 @@ async function harness() {
     serverEntities: [host0, guest] as Entity[],
     entities: [host0, guest] as Entity[],
     props: [] as Prop[],
+    quests: [] as QuestView[],
     editorEnabled: false,
     interior: null,
   };

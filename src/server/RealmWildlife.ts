@@ -16,6 +16,7 @@ import type { WorkContext } from "../wildlife/AnimalWorkSystem.js";
 import { browsingRocks } from "../wildlife/BrowsingRocks.js";
 import { lureChicken } from "../wildlife/ChickenLure.js";
 import { createFierceDen, denForPredator } from "../wildlife/FierceDens.js";
+import { tendQuestPet } from "../wildlife/PetLead.js";
 import { robinTreePerches } from "../wildlife/robinPerches.js";
 import { climbTrees } from "../wildlife/TreeClimbing.js";
 import type { WildlifeEnvironment } from "../wildlife/WildlifeEnvironment.js";
@@ -25,7 +26,10 @@ import type { Realm } from "./Realm.js";
 
 /** Realm-owned planning/task bindings. Read-only admission queries never integrate bodies. */
 export function createRealmWorkContext(
-  realm: Pick<Realm, "world" | "entityManager" | "propManager" | "streaming" | "animalWork">,
+  realm: Pick<
+    Realm,
+    "world" | "entityManager" | "propManager" | "streaming" | "animalWork" | "quests"
+  >,
   entityTickDts: ReadonlyMap<Entity, number>,
   sessions: readonly PlayerSession[],
 ): WorkContext {
@@ -33,6 +37,7 @@ export function createRealmWorkContext(
   const carriers = sessions
     .filter((session) => !session.editorEnabled && handItem(session.player) === CORN)
     .map((session) => session.player);
+  const walkers = sessions.filter((session) => !session.editorEnabled).map((s) => s.player);
   const workPlayers = sessions.map((session) => ({
     identity: session.persistId,
     entity: session.player,
@@ -84,7 +89,11 @@ export function createRealmWorkContext(
         },
         () => realm.animalWork.cancel(hen, 0),
       ),
+    // A quest pet being walked home follows its leader instead of working.
     animalWork: (animal, elapsed, planning) =>
+      tendQuestPet(realm.quests.role(animal), animal, walkers, wildlifeEnvironment, () =>
+        realm.animalWork.cancel(animal, 0),
+      ) ||
       realm.animalWork.update(
         animal,
         elapsed,

@@ -5,6 +5,7 @@ import { actionHint, type KeyHint } from "../input/InputHints.js";
 import type { TouchMovementMode } from "../input/TapMovement.js";
 import { NO_INSET, pageInset } from "../input/ViewRect.js";
 import type { InventoryRequest } from "../inventory/Inventory.js";
+import { type QuestRequest, questChoice } from "../quests/Quest.js";
 import type { DeviceSession } from "../session/DeviceSession.js";
 import type { CarDrivingStyle } from "../traffic/CarControls.js";
 import { DoorControl } from "../ui/DoorControl.js";
@@ -39,7 +40,12 @@ export interface PlaceControlsHost {
   request(message: PlaceRequest, seat?: number): Promise<unknown>;
 }
 
-export type PlaceRequest = DoorRequest | VehicleRequest | FarmRequest | InventoryRequest;
+export type PlaceRequest =
+  | DoorRequest
+  | VehicleRequest
+  | FarmRequest
+  | QuestRequest
+  | InventoryRequest;
 
 /**
  * E/F place controls: the vehicle prompt (enter, exit, call a train, equipment)
@@ -149,7 +155,8 @@ export class PlaceControls {
         !doorPrompt &&
         !view.editorEnabled &&
         !view.interior
-        ? (postalChoice(view.playerEntity, view.props, view.inventory) ??
+        ? (questChoice(view.playerEntity, view.entities, view.quests) ??
+            postalChoice(view.playerEntity, view.props, view.inventory) ??
             farmGateChoice(view.playerEntity, view.props) ??
             farmChoice(view.playerEntity, view.entities, view.inventory))
         : undefined,

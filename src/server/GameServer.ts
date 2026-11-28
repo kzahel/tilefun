@@ -41,7 +41,7 @@ import { DeviceTransport } from "./DeviceTransport.js";
 import { DeviceTravel } from "./DeviceTravel.js";
 import { DoorTransitions } from "./DoorTransitions.js";
 import { runEquipment } from "./EquipmentControl.js";
-import { performFarmAction } from "./FarmPlay.js";
+import { performPlaceAction } from "./PlaceActions.js";
 import { selectInventory } from "./PlayerInventory.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import type { Realm } from "./Realm.js";
@@ -712,7 +712,7 @@ export class GameServer {
           realm.saveManager?.pressured
         )
           throw new Error("Farming is unavailable right now.");
-        performFarmAction(realm, session, msg);
+        performPlaceAction(realm, session, msg);
       }, noFields),
     "call-train": ({ msg, session, respond }) =>
       respond(async () => {

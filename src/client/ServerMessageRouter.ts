@@ -124,6 +124,7 @@ export class ServerMessageRouter {
       // position changes that desync camera and entity interpolation)
       case "frame":
       case "sync-room":
+      case "sync-quests":
       case "sync-session":
       case "sync-invincibility":
       case "sync-chunks":

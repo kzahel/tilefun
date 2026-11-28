@@ -184,6 +184,11 @@ game since 5-ii).
     its own body and send its requests in its envelope
     (`RequestBroker.send(request, seat)`).
 
+Quest progress is shared realm state: `sync-quests` carries every quest the realm
+knows whenever one changes; game and lab replicas apply it with the stream's
+other sync messages (`RemoteStateView.applyMessage`). Quest prompts
+travel as `farm-action` requests. See [quests](topics/quests.md).
+
 [RequestBroker](../src/client/RequestBroker.ts) correlates request IDs with the
 response mapping in [requests.ts](../src/shared/requests.ts), checks response
 types, times out after 30 seconds and rejects pending calls on disconnect or

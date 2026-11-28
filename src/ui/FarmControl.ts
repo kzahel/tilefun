@@ -2,8 +2,12 @@ import "./FarmControl.css";
 import type { FarmChoice, FarmRequest } from "../farming/FarmInteraction.js";
 import { actionHint, type KeyHint } from "../input/InputHints.js";
 import { type PageInset, shift } from "../input/ViewRect.js";
+import type { QuestChoice, QuestRequest } from "../quests/Quest.js";
 
-function targetKey(request: FarmRequest | null | undefined): string {
+type PlaceAction = FarmRequest | QuestRequest;
+type PlaceChoice = FarmChoice | QuestChoice;
+
+function targetKey(request: PlaceAction | null | undefined): string {
   return request
     ? "entityId" in request
       ? `actor:${request.entityId}`
@@ -15,12 +19,12 @@ export class FarmControl {
   private readonly root = document.createElement("div");
   private readonly button = document.createElement("button");
   private readonly text = document.createElement("p");
-  private choice: FarmChoice | undefined;
+  private choice: PlaceChoice | undefined;
   private busy = false;
   private feedback = "";
 
   constructor(
-    private readonly send: (request: FarmRequest) => Promise<unknown>,
+    private readonly send: (request: PlaceAction) => Promise<unknown>,
     private readonly keyHint?: KeyHint,
   ) {
     this.root.className = "farm-control";
@@ -32,7 +36,7 @@ export class FarmControl {
     document.body.append(this.root);
   }
 
-  update(choice: FarmChoice | undefined): void {
+  update(choice: PlaceChoice | undefined): void {
     if (
       targetKey(choice?.request) !== targetKey(this.choice?.request) ||
       choice?.label !== this.choice?.label

@@ -68,6 +68,7 @@ async function playing() {
     serverEntities: [host, guest],
     entities: [host, guest],
     playerNames: { 1: "Host", 2: "Guest" },
+    quests: [],
     gemsCollected: 4,
     serverTick: 10,
     seats: {

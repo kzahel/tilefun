@@ -29,6 +29,7 @@ import {
   presentViews,
   restoreViews,
 } from "./playViews.js";
+import { updateQuestPlay } from "./questPlay.js";
 import { render3DDebug, renderDebugOverlay } from "./renderDebug.js";
 import { renderPlayViews } from "./renderPlayViews.js";
 
@@ -344,6 +345,7 @@ export class PlayScene implements GameScene {
     if (gems > this.prevGemsCollected && this.prevGemsCollected >= 0) playGemSound(gc);
     this.prevGemsCollected = gems;
     this.guestFeedback.update(gc, (kind) => (kind === "gem" ? playGemSound(gc) : playHitSound(gc)));
+    updateQuestPlay(gc);
     endViewTick(gc);
     gc.chatHUD.update(dt);
 

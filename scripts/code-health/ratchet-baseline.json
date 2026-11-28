@@ -28,12 +28,12 @@
       "overLimit": 1
     },
     "src/audio/AnimalAudio.ts": {
-      "lines": 336,
+      "lines": 342,
       "worst": 71,
       "overLimit": 1
     },
     "src/audio/AudioManager.ts": {
-      "lines": 516,
+      "lines": 521,
       "worst": 46,
       "overLimit": 2
     },
@@ -58,7 +58,7 @@
       "overLimit": 1
     },
     "src/client/ClientStateView.ts": {
-      "lines": 551,
+      "lines": 557,
       "worst": 35,
       "overLimit": 1
     },
@@ -623,7 +623,7 @@
       "overLimit": 1
     },
     "src/server/Realm.ts": {
-      "lines": 1339,
+      "lines": 1345,
       "worst": 0,
       "overLimit": 0
     },

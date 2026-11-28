@@ -12,6 +12,7 @@ import { ActionManager } from "../input/ActionManager.js";
 import { seatKeyMap } from "../input/KeyboardSchemes.js";
 import { ActionSeatInput } from "../input/SeatInput.js";
 import type { TouchMovementMode } from "../input/TapMovement.js";
+import type { QuestView } from "../quests/Quest.js";
 import { DeviceSeats } from "../session/DeviceSeats.js";
 import type { View } from "../session/View.js";
 import type { CarDrivingStyle } from "../traffic/CarControls.js";
@@ -57,6 +58,7 @@ function harness() {
     playerEntity: player,
     entities: [player] as Entity[],
     props: [] as Prop[],
+    quests: [] as QuestView[],
     editorEnabled: false,
     interior: undefined,
     get serverPlayerPosition() {
@@ -232,6 +234,37 @@ describe("place controls characterization (pre-226 wiring)", () => {
     h.step(7);
     await h.settle();
     expect(h.order).toEqual(["clear:false", "begin", "request:enter-building", "cancel"]);
+  });
+
+  it("E accepts a neighbour's quest and then calls the lost pet", async () => {
+    const h = harness();
+    const giver = { ...createPlayer(116, 200), id: 5, type: "person3" };
+    const pet = { ...createPlayer(300, 200), id: 6, type: "wildlife-dog-provisional-v1" };
+    const quest: QuestView = {
+      id: "quest:lost-pet:town",
+      kind: "lost-pet",
+      stage: "offer",
+      giver: giver.position,
+      petType: pet.type,
+      pet: pet.position,
+      trail: [],
+      giverId: giver.id,
+      petId: pet.id,
+    };
+    h.view.entities = [h.player, giver, pet];
+    h.view.quests = [quest];
+    h.step();
+    h.press("KeyE");
+    await h.settle();
+    h.view.quests = [{ ...quest, stage: "search" }];
+    h.player.position = { wx: 290, wy: 200 };
+    h.step();
+    h.press("KeyE");
+    await h.settle();
+    expect(h.requests).toEqual([
+      { type: "farm-action", action: "quest-accept", entityId: giver.id },
+      { type: "farm-action", action: "quest-find", entityId: pet.id },
+    ]);
   });
 
   it("E and F act only in play with input unblocked; a busy door drops door requests", async () => {

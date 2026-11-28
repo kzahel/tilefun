@@ -47,6 +47,11 @@ export class AudioManager {
     }
   >();
 
+  /** A lost quest pet calls as often as its recorded voice allows, louder when near. */
+  hurryAnimalCall(id: number): void {
+    this.animals?.hurry(id);
+  }
+
   /** Calls follow replicated display clips, so all hosts hear the same authority cue. */
   updateCreatureCalls(
     entities: readonly Entity[],

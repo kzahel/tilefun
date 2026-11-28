@@ -45,6 +45,12 @@ export class AnimalAudio {
     return { active: this.voices.size, played: this.played };
   }
 
+  /** This actor's next idle call comes as soon as its voice's own cooldown allows. */
+  hurry(id: number): void {
+    const state = this.states.get(id);
+    if (state) state.next = 0;
+  }
+
   update(entities: readonly Entity[], listener: PositionComponent, enabled: boolean): void {
     this.listener = listener;
     this.enabled = enabled && this.ctx.state === "running";

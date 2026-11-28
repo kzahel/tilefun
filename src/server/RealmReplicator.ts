@@ -3,6 +3,7 @@ import type { EntityManager } from "../entities/EntityManager.js";
 import { isNapping, wake } from "../entities/naps.js";
 import type { PropManager } from "../entities/PropManager.js";
 import { getGravityRevision, getGravityScale } from "../physics/Gravity.js";
+import type { QuestView } from "../quests/Quest.js";
 import { diffEntitySnapshots, type EntityDelta } from "../shared/entityDelta.js";
 import type {
   EntitySnapshot,
@@ -40,6 +41,8 @@ interface ReplicationSource {
   readonly simulationTime?: number;
   /** The world's clock and weather; absent in a realm without one. */
   readonly sky?: SkyClock | null;
+  /** Shared quest progress; every known quest is resent when its revision changes. */
+  readonly quests?: { readonly revision: number; views(): QuestView[] };
   /** Prediction context around one anchor per seat in the stream. */
   readonly physicsSnapshot?: (
     anchorIds: readonly number[],
@@ -65,6 +68,7 @@ interface StreamDeltaState {
   propRevision: number;
   propRangeKey: string;
   cvarsRevision: number;
+  questRevision: number;
   /** The clock last sent. */
   sky?: SyncSkyMessage;
   playerNamesRevision: number;
@@ -88,6 +92,7 @@ function createStreamDeltaState(address: string): StreamDeltaState {
     propRevision: -1,
     propRangeKey: "",
     cvarsRevision: -1,
+    questRevision: 0,
     playerNamesRevision: -1,
     editorCursorsRevision: -1,
     loadedChunkKeysJoined: "",
@@ -279,6 +284,10 @@ export class RealmReplicator {
     if (cvarsRev !== delta.cvarsRevision) {
       messages.push({ type: "sync-cvars", cvars: { gravity: getGravityScale() } });
       delta.cvarsRevision = cvarsRev;
+    }
+    if (source.quests && source.quests.revision !== delta.questRevision) {
+      messages.push({ type: "sync-quests", quests: source.quests.views() });
+      delta.questRevision = source.quests.revision;
     }
     const sky = source.sky && skySync(source.sky, source.tickCounter, source.tickRate, delta.sky);
     if (sky) {

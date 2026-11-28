@@ -1,6 +1,7 @@
 import { type FarmChoice, farmChoice, farmGateChoice } from "../farming/FarmInteraction.js";
 import { postalChoice } from "../farming/PostalInteraction.js";
 import { cssRegion, pageInset } from "../input/ViewRect.js";
+import { type QuestChoice, questChoice } from "../quests/Quest.js";
 import type { RenderRegion } from "../rendering/ViewLayout.js";
 import type { ClientSeat } from "../session/ClientSeat.js";
 import type { DeviceSession } from "../session/DeviceSession.js";
@@ -63,7 +64,7 @@ class GuestPlace {
   private readonly walk = new DoorWalk();
   private vehicle: VehicleChoice | null = null;
   private door: DoorChoice | null = null;
-  private farm: FarmChoice | undefined;
+  private farm: FarmChoice | QuestChoice | undefined;
   private readonly hotbar: HotbarControl;
   private hotbarReady = false;
   private busy = false;
@@ -139,7 +140,8 @@ class GuestPlace {
       !host.storagePaused &&
       !view.editorEnabled &&
       !view.interior
-        ? (postalChoice(view.playerEntity, view.props, inventory) ??
+        ? (questChoice(view.playerEntity, view.entities, replica.quests) ??
+          postalChoice(view.playerEntity, view.props, inventory) ??
           farmGateChoice(view.playerEntity, view.props) ??
           farmChoice(view.playerEntity, view.entities, inventory))
         : undefined;
