@@ -7,6 +7,7 @@ import type { InventoryRequest } from "../inventory/Inventory.js";
 import type { QuestRequest } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
 import type { DeviceSession } from "../session/DeviceSession.js";
+import type { SleepRequest } from "../sky/BedSleep.js";
 import type { CarDrivingStyle } from "../traffic/CarControls.js";
 import { DoorControl } from "../ui/DoorControl.js";
 import { FarmControl } from "../ui/FarmControl.js";
@@ -16,11 +17,13 @@ import { VehicleControl } from "../ui/VehicleControl.js";
 import type { RemoteStateView } from "./ClientStateView.js";
 import type { DoorPresentation } from "./DoorPresentation.js";
 import { GuestPlaces } from "./GuestPlaces.js";
+import type { SleepPresentation } from "./SleepPresentation.js";
 
 /** Client state the place controls read lazily (getters on the client). */
 export interface PlaceControlsHost {
   readonly stateView: RemoteStateView;
   readonly doorPresentation: DoorPresentation;
+  readonly sleepPresentation?: Pick<SleepPresentation, "busy">;
   /** The device's seats and views (226): guests' controls, seat 0's region. */
   readonly session: Pick<DeviceSession, "seats" | "views" | "replica" | "prediction">;
   readonly canvas: HTMLCanvasElement;
@@ -45,6 +48,7 @@ export type PlaceRequest =
   | VehicleRequest
   | FarmRequest
   | QuestRequest
+  | SleepRequest
   | InventoryRequest;
 
 /**
@@ -83,7 +87,10 @@ export class PlaceControls {
       host.clearPlayInput();
       return host.request(request);
     }, keyHint);
-    this.farm = new FarmControl((request) => host.request(request), keyHint);
+    this.farm = new FarmControl((request) => {
+      if (request.type === "sleep-bed") host.clearPlayInput();
+      return host.request(request);
+    }, keyHint);
     this.hotbar = new HotbarControl(
       (selection) => {
         if (this.hotbarAllowed)
@@ -97,10 +104,17 @@ export class PlaceControls {
       actions.on("hotbar_next", () => this.hotbar.press(1)),
       actions.on("hotbar_swap", () => this.hotbar.choose({ swap: true })),
       actions.on("vehicle_recover", () => {
-        if (host.playing && !host.inputBlocked) this.vehicle.activateEquipment();
+        if (host.playing && !host.inputBlocked && !host.sleepPresentation?.busy)
+          this.vehicle.activateEquipment();
       }),
       actions.on("enter_place", () => {
-        if (!host.playing || host.inputBlocked || host.doorPresentation.busy) return;
+        if (
+          !host.playing ||
+          host.inputBlocked ||
+          host.doorPresentation.busy ||
+          host.sleepPresentation?.busy
+        )
+          return;
         if (this.vehicle.activate()) return;
         if (!host.storagePaused && !host.overlayOpen && this.farm.activate()) return;
         this.door.activate();
@@ -116,6 +130,7 @@ export class PlaceControls {
       !host.inputBlocked &&
       !host.storagePaused &&
       !host.doorPresentation.busy &&
+      !host.sleepPresentation?.busy &&
       !host.stateView.editorEnabled &&
       host.stateView.playerEntity.parentId === undefined
     );
@@ -124,7 +139,7 @@ export class PlaceControls {
   /** `ready`: startup is done and the player's room or terrain is presentable. */
   update(dt: number, ready: boolean): void {
     const { host } = this;
-    const busy = host.doorPresentation.busy;
+    const busy = host.doorPresentation.busy || !!host.sleepPresentation?.busy;
     const view = host.stateView;
     const placeAllowed =
       ready &&
@@ -133,11 +148,11 @@ export class PlaceControls {
       !busy &&
       !host.inputBlocked &&
       !host.storagePaused &&
-      !view.editorEnabled &&
-      !view.interior;
-    const quest = placeAllowed
-      ? questChoice(view.playerEntity, view.entities, view.quests, view.inventory)
-      : undefined;
+      !view.editorEnabled;
+    const quest =
+      placeAllowed && !view.interior
+        ? questChoice(view.playerEntity, view.entities, view.quests, view.inventory)
+        : undefined;
     const vehiclePrompt = this.vehicle.update(
       view,
       ready && host.playing && !quest?.driver,
@@ -146,7 +161,9 @@ export class PlaceControls {
       host.carDriving,
     );
     const interaction =
-      placeAllowed && !vehiclePrompt ? worldInteraction(view, quest, view.inventory) : undefined;
+      placeAllowed && !vehiclePrompt
+        ? worldInteraction(view, quest, view.inventory, Boolean(view.sky?.now))
+        : undefined;
     const doorPrompt = this.door.update(
       view,
       ready && host.playing && !host.overlayOpen,
@@ -158,7 +175,7 @@ export class PlaceControls {
     const walking = ready && this.hotbarAllowed;
     this.hotbar.update(view.inventory, walking, walking, dt);
     this.hotbar.hold(heldStep(this.actions), dt);
-    this.farm.update(doorPrompt || host.doorPresentation.busy ? undefined : interaction);
+    this.farm.update(doorPrompt || busy ? undefined : interaction);
     this.guests.update(dt, ready);
     this.placeInHostView();
   }

@@ -3,18 +3,21 @@ import type { FarmChoice, FarmRequest } from "../farming/FarmInteraction.js";
 import { actionHint, type KeyHint } from "../input/InputHints.js";
 import { type PageInset, shift } from "../input/ViewRect.js";
 import type { QuestChoice, QuestRequest } from "../quests/Quest.js";
+import type { SleepChoice, SleepRequest } from "../sky/BedSleep.js";
 import { drawQuestPromptPicture } from "./QuestMarkerArt.js";
 
-type PlaceAction = FarmRequest | QuestRequest;
-type PlaceChoice = FarmChoice | QuestChoice;
+type PlaceAction = FarmRequest | QuestRequest | SleepRequest;
+type PlaceChoice = FarmChoice | QuestChoice | SleepChoice;
 
 function targetKey(request: PlaceAction | null | undefined): string {
   return request
     ? "questId" in request
       ? `quest:${request.questId}:${request.action}`
-      : "entityId" in request
-        ? `actor:${request.entityId}`
-        : `prop:${request.propId}`
+      : request.type === "sleep-bed"
+        ? `bed:${request.propId}`
+        : "entityId" in request
+          ? `actor:${request.entityId}`
+          : `prop:${request.propId}`
     : "";
 }
 
@@ -64,11 +67,14 @@ export class FarmControl {
     this.root.hidden = !choice;
     this.button.hidden = !choice?.request;
     this.button.disabled = this.busy;
-    const hint = actionHint(choice?.use ? "use_item" : "enter_place", this.keyHint);
+    const hint = actionHint(
+      choice && "use" in choice && choice.use ? "use_item" : "enter_place",
+      this.keyHint,
+    );
     const label = choice?.request ? [choice.label, hint].filter(Boolean).join(" · ") : "";
     if (this.caption.textContent !== label) this.caption.textContent = label;
-    const status =
-      this.feedback || (choice?.request ? (choice.status ?? "") : (choice?.label ?? ""));
+    const choiceStatus = choice && "status" in choice ? (choice.status ?? "") : "";
+    const status = this.feedback || (choice?.request ? choiceStatus : (choice?.label ?? ""));
     if (this.text.textContent !== status) this.text.textContent = status;
     this.text.hidden = !status;
   }

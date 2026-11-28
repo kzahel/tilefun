@@ -6,6 +6,7 @@ import type { RenderRegion } from "../rendering/ViewLayout.js";
 import type { ClientSeat, SeatPrompt } from "../session/ClientSeat.js";
 import type { DeviceSession } from "../session/DeviceSession.js";
 import { sharedGuestRegion } from "../session/SharedScreenCamera.js";
+import type { SleepChoice } from "../sky/BedSleep.js";
 import { HotbarControl, heldStep } from "../ui/HotbarControl.js";
 import {
   type DoorChoice,
@@ -20,12 +21,14 @@ import {
 } from "../ui/PlacePrompts.js";
 import type { DoorPresentation } from "./DoorPresentation.js";
 import type { PlaceRequest } from "./PlaceControls.js";
+import type { SleepPresentation } from "./SleepPresentation.js";
 
 /** Client state guests' place controls read (seat 0's place controls host). */
 export interface GuestPlacesHost {
   readonly session: Pick<DeviceSession, "seats" | "replica" | "prediction" | "views">;
   readonly canvas: HTMLCanvasElement;
   readonly doorPresentation: Pick<DoorPresentation, "busy" | "begin" | "cancel">;
+  readonly sleepPresentation?: Pick<SleepPresentation, "busy">;
   readonly playing: boolean;
   readonly overlayOpen: boolean;
   readonly inputBlocked: boolean;
@@ -50,6 +53,8 @@ export function guestPlaceView(
     entities: replica.entities,
     props: replica.props,
     quests: replica.quests,
+    world: replica.world,
+    hasSky: Boolean(replica.sky?.now),
     editorEnabled: replica.editorEnabled,
     interior: replica.interior,
     serverPlayerPosition: own.wz === undefined ? { wx, wy } : { wx, wy, wz: own.wz },
@@ -67,7 +72,7 @@ class GuestPlace {
   private readonly walk = new DoorWalk();
   private vehicle: VehicleChoice | null = null;
   private door: DoorChoice | null = null;
-  private farm: FarmChoice | QuestChoice | undefined;
+  private farm: FarmChoice | QuestChoice | SleepChoice | undefined;
   private readonly hotbar: HotbarControl;
   private hotbarReady = false;
   private busy = false;
@@ -112,22 +117,15 @@ class GuestPlace {
       seat.prompts = [];
       return;
     }
-    const busy = host.doorPresentation.busy;
+    const busy = this.transitionBusy;
     const replica = host.session.replica;
     const sync = replica.seats.session(seat.seat, replica.serverTick);
     const inventory = sync?.inventory;
-    const placeAllowed =
-      ready &&
-      host.playing &&
-      !host.overlayOpen &&
-      !busy &&
-      !host.inputBlocked &&
-      !host.storagePaused &&
-      !view.editorEnabled &&
-      !view.interior;
-    const quest = placeAllowed
-      ? questChoice(view.playerEntity, view.entities, replica.quests, inventory)
-      : undefined;
+    const placeAllowed = this.canInteract(ready, view);
+    const quest =
+      placeAllowed && !view.interior
+        ? questChoice(view.playerEntity, view.entities, replica.quests, inventory)
+        : undefined;
     this.vehicle = vehicleChoice(view, ready && host.playing && !quest?.driver);
     if (this.vehicleLocked || host.overlayOpen || this.forks !== seat.forkliftControlsId)
       seat.forkliftControlsId = undefined;
@@ -155,7 +153,7 @@ class GuestPlace {
         cssRegion(host.canvas, region).width,
       );
     }
-    this.farm = this.door?.request || host.doorPresentation.busy ? undefined : interaction;
+    this.farm = this.door?.request || busy ? undefined : interaction;
     const key =
       this.vehicle.key || JSON.stringify(this.door?.request ?? this.farm?.request ?? null);
     if (key !== this.targetKey) {
@@ -179,6 +177,7 @@ class GuestPlace {
     if (!request) {
       const farm = this.farm?.request;
       if (farm && !this.vehicleLocked) {
+        if (farm.type === "sleep-bed") host.clearPlayInput();
         const key = this.targetKey;
         void this.run(farm).catch((error: Error) => {
           if (this.targetKey === key) this.status = error.message;
@@ -215,9 +214,26 @@ class GuestPlace {
     } else if (this.vehicle?.equipment) this.board(this.vehicle.equipment.request);
   }
 
+  private get transitionBusy(): boolean {
+    return this.host.doorPresentation.busy || !!this.host.sleepPresentation?.busy;
+  }
+
+  private canInteract(ready: boolean, view: PlaceView): boolean {
+    const { host } = this;
+    return (
+      ready &&
+      host.playing &&
+      !host.overlayOpen &&
+      !this.transitionBusy &&
+      !host.inputBlocked &&
+      !host.storagePaused &&
+      !view.editorEnabled
+    );
+  }
+
   private get vehicleLocked(): boolean {
     const { host } = this;
-    return this.busy || host.doorPresentation.busy || host.inputBlocked || host.storagePaused;
+    return this.busy || this.transitionBusy || host.inputBlocked || host.storagePaused;
   }
 
   /** Only this seat stops: its held keys and its next command. */
@@ -281,11 +297,11 @@ class GuestPlace {
     if (vehicle?.request) lines.push(`${vehicle.label}${hint("enter_place")}`);
     else if (door?.request) lines.push(`${door.label}${hint("enter_place")}`);
     else if (this.farm) {
-      const key = this.farm.use ? "use_item" : "enter_place";
+      const key = "use" in this.farm && this.farm.use ? "use_item" : "enter_place";
       const label = `${this.farm.label}${this.farm.request ? hint(key) : ""}`;
       const picture = "picture" in this.farm ? this.farm.picture : undefined;
       lines.push(picture ? { label, picture } : label);
-      if (this.farm.status) lines.push(this.farm.status);
+      if ("status" in this.farm && this.farm.status) lines.push(this.farm.status);
     }
     if (this.status) lines.push(this.status);
     return lines;

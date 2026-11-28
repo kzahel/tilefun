@@ -15,6 +15,7 @@ import type { Inventory } from "../inventory/Inventory.js";
 import { type QuestChoice, type QuestView, questDone } from "../quests/Quest.js";
 import { nearestStationBench } from "../railway/StationBench.js";
 import { quantizeAxis } from "../shared/binaryCodec.js";
+import { bedChoice } from "../sky/BedSleep.js";
 import { isExcavator } from "../traffic/Excavator.js";
 import { isForklift } from "../traffic/Forklift.js";
 import { isMobileCrane } from "../traffic/MobileCrane.js";
@@ -32,18 +33,25 @@ import { driveCandidate, type EquipmentRequest, equipmentPrompt } from "./Vehicl
 export type PlaceView = Pick<
   ClientStateView,
   "playerEntity" | "entities" | "props" | "editorEnabled" | "interior" | "serverPlayerPosition"
-> & { quests?: readonly QuestView[] };
+> & {
+  quests?: readonly QuestView[];
+  world?: Pick<ClientStateView["world"], "getHeightAt">;
+  hasSky?: boolean;
+};
 
 export function worldInteraction(
-  { playerEntity, props, entities }: PlaceView,
+  view: PlaceView,
   quest: QuestChoice | undefined,
   inventory: Inventory | undefined,
+  hasSky = view.hasSky,
 ) {
+  if (view.interior) return bedChoice(view, hasSky);
   return (
     quest ??
-    postalChoice(playerEntity, props, inventory) ??
-    farmGateChoice(playerEntity, props) ??
-    farmChoice(playerEntity, entities, inventory)
+    postalChoice(view.playerEntity, view.props, inventory) ??
+    farmGateChoice(view.playerEntity, view.props) ??
+    farmChoice(view.playerEntity, view.entities, inventory) ??
+    bedChoice(view, hasSky)
   );
 }
 

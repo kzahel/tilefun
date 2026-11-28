@@ -67,6 +67,7 @@ export type ClientMessage =
       | import("../farming/FarmInteraction.js").FarmRequest
       | import("../quests/Quest.js").QuestRequest
     ) & { requestId: number })
+  | (import("../sky/BedSleep.js").SleepRequest & { requestId: number })
   | (import("../inventory/Inventory.js").InventoryRequest & { requestId: number })
   | { type: "call-train"; requestId: number; benchId: number }
   | { type: "vehicle-horn"; active: boolean }
@@ -456,6 +457,8 @@ export type ServerMessage =
   | VehicleHornMessage
   | { type: "vehicle-controlled"; requestId: number }
   | { type: "farm-action-done"; requestId: number }
+  | { type: "sleep-done"; requestId: number }
+  | ({ type: "sleep-night" } & import("../sky/BedSleep.js").SleepNightEvent)
   | { type: "inventory-selected"; requestId: number }
   | import("../interiors/DoorTraversal.js").DoorMotion
   | { type: "storage-status"; paused: boolean; message: string }

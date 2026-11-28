@@ -40,6 +40,7 @@ export function seatRoute(message: ServerMessage): SeatRoute {
     case "sync-props":
     case "sync-cvars":
     case "sync-sky":
+    case "sleep-night":
     case "sync-player-names":
     case "sync-editor-cursors":
     case "vehicle-horn":
@@ -57,6 +58,7 @@ export function seatRoute(message: ServerMessage): SeatRoute {
     case "chat":
     case "inventory-selected":
     case "farm-action-done":
+    case "sleep-done":
     case "vehicle-controlled":
     case "world-map":
     case "request-error":

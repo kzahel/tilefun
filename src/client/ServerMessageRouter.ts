@@ -17,6 +17,7 @@ import type { DoorPresentation } from "./DoorPresentation.js";
 import type { ReloadCamera } from "./ReloadCamera.js";
 import type { RequestBroker } from "./RequestBroker.js";
 import { seatRoute } from "./SeatEnvelope.js";
+import type { SleepPresentation } from "./SleepPresentation.js";
 
 type RealmEntered = Extract<ServerMessage, { type: "world-loaded" | "realm-joined" }>;
 
@@ -34,6 +35,7 @@ export interface ServerMessageHost {
   readonly editorModel: EditorModel;
   readonly audioManager: AudioManager;
   readonly doorPresentation: DoorPresentation;
+  readonly sleepPresentation?: SleepPresentation;
   readonly consoleEngine: ConsoleEngine;
   readonly chatHUD: ChatHUD;
   readonly requests: RequestBroker;
@@ -84,6 +86,7 @@ export class ServerMessageRouter {
     const { host } = this;
     host.requests.disconnect();
     host.doorPresentation.cancel();
+    host.sleepPresentation?.cancel();
     host.clearPlayInput();
     host.device.seats.connectionLost();
   }
@@ -111,6 +114,10 @@ export class ServerMessageRouter {
       case "door-motion":
         if (msg.self) host.clearPlayInput();
         host.doorPresentation.receive(msg);
+        break;
+      case "sleep-night":
+        host.clearPlayInput();
+        host.sleepPresentation?.start(msg, host.audioManager.output);
         break;
       case "storage-status":
         host.showStorageStatus(msg.message, msg.paused);
@@ -159,6 +166,7 @@ export class ServerMessageRouter {
       // Replies that only resolve their pending request.
       case "inventory-selected":
       case "farm-action-done":
+      case "sleep-done":
       case "vehicle-controlled":
       case "world-map":
       case "request-error":

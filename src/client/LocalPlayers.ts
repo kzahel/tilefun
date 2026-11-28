@@ -40,6 +40,7 @@ type Host = Pick<
   | "inputBlocked"
   | "storagePaused"
   | "doorPresentation"
+  | "sleepPresentation"
   | "firstPerson"
   | "xr"
   | "sendRequest"
@@ -108,11 +109,12 @@ export class LocalPlayers implements PadPool {
             if (
               gc.scenes.current instanceof PlayScene &&
               !gc.storagePaused &&
-              !gc.doorPresentation?.busy
+              !gc.doorPresentation?.busy &&
+              !gc.sleepPresentation?.busy
             )
               this.joinKeyboard();
           },
-          gc.storagePaused || !!gc.doorPresentation?.busy,
+          gc.storagePaused || !!gc.doorPresentation?.busy || !!gc.sleepPresentation?.busy,
         );
       }
       for (const { label, run } of this.leaveActions("multiplayer")) add(label, run);
@@ -148,7 +150,8 @@ export class LocalPlayers implements PadPool {
       gc.scenes.current instanceof PlayScene &&
       !gc.inputBlocked &&
       !gc.storagePaused &&
-      !gc.doorPresentation?.busy
+      !gc.doorPresentation?.busy &&
+      !gc.sleepPresentation?.busy
     );
   }
 

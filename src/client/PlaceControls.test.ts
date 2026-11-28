@@ -487,6 +487,52 @@ describe("place controls characterization (pre-226 wiring)", () => {
     expect(h.host.request).toHaveBeenCalledTimes(1);
   });
 
+  it("sleep prompt works indoors, sends sleep-bed on E, and hides while sleeping", async () => {
+    const h = harness();
+    const sleepPresentation = { busy: false };
+    Object.assign(h.host, { sleepPresentation });
+    Object.assign(h.view, {
+      interior: {
+        version: "interior-v1",
+        parentWorldId: "w",
+        featureId: "farmstead:0:0:east:house",
+        buildingType: "prop-country-house",
+        floor: 0,
+        returnX: 10,
+        returnY: 10,
+      },
+      sky: { now: { seed: 1, time: 0, held: undefined } },
+    });
+    h.player.position = { wx: 64, wy: 96 };
+    h.view.props = [
+      {
+        id: 42,
+        type: "prop-interior-furniture:single-bed",
+        position: { wx: 64, wy: 90 },
+        collider: { offsetX: 0, offsetY: 0, width: 16, height: 28, zHeight: 8, walkableTop: true },
+        walls: null,
+        isProp: true,
+        sprite: {
+          sheetKey: "modern-interiors",
+          frameCol: 0,
+          frameRow: 0,
+          spriteWidth: 16,
+          spriteHeight: 48,
+        },
+      } as unknown as Prop,
+    ];
+    h.step();
+    h.press("KeyE");
+    await h.settle();
+    expect(h.requests).toEqual([{ type: "sleep-bed", propId: 42 }]);
+
+    sleepPresentation.busy = true;
+    h.step();
+    h.press("KeyE");
+    await h.settle();
+    expect(h.requests).toHaveLength(1);
+  });
+
   it("destroy removes the E/F subscriptions", async () => {
     const h = harness();
     const car = { ...createVehicle("compact-1", 116, 200), id: 7 };

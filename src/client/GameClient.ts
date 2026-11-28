@@ -79,6 +79,7 @@ import { PlaceControls, type PlaceControlsHost } from "./PlaceControls.js";
 import { PlayInputController, type PlayInputHost } from "./PlayInputController.js";
 import { RequestBroker } from "./RequestBroker.js";
 import { type ServerMessageHost, ServerMessageRouter } from "./ServerMessageRouter.js";
+import { isTransitionBusy, SleepPresentation } from "./SleepPresentation.js";
 import { WorldSessionActions, type WorldSessionHost } from "./WorldSessionActions.js";
 
 export interface GameClientOptions {
@@ -165,7 +166,8 @@ export class GameClient implements GameTestHooks {
   private readonly requests: RequestBroker;
 
   private readonly placeControls: PlaceControls;
-  private doorPresentation = new DoorPresentation();
+  readonly doorPresentation = new DoorPresentation();
+  readonly sleepPresentation = new SleepPresentation();
   /** True once init() has completed and we're ready to show UI. */
   initDone = false;
   private startupWorldReady = false;
@@ -475,6 +477,7 @@ export class GameClient implements GameTestHooks {
     );
     if (this.initDone && ready) this.startupWorldReady = true;
     this.doorPresentation.update(this.mainMenu.currentWorldId, ready);
+    this.sleepPresentation.update();
     this.chrome.update();
     this.placeControls.update(dt, this.initDone && ready);
   }
@@ -527,6 +530,7 @@ export class GameClient implements GameTestHooks {
     this.placeControls.destroy();
     this.localPlayers?.destroy();
     this.doorPresentation.destroy();
+    this.sleepPresentation.destroy();
     this.loop.stop();
     this.session.flushServer();
     this.device.dispose();
@@ -578,9 +582,7 @@ export class GameClient implements GameTestHooks {
       if (this.overlayOpen()) return;
       this.toggleEditor();
     });
-    this.actions.on("toggle_console", () => {
-      this.consoleUI.toggle();
-    });
+    this.actions.on("toggle_console", () => this.consoleUI.toggle());
     this.actions.on("toggle_base_mode", () => {
       if (this.overlayOpen()) return;
       if (this.debugEnabled) this.debugPanel.toggleBaseMode();
@@ -593,16 +595,14 @@ export class GameClient implements GameTestHooks {
   }
 
   private toggleEditor(): void {
-    if (this.doorPresentation.busy || this.chrome.optionsDialog.visible) return;
-    if (this.scenes.current instanceof EditScene) {
-      this.scenes.replace(new PlayScene());
-    } else {
-      this.scenes.replace(new EditScene());
-    }
+    if (isTransitionBusy(this) || this.chrome.optionsDialog.visible) return;
+    this.scenes.replace(
+      this.scenes.current instanceof EditScene ? new PlayScene() : new EditScene(),
+    );
   }
 
   private toggleWorldMap(): void {
-    if (this.doorPresentation.busy || this.chrome.optionsDialog.visible) return;
+    if (isTransitionBusy(this) || this.chrome.optionsDialog.visible) return;
     if (this.scenes.current instanceof WorldMapScene) {
       this.scenes.pop();
       return;
@@ -680,7 +680,7 @@ export class GameClient implements GameTestHooks {
         return client.audioManager;
       },
       get doorBusy() {
-        return client.doorPresentation.busy;
+        return isTransitionBusy(client);
       },
       get storagePaused() {
         return client.chrome.storagePaused;
@@ -704,6 +704,7 @@ export class GameClient implements GameTestHooks {
         return client.stateView;
       },
       doorPresentation: this.doorPresentation,
+      sleepPresentation: this.sleepPresentation,
       session: this.device,
       canvas: this.canvas,
       get playing() {
@@ -765,7 +766,7 @@ export class GameClient implements GameTestHooks {
       profile: this.profile,
       profileStore: this.profileStore,
       get menuBlocked() {
-        return client.doorPresentation.busy || client.chrome.optionsDialog.visible;
+        return isTransitionBusy(client) || client.chrome.optionsDialog.visible;
       },
       clearPlayInput: () => this.playInput.clearPlayInput(),
       sendRequest: (msg) => this.gcSendRequest(msg),
@@ -798,7 +799,7 @@ export class GameClient implements GameTestHooks {
       profile: this.profile,
       profileStore: this.profileStore,
       get doorBusy() {
-        return client.doorPresentation.busy;
+        return isTransitionBusy(client);
       },
       toggleMenu: () => this.session.toggleMenu(),
       toggleWorldMap: () => this.toggleWorldMap(),
@@ -822,6 +823,7 @@ export class GameClient implements GameTestHooks {
       editorModel: this.editorModel,
       audioManager: this.audioManager,
       doorPresentation: this.doorPresentation,
+      sleepPresentation: this.sleepPresentation,
       consoleEngine: this.consoleEngine,
       chatHUD: this.chatHUD,
       requests: this.requests,
@@ -852,6 +854,7 @@ export class GameClient implements GameTestHooks {
     const input = this.playInput;
     return {
       doorPresentation: this.doorPresentation,
+      sleepPresentation: this.sleepPresentation,
       get realmId() {
         return client.mainMenu.currentWorldId;
       },

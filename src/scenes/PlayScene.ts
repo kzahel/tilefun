@@ -2,6 +2,7 @@ import { AmbientSystem } from "../audio/AmbientSystem.js";
 import { FootstepSystem } from "../audio/FootstepSystem.js";
 import type { RemoteStateView } from "../client/ClientStateView.js";
 import { nextInputSequence, observeInputSequence } from "../client/InputSequence.js";
+import { isTransitionBusy } from "../client/SleepPresentation.js";
 import type { GameContext, GameScene } from "../core/GameScene.js";
 import { ENTITY_DEFS } from "../entities/EntityDefs.js";
 import { normalizesDiagonal, seatButtons, seatPresses } from "../input/SeatComposer.js";
@@ -239,8 +240,7 @@ export class PlayScene implements GameScene {
       gc.touchButtons.reset();
     }
     Object.assign(gc.touchButtons, seatButtons(vehicle, gc.stateView.playerEntity));
-    // Authority holds the device still during a storage pause or a door transition.
-    const doorBusy = !!gc.doorPresentation?.busy;
+    const doorBusy = isTransitionBusy(gc);
     const held = !!gc.storagePaused || doorBusy;
     const inputLocked = held || !!gc.inputBlocked;
     const excavatorMovement = inputLocked ? undefined : gc.excavatorMovement;

@@ -6,6 +6,7 @@ export type RequestOf<K extends RequestType> = Extract<RequestMessage, { type: K
 
 const RESPONSES = {
   "farm-action": "farm-action-done",
+  "sleep-bed": "sleep-done",
   "inventory-select": "inventory-selected",
   "call-train": "vehicle-controlled",
   "enter-vehicle": "vehicle-controlled",

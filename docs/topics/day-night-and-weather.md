@@ -48,6 +48,13 @@ lightning), how replicas show and sound it, and the player's phone.
   time, the day, the weather now and the forecast for the next four periods.
   It takes no input: play continues under it, and touches pass through it. The
   same button, key or stick click puts it away.
+- **Sleeping in beds.** Standing beside or on any bed (indoor single beds, bunk
+  beds, hospital stretchers or outdoor sleeping bags) offers **Sleep until
+  morning** via the normal Interact prompt (keyboard, controller, touch and
+  split-screen guests). Sleeping smoothly fades the screen out to night indigo
+  with a moon-to-sun transition and plays a synthesized lullaby-to-morning
+  melody (`src/audio/SleepAudio.ts`), advancing the world's shared clock to
+  8:00 AM at peak darkness and saving `skyTime` before fading back into daylight.
 - **Building.** Build mode shows the world in plain daylight so painted colours
   read true. The clock, the phone and the sounds carry on.
 - **Commands.** `time` shows the clock; `time night` or `time 14` moves it forward

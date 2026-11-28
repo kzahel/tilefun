@@ -9,10 +9,18 @@ const isQuest = (request: FarmRequest | QuestRequest): request is QuestRequest =
 
 /** A place prompt's request: a quest step, or farm work, a gate or a parcel. */
 export function performPlaceAction(
-  realm: Realm,
+  realm: Realm | undefined,
   session: PlayerSession,
   request: FarmRequest | QuestRequest,
 ): void {
+  if (
+    !realm ||
+    realm.interior ||
+    session.transitioning ||
+    Date.now() < session.doorArrivalUntil ||
+    realm.saveManager?.pressured
+  )
+    throw new Error("Farming is unavailable right now.");
   if (isQuest(request)) realm.quests.perform(session, request.action, request.questId);
   else performFarmAction(realm, session, request);
 }

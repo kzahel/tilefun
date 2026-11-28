@@ -3,6 +3,7 @@ import type { AudioManager } from "../audio/AudioManager.js";
 import type { RemoteStateView } from "../client/ClientStateView.js";
 import type { DoorPresentation } from "../client/DoorPresentation.js";
 import type { FirstPersonControl } from "../client/FirstPersonControl.js";
+import type { SleepPresentation } from "../client/SleepPresentation.js";
 import type { XrControl } from "../client/XrControl.js";
 import type { ConsoleEngine } from "../console/ConsoleEngine.js";
 import type { ConsoleUI } from "../console/ConsoleUI.js";
@@ -41,6 +42,7 @@ import type { Time } from "./Time.js";
  */
 export interface GameContext {
   readonly doorPresentation?: DoorPresentation;
+  readonly sleepPresentation?: SleepPresentation;
   readonly realmId?: string | null;
   readonly storagePaused?: boolean;
   readonly inputBlocked?: boolean;

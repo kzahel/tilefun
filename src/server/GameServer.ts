@@ -36,6 +36,7 @@ import {
   responseTo,
 } from "../shared/requests.js";
 import type { IServerTransport } from "../transport/Transport.js";
+import { BedSleepController } from "./BedSleep.js";
 import { DeviceConnections } from "./DeviceConnections.js";
 import { DeviceTransport } from "./DeviceTransport.js";
 import { DeviceTravel } from "./DeviceTravel.js";
@@ -216,6 +217,7 @@ export class GameServer {
   private readonly travel: DeviceTravel;
   private readonly residents: ResidentTraffic;
   private readonly doors: DoorTransitions;
+  private readonly bedSleep: BedSleepController;
   private readonly transport: IServerTransport;
   private readonly registry: IWorldRegistry;
   private readonly createStore: (worldId: string) => PersistenceStore;
@@ -324,6 +326,7 @@ export class GameServer {
     // A seat's door request leads its whole device through the door (226).
     const { realms, sessions, travel } = this;
     this.doors = new DoorTransitions({ realms, sessions, transport, transitions: travel });
+    this.bedSleep = new BedSleepController({ realms, sessions, transport });
   }
 
   async inspectWorld(
@@ -599,6 +602,7 @@ export class GameServer {
       this.realms.delete(key);
     }
     if (this.realms.defaultRealmId === id) this.realms.defaultRealmId = fallback;
+    this.bedSleep.forget(id);
     await this.registry.deleteWorld(id);
   }
 
@@ -702,18 +706,12 @@ export class GameServer {
           realm.savePlayerData(session);
       }, noFields),
     "farm-action": ({ msg, session, respond }) =>
-      respond(() => {
-        const realm = session.realmId ? this.realms.get(session.realmId) : undefined;
-        if (
-          !realm ||
-          realm.interior ||
-          session.transitioning ||
-          Date.now() < session.doorArrivalUntil ||
-          realm.saveManager?.pressured
-        )
-          throw new Error("Farming is unavailable right now.");
-        performPlaceAction(realm, session, msg);
-      }, noFields),
+      respond(
+        () => performPlaceAction(this.realms.get(session.realmId ?? ""), session, msg),
+        noFields,
+      ),
+    "sleep-bed": ({ msg, session, respond }) =>
+      respond(() => this.bedSleep.sleep(session, msg.propId), noFields),
     "call-train": ({ msg, session, respond }) =>
       respond(async () => {
         const realm = session.realmId ? this.realms.get(session.realmId) : undefined;
