@@ -20,7 +20,7 @@ evidence instead of duplicating tactical histories. When a commit series uses
 | --- | --- |
 | [Farming](farming.md) | Town farm discovery, garden and chicken feeding, woodlot and private baskets |
 | [Day, night and weather](day-night-and-weather.md) | World clock, deterministic rain and storms, night tint and lanterns, the phone's forecast; lights, gameplay effects and seasons next |
-| [Quests](quests.md) | Neighbours with a `!` overhead, picture-first prompts and a lost-dog quest in every town, listed on the Map; more quests and a sticker book next |
+| [Quests](quests.md) | Neighbours with a `!` overhead, picture-first prompts and two quests in every town (a lost dog, a present to deliver), listed on the Map; a sticker book and more quests next |
 | [Gem progression](gem-progression.md) | Exploration gems, saved balances and future shop/unlock decisions |
 | [Startup loading](startup-loading.md) | First-paint loading shell, actual asset counts and startup readiness/error stages |
 | [Code health](code-health.md) | Module boundaries, god-file decomposition, lint/typecheck coverage and refactoring sequence |

@@ -18,6 +18,12 @@ import type { PlayerSession } from "./PlayerSession.js";
 
 /** Actors are looked for while a player is this close to either end of a quest. */
 const WATCH_RANGE = 2400;
+/** The actor a quest leads to: the lost pet, or the friend a present is for. */
+const target = (plan: QuestPlan) =>
+  plan.kind === "lost-pet"
+    ? { featureId: plan.petFeatureId, at: plan.petHome }
+    : { featureId: plan.recipient.featureId, at: plan.recipient };
+
 /** A replica hears of the pet's place again once it has moved this far. */
 const PET_MOVED = 24;
 const GEM_SPEED = 70;
@@ -50,8 +56,9 @@ interface Tracked {
   readonly plan: QuestPlan;
   stage: QuestStage;
   giver?: Entity | undefined;
-  pet?: Entity | undefined;
-  petAt: PositionComponent;
+  /** The pet or the friend, and where it waits, then its last position. */
+  target?: Entity | undefined;
+  targetAt: PositionComponent;
 }
 
 /**
@@ -99,17 +106,29 @@ export class RealmQuests {
   }
 
   views(): QuestView[] {
-    return [...this.quests.values()].map(({ plan, stage, giver, pet, petAt }) => ({
-      id: plan.id,
-      kind: plan.kind,
-      stage,
-      giver: { wx: plan.giver.wx, wy: plan.giver.wy },
-      petType: plan.petType,
-      pet: { ...petAt },
-      trail: plan.trail.map((p) => ({ ...p })),
-      ...(giver ? { giverId: giver.id } : {}),
-      ...(pet ? { petId: pet.id } : {}),
-    }));
+    return [...this.quests.values()].map(({ plan, stage, giver, target, targetAt }) => {
+      const shared = {
+        id: plan.id,
+        stage,
+        giver: { wx: plan.giver.wx, wy: plan.giver.wy },
+        trail: plan.trail.map((p) => ({ ...p })),
+        ...(giver ? { giverId: giver.id } : {}),
+      };
+      return plan.kind === "lost-pet"
+        ? {
+            ...shared,
+            kind: plan.kind,
+            petType: plan.petType,
+            pet: { ...targetAt },
+            ...(target ? { petId: target.id } : {}),
+          }
+        : {
+            ...shared,
+            kind: plan.kind,
+            recipient: { ...targetAt },
+            ...(target ? { recipientId: target.id } : {}),
+          };
+    });
   }
 
   /** A quest pet's part now: `led` home by a player, or `sought` and waiting to be found. */
@@ -118,7 +137,8 @@ export class RealmQuests {
     if (id === undefined || this.quests.size === 0) return undefined;
     if (this.led.has(id)) return "led";
     for (const { plan, stage } of this.quests.values())
-      if (stage === "search" && plan.petFeatureId === id) return "sought";
+      if (stage === "search" && plan.kind === "lost-pet" && plan.petFeatureId === id)
+        return "sought";
     return undefined;
   }
 
@@ -144,22 +164,23 @@ export class RealmQuests {
     const { plan } = quest;
     const watched = players.some(
       (p) =>
-        gap(p.position, plan.giver) < WATCH_RANGE || gap(p.position, quest.petAt) < WATCH_RANGE,
+        gap(p.position, plan.giver) < WATCH_RANGE || gap(p.position, quest.targetAt) < WATCH_RANGE,
     );
     const giver = watched ? this.resident(quest.giver, plan.giver.featureId) : undefined;
-    const pet = watched ? this.resident(quest.pet, plan.petFeatureId) : undefined;
-    if (giver !== quest.giver || pet !== quest.pet) {
+    const pet = watched ? this.resident(quest.target, target(plan).featureId) : undefined;
+    if (giver !== quest.giver || pet !== quest.target) {
       quest.giver = giver;
-      quest.pet = pet;
+      quest.target = pet;
       this.revision++;
     }
-    if (!pet) return;
+    // A friend waits in place; only a pet moves and comes home by itself.
+    if (!pet || plan.kind !== "lost-pet") return;
     if (quest.stage === "return" && gap(pet.position, plan.giver) <= QUEST_HOME_REACH) {
       this.complete(quest, pet);
       return;
     }
-    if (gap(pet.position, quest.petAt) > PET_MOVED) {
-      quest.petAt = { ...pet.position };
+    if (gap(pet.position, quest.targetAt) > PET_MOVED) {
+      quest.targetAt = { ...pet.position };
       // An offered quest does not show where the pet is.
       if (quest.stage !== "offer") this.revision++;
     }
@@ -170,30 +191,41 @@ export class RealmQuests {
     const player = session.player;
     if (session.editorEnabled || session.debugPaused || session.gameplaySession.mountId !== null)
       throw new Error("Move closer to use this.");
-    const target = this.host.entityManager.byId.get(entityId);
+    const actor = this.host.entityManager.byId.get(entityId);
     const accept = action === "quest-accept";
     const quest = [...this.quests.values()].find(
-      (q) =>
-        target !== undefined &&
-        target.proceduralId === (accept ? q.plan.giver.featureId : q.plan.petFeatureId),
+      ({ plan }) =>
+        actor !== undefined &&
+        actor.proceduralId === (accept ? plan.giver.featureId : target(plan).featureId) &&
+        (accept || (action === "quest-find") === (plan.kind === "lost-pet")),
     );
-    if (!target || !quest || !canReachFarmTarget(player, target, QUEST_REACH))
+    if (!actor || !quest || !canReachFarmTarget(player, actor, QUEST_REACH))
       throw new Error("Move closer to use this.");
-    if (quest.stage !== (accept ? "offer" : "search")) throw new Error("This has already changed.");
-    if (accept) quest.giver = target;
-    else {
-      quest.pet = target;
-      quest.petAt = { ...target.position };
-      this.led.add(quest.plan.petFeatureId);
+    const { plan } = quest;
+    // A pet is found while it is searched for; a present is given while it is carried.
+    const ready = accept ? "offer" : plan.kind === "lost-pet" ? "search" : "return";
+    if (quest.stage !== ready) throw new Error("This has already changed.");
+    if (accept) {
+      quest.giver = actor;
+      quest.stage = plan.kind === "lost-pet" ? "search" : "return";
+    } else if (plan.kind === "lost-pet") {
+      quest.target = actor;
+      quest.targetAt = { ...actor.position };
+      this.led.add(plan.petFeatureId);
+      quest.stage = "return";
+    } else {
+      quest.target = actor;
+      this.complete(quest, actor);
+      return;
     }
-    quest.stage = accept ? "search" : "return";
     this.revision++;
     this.host.saveManager?.markMetaDirty();
   }
 
   private track(plan: QuestPlan, stage: QuestStage = "offer"): void {
-    this.quests.set(plan.id, { plan, stage, petAt: { ...plan.petHome } });
-    if (stage === "return") this.led.add(plan.petFeatureId);
+    const { wx, wy } = target(plan).at;
+    this.quests.set(plan.id, { plan, stage, targetAt: { wx, wy } });
+    if (stage === "return" && plan.kind === "lost-pet") this.led.add(plan.petFeatureId);
     this.revision++;
   }
 
@@ -204,28 +236,33 @@ export class RealmQuests {
     return undefined;
   }
 
-  private complete(quest: Tracked, pet: Entity): void {
+  /** `actor` is the pet that came home, or the friend who got their present. */
+  private complete(quest: Tracked, actor: Entity): void {
     const { plan } = quest;
     quest.stage = "done";
-    quest.petAt = { ...pet.position };
-    this.led.delete(plan.petFeatureId);
-    // The pet now lives in its owner's front yard, beside them.
-    const { yard } = plan;
-    releasePet(
-      pet,
-      {
-        wx: Math.min(yard.maxX - 12, Math.max(yard.minX + 12, plan.giver.wx + 20)),
-        wy: Math.min(yard.maxY - 4, Math.max(yard.minY + 12, plan.giver.wy - 6)),
-      },
-      yard,
-    );
+    quest.targetAt = { ...actor.position };
+    // The reward appears where the quest ends: beside the owner, or the friend.
+    let at: PositionComponent = plan.giver;
+    if (plan.kind === "lost-pet") {
+      this.led.delete(plan.petFeatureId);
+      // The pet now lives in its owner's front yard, beside them.
+      const { yard } = plan;
+      releasePet(
+        actor,
+        {
+          wx: Math.min(yard.maxX - 12, Math.max(yard.minX + 12, plan.giver.wx + 20)),
+          wy: Math.min(yard.maxY - 4, Math.max(yard.minY + 12, plan.giver.wy - 6)),
+        },
+        yard,
+      );
+    } else at = plan.recipient;
     // A fan of gems toward the street, where the ground is open.
     for (let i = 0; i < QUEST_REWARD_GEMS; i++) {
       const angle = Math.PI * (0.15 + (0.7 * i) / Math.max(1, QUEST_REWARD_GEMS - 1));
       const dx = Math.cos(angle),
         dy = Math.sin(angle);
       this.host.worldAPI.entities
-        .spawn("gem", plan.giver.wx + dx * GEM_OFFSET, plan.giver.wy + 6 + dy * GEM_OFFSET)
+        .spawn("gem", at.wx + dx * GEM_OFFSET, at.wy + 6 + dy * GEM_OFFSET)
         ?.setVelocity(dx * GEM_SPEED, dy * GEM_SPEED);
     }
     this.revision++;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Entity } from "../entities/Entity.js";
 import { createPerson1 } from "../entities/Person.js";
-import type { QuestStage, QuestView } from "../quests/Quest.js";
+import { PRESENT, type QuestStage, type QuestView } from "../quests/Quest.js";
 import { createFauna } from "../wildlife/Fauna.js";
 import { collectQuestMarkers, collectQuestPaws, questTracker } from "./QuestMarkers.js";
 
@@ -44,7 +44,7 @@ describe("quest markers", () => {
     expect(far[0]?.bubble).toBeUndefined();
     const near = collectQuestMarkers(view(0, 0), [quest], [giver, pet], { wx: 20, wy: 10 }, 1);
     expect(near).toEqual([
-      expect.objectContaining({ glyph: "?", bubble: true, petType: pet.type, offscreen: false }),
+      expect.objectContaining({ glyph: "?", bubble: true, picture: pet.type, offscreen: false }),
     ]);
   });
 
@@ -65,7 +65,7 @@ describe("quest markers", () => {
     const home = collectQuestMarkers(view(0, 0), [quest], [giver], { wx: 0, wy: 20 }, 1);
     expect(home).toEqual([
       expect.objectContaining({ glyph: "?", tone: "grey", offscreen: false }),
-      expect.objectContaining({ glyph: "!", petType: pet.type, offscreen: true }),
+      expect.objectContaining({ glyph: "!", picture: pet.type, offscreen: true }),
     ]);
     const park = collectQuestMarkers(view(900, 0), [quest], [pet], { wx: 880, wy: 0 }, 1);
     expect(park).toEqual([expect.objectContaining({ glyph: "!", tone: "gold", offscreen: false })]);
@@ -103,5 +103,59 @@ describe("paw prints", () => {
     expect(some.length).toBeGreaterThan(5);
     expect(some.length).toBeLessThan(all.length);
     expect(collectQuestPaws(view(450, 52), [scene("return").quest])).toEqual([]);
+  });
+});
+
+describe("a present to deliver", () => {
+  const friend: Entity = { ...createPerson1(900, 0), id: 4 };
+  const delivery = (stage: QuestStage): QuestView => ({
+    id: "quest:delivery:town",
+    kind: "delivery",
+    stage,
+    giver: { wx: 0, wy: 0 },
+    recipient: { ...friend.position },
+    trail: scene(stage).quest.trail,
+    giverId: 2,
+    recipientId: friend.id,
+  });
+
+  it("is offered with the present's picture and nothing over the friend", () => {
+    const { giver } = scene("offer");
+    const offer = delivery("offer");
+    expect(collectQuestMarkers(view(0, 0), [offer], [giver], { wx: 20, wy: 10 }, 1)).toEqual([
+      expect.objectContaining({ glyph: "?", bubble: true, picture: PRESENT }),
+    ]);
+    expect(collectQuestMarkers(view(900, 0), [offer], [friend], { wx: 5000, wy: 0 }, 1)).toEqual(
+      [],
+    );
+    expect(collectQuestPaws(view(450, 52), [offer])).toEqual([]);
+  });
+
+  it("while carried: a gold ? leads to the friend along a dotted trail", () => {
+    const { giver } = scene("return");
+    const carried = delivery("return");
+    expect(collectQuestMarkers(view(0, 0), [carried], [giver], { wx: 0, wy: 20 }, 1)).toEqual([
+      expect.objectContaining({ glyph: "?", tone: "gold", offscreen: true }),
+    ]);
+    expect(collectQuestMarkers(view(900, 0), [carried], [friend], { wx: 880, wy: 0 }, 1)).toEqual([
+      expect.objectContaining({ glyph: "?", tone: "gold", offscreen: false }),
+    ]);
+    const dots = collectQuestPaws(view(450, 52), [carried]);
+    expect(dots.length).toBeGreaterThan(5);
+    expect(dots.every((mark) => mark.dot)).toBe(true);
+    // Dots sit on the line itself; only paws step from side to side.
+    expect(new Set(dots.map((mark) => Math.round(mark.y))).size).toBe(1);
+    expect(questTracker([carried])).toBe(carried);
+  });
+
+  it("thanks with hearts over both friends", () => {
+    const done = delivery("done");
+    const { giver } = scene("done");
+    expect(collectQuestMarkers(view(900, 0), [done], [giver, friend], friend.position, 1)).toEqual(
+      [],
+    );
+    expect(
+      collectQuestMarkers(view(900, 0), [done], [friend], friend.position, 1, done.id),
+    ).toEqual([expect.objectContaining({ glyph: "heart", offscreen: false })]);
   });
 });

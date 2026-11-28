@@ -34,7 +34,7 @@ export interface WorldGenerator {
   actors?(cx: number, cy: number): ActorPlacement[];
   /** Explicit additions allowed in previously seeded chunks; identities still own lifecycle. */
   actorAdditions?(cx: number, cy: number): ActorPlacement[];
-  /** Quests whose giver stands in this chunk; the giver is also one of its actors. */
+  /** Quests whose giver stands in this chunk. Their actors are among `actors`, each in its own chunk. */
   quests?(cx: number, cy: number): import("../quests/Quest.js").QuestPlan[];
   readonly descriptor: GenerationDescriptor;
   readonly terrain: TerrainStrategy;
@@ -74,19 +74,18 @@ export function createGenerator(
       const world = regionalWorld(descriptor.seed);
       const terrain = new NaturalStrategy(world, landscape ?? DEFAULT_LANDSCAPE_PROFILE);
       const quests = townQuests(terrain.districts, world.seed);
-      const givers = (cx: number, cy: number) => quests(cx, cy).map((quest) => quest.giver);
       return {
         descriptor,
         terrain,
-        quests,
+        quests: quests.at,
         actors: (cx, cy) => [
           ...terrain.actors(cx, cy),
-          ...givers(cx, cy),
+          ...quests.actors(cx, cy),
           ...terrain.nature.farms.gardenActors(cx, cy),
           ...outdoorGems(terrain, cx, cy),
         ],
         actorAdditions: (cx, cy) => [
-          ...givers(cx, cy),
+          ...quests.actors(cx, cy),
           ...terrain.spectators(cx, cy),
           ...terrain.constructionCargo(cx, cy),
           ...terrain.nature.farms.gardenActors(cx, cy),

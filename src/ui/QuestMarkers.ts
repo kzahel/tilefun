@@ -1,5 +1,5 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
-import type { QuestView } from "../quests/Quest.js";
+import { type QuestView, questPicture, questTargetId } from "../quests/Quest.js";
 import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpolation.js";
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
@@ -25,14 +25,16 @@ export interface QuestMarker {
   /** Radians clockwise from right, toward an off-screen target. */
   angle: number;
   offscreen: boolean;
-  /** The pet's sprite beside the glyph: an off-screen pet, or a nearby offer's bubble. */
-  petType?: string;
+  /** The quest's picture beside the glyph: an off-screen pet, or a nearby offer's bubble. */
+  picture?: string;
   bubble?: true;
 }
+/** One mark of a trail: a paw print toward a lost pet, or a dot toward a friend. */
 export interface QuestPaw {
   x: number;
   y: number;
   angle: number;
+  dot?: true;
 }
 
 function head(entity: Entity, height: number, alpha: number) {
@@ -41,7 +43,7 @@ function head(entity: Entity, height: number, alpha: number) {
 }
 
 type Anchor = { wx: number; wy: number; z: number };
-type Mark = Pick<QuestMarker, "glyph" | "tone" | "petType" | "bubble">;
+type Mark = Pick<QuestMarker, "glyph" | "tone" | "picture" | "bubble">;
 /** A mark, where it belongs, and whether it shows at the edge while that is off screen. */
 type Placed = readonly [Anchor, Mark, boolean];
 
@@ -82,20 +84,24 @@ const GOLD_HEART: Mark = { glyph: "heart", tone: "gold" };
 function questMarks(
   quest: QuestView,
   giverEntity: Entity | undefined,
-  petEntity: Entity | undefined,
+  targetEntity: Entity | undefined,
   viewer: PositionComponent,
   alpha: number,
 ): Placed[] {
   const giver = giverEntity
     ? head(giverEntity, GIVER_HEAD, alpha)
     : { ...quest.giver, z: GIVER_HEAD };
-  const pet = petEntity ? head(petEntity, PET_HEAD, alpha) : { ...quest.pet, z: PET_HEAD };
+  // The pet, or the friend a present is for.
+  const height = quest.kind === "lost-pet" ? PET_HEAD : GIVER_HEAD;
+  const at = quest.kind === "lost-pet" ? quest.pet : quest.recipient;
+  const target = targetEntity ? head(targetEntity, height, alpha) : { ...at, z: height };
+  const picture = questPicture(quest);
   switch (quest.stage) {
     case "offer": {
       const distance = gap(viewer, quest.giver);
       const near = distance <= BUBBLE_RANGE && !!giverEntity;
       const mark: Mark = near
-        ? { glyph: "?", tone: "gold", petType: quest.petType, bubble: true }
+        ? { glyph: "?", tone: "gold", picture, bubble: true }
         : { glyph: "!", tone: "gold" };
       return [[giver, mark, distance <= OFFER_RANGE]];
     }
@@ -103,23 +109,25 @@ function questMarks(
       // On screen the pet is marked itself; off screen its picture shows the way.
       return [
         ...(giverEntity ? [[giver, { glyph: "?", tone: "grey" }, false] as const] : []),
-        [pet, { glyph: "!", tone: "gold", petType: quest.petType }, true],
+        [target, { glyph: "!", tone: "gold", picture }, true],
       ];
     case "return":
+      // A present goes to the friend; a found pet goes home with a heart overhead.
+      if (quest.kind === "delivery") return [[target, { glyph: "?", tone: "gold" }, true]];
       return [
         [giver, { glyph: "?", tone: "gold" }, true],
-        ...(petEntity ? [[pet, GOLD_HEART, false] as const] : []),
+        ...(targetEntity ? [[target, GOLD_HEART, false] as const] : []),
       ];
     case "done":
       return [
         ...(giverEntity ? [[giver, GOLD_HEART, false] as const] : []),
-        ...(petEntity ? [[pet, GOLD_HEART, false] as const] : []),
+        ...(targetEntity ? [[target, GOLD_HEART, false] as const] : []),
       ];
   }
 }
 
 /** Markers for one view. `viewer` is the view's own player; top-down projection only.
- * `thanked` is a quest finished moments ago: hearts over its giver and pet. */
+ * `thanked` is a quest finished moments ago: hearts over its giver and its pet or friend. */
 export function collectQuestMarkers(
   view: RenderView,
   quests: readonly QuestView[],
@@ -138,7 +146,8 @@ export function collectQuestMarkers(
   const markers: QuestMarker[] = [];
   for (const quest of quests) {
     if (quest.stage === "done" && quest.id !== thanked) continue;
-    for (const placed of questMarks(quest, find(quest.giverId), find(quest.petId), viewer, alpha)) {
+    const target = find(questTargetId(quest));
+    for (const placed of questMarks(quest, find(quest.giverId), target, viewer, alpha)) {
       const marker = place(view, placed);
       if (marker) markers.push(marker);
     }
@@ -146,43 +155,50 @@ export function collectQuestMarkers(
   return markers;
 }
 
-/** Paw prints along the trail of every quest still being searched. */
-export function collectQuestPaws(view: RenderView, quests: readonly QuestView[]): QuestPaw[] {
-  const paws: QuestPaw[] = [];
+/** One trail's marks at even spacing along its corners, where the view shows them. */
+function trailMarks(view: RenderView, trail: readonly PositionComponent[], dot: boolean) {
+  const marks: QuestPaw[] = [];
   const margin = 16;
-  const shown = (x: number, y: number) =>
-    x >= -margin &&
-    x <= view.viewportWidth + margin &&
-    y >= -margin &&
-    y <= view.viewportHeight + margin;
-  for (const quest of quests) {
-    if (quest.stage !== "search") continue;
-    let carried = PAW_SPACING / 2,
-      step = 0;
-    for (let i = 1; i < quest.trail.length; i++) {
-      const a = quest.trail[i - 1],
-        b = quest.trail[i];
-      const length = a && b ? gap(a, b) : 0;
-      if (!a || !b || length < 0.001) continue;
-      const ux = (b.wx - a.wx) / length,
-        uy = (b.wy - a.wy) / length;
-      for (; carried <= length; carried += PAW_SPACING, step++) {
-        // Left and right feet fall either side of the line.
-        const side = step % 2 ? 3.5 : -3.5;
-        const { sx, sy } = projectWorld(
-          view,
-          a.wx + ux * carried - uy * side,
-          a.wy + uy * carried + ux * side,
-        );
-        if (shown(sx, sy)) paws.push({ x: sx, y: sy, angle: Math.atan2(uy, ux) });
-      }
-      carried -= length;
+  let carried = PAW_SPACING / 2,
+    step = 0;
+  for (let i = 1; i < trail.length; i++) {
+    const a = trail[i - 1],
+      b = trail[i];
+    const length = a && b ? gap(a, b) : 0;
+    if (!a || !b || length < 0.001) continue;
+    const ux = (b.wx - a.wx) / length,
+      uy = (b.wy - a.wy) / length;
+    for (; carried <= length; carried += PAW_SPACING, step++) {
+      // Left and right feet fall either side of the line; dots sit on it.
+      const side = dot ? 0 : step % 2 ? 3.5 : -3.5;
+      const { sx: x, sy: y } = projectWorld(
+        view,
+        a.wx + ux * carried - uy * side,
+        a.wy + uy * carried + ux * side,
+      );
+      if (
+        x >= -margin &&
+        x <= view.viewportWidth + margin &&
+        y >= -margin &&
+        y <= view.viewportHeight + margin
+      )
+        marks.push({ x, y, angle: Math.atan2(uy, ux), ...(dot ? { dot } : {}) });
     }
+    carried -= length;
   }
-  return paws;
+  return marks;
 }
 
-/** What the tracker chip shows: the lost pet, then the way home. */
+/** Trail marks: paw prints toward a pet still being searched for, dots toward the
+ * friend a present is being carried to. */
+export function collectQuestPaws(view: RenderView, quests: readonly QuestView[]): QuestPaw[] {
+  return quests.flatMap((quest) => {
+    const dot = quest.kind === "delivery";
+    return quest.stage === (dot ? "return" : "search") ? trailMarks(view, quest.trail, dot) : [];
+  });
+}
+
+/** What the tracker chip shows: the lost pet or the present, then where it goes. */
 export function questTracker(quests: readonly QuestView[]): QuestView | undefined {
   return (
     quests.find((quest) => quest.stage === "return") ??

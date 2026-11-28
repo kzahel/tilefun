@@ -29,7 +29,7 @@ describe("quest prompts", () => {
     expect(questChoice(player, entities, [quest])).toEqual({
       request: { type: "farm-action", action: "quest-accept", entityId: giver.id },
       label: "🐶❓ Help",
-      status: QUEST_LINES.offer,
+      status: QUEST_LINES["lost-pet"].offer,
     });
     player.position.wx = 20;
     expect(questChoice(player, entities, [quest])).toBeUndefined();
@@ -53,7 +53,7 @@ describe("quest prompts", () => {
       const { player, entities, quest } = scene(stage);
       const choice = questChoice(player, entities, [quest]);
       expect(choice?.request).toBeNull();
-      expect(choice?.label).toContain(QUEST_LINES[stage]);
+      expect(choice?.label).toContain(QUEST_LINES["lost-pet"][stage]);
     }
     const done = scene("done");
     expect(questChoice(done.player, done.entities, [done.quest])).toBeUndefined();
@@ -67,5 +67,51 @@ describe("quest prompts", () => {
     const { giverId: _, ...unresolved } = quest;
     expect(questChoice(player, entities, [unresolved])).toBeUndefined();
     expect(giver.id).toBe(quest.giverId);
+  });
+});
+
+describe("delivery prompts", () => {
+  function delivery(stage: QuestStage) {
+    const player: Entity = { ...createPlayer(100, 100), id: 1 };
+    const giver: Entity = { ...createPerson1(120, 100), id: 2 };
+    const friend: Entity = { ...createPerson1(400, 100), id: 3 };
+    const quest: QuestView = {
+      id: "quest:delivery:town",
+      kind: "delivery",
+      stage,
+      giver: { ...giver.position },
+      recipient: { ...friend.position },
+      trail: [giver.position, friend.position],
+      giverId: giver.id,
+      recipientId: friend.id,
+    };
+    return { player, giver, friend, quest, entities: [player, giver, friend] };
+  }
+
+  it("offers the present beside its giver and says nothing beside the friend yet", () => {
+    const { player, giver, entities, quest } = delivery("offer");
+    expect(questChoice(player, entities, [quest])).toEqual({
+      request: { type: "farm-action", action: "quest-accept", entityId: giver.id },
+      label: "🎁❓ Help",
+      status: QUEST_LINES.delivery.offer,
+    });
+    player.position.wx = 390;
+    expect(questChoice(player, entities, [quest])).toBeUndefined();
+  });
+
+  it("gives the carried present to the friend, and only hints beside the giver", () => {
+    const { player, friend, entities, quest } = delivery("return");
+    expect(questChoice(player, entities, [quest])).toEqual({
+      request: null,
+      label: `🎁 ${QUEST_LINES.delivery.return}`,
+    });
+    player.position.wx = 390;
+    expect(questChoice(player, entities, [quest])).toEqual({
+      request: { type: "farm-action", action: "quest-give", entityId: friend.id },
+      label: "🎁💛 Give",
+    });
+    const done = delivery("done");
+    done.player.position.wx = 390;
+    expect(questChoice(done.player, done.entities, [done.quest])).toBeUndefined();
   });
 });

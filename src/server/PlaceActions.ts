@@ -5,7 +5,7 @@ import type { PlayerSession } from "./PlayerSession.js";
 import type { Realm } from "./Realm.js";
 
 const isQuest = (request: FarmRequest | QuestRequest): request is QuestRequest =>
-  request.action === "quest-accept" || request.action === "quest-find";
+  request.action.startsWith("quest-");
 
 /** A place prompt's request: a quest step, or farm work, a gate or a parcel. */
 export function performPlaceAction(

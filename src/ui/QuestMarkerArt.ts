@@ -1,10 +1,10 @@
 import { PIXEL_SCALE } from "../config/constants.js";
-import type { QuestView } from "../quests/Quest.js";
+import { PRESENT, type QuestView, questPicture } from "../quests/Quest.js";
 import type { QuestMarker, QuestPaw } from "./QuestMarkers.js";
 
 /**
  * Quest marks on the UI canvas: the ! and ? over actors, edge arrows toward
- * off-screen targets, paw prints and the tracker chip. Shapes are drawn rather
+ * off-screen targets, paw prints, trail dots, the present and the tracker chip. Shapes are drawn rather
  * than taken from an emoji font, so every device shows the same picture.
  */
 
@@ -54,6 +54,57 @@ function heart(ctx: Ctx, x: number, y: number, size: number) {
   ctx.fill();
 }
 
+/** A wrapped present centred on (x, y), `size` wide: a red box, a gold ribbon and a bow. */
+function present(ctx: Ctx, x: number, y: number, size: number) {
+  const half = size / 2,
+    band = size * 0.18,
+    lid = size * 0.24;
+  ctx.save();
+  ctx.translate(x, y + size * 0.08);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = INK;
+  const box = (bx: number, by: number, width: number, height: number, fill: string) => {
+    ctx.beginPath();
+    ctx.rect(bx, by, width, height);
+    ctx.stroke();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  };
+  box(-half * 0.86, -half + lid, size * 0.86, size - lid - half * 0.1, "#e8404f");
+  box(-half, -half, size, lid, "#ff6b6b");
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(-band / 2, -half, band, size - half * 0.1);
+  // The bow: two loops above the lid.
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(
+      side * size * 0.17,
+      -half - size * 0.1,
+      size * 0.17,
+      size * 0.11,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.stroke();
+    ctx.fillStyle = GOLD;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** A trail dot toward the friend: the present's gold, small enough to read as a path. */
+function dot(ctx: Ctx, { x, y }: QuestPaw, scale: number) {
+  ctx.beginPath();
+  ctx.arc(x, y, 2.2 * scale, 0, Math.PI * 2);
+  ctx.lineWidth = 1.2 * scale;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.fillStyle = GOLD;
+  ctx.fill();
+}
+
 function paw(ctx: Ctx, { x, y, angle }: QuestPaw, scale: number) {
   ctx.save();
   ctx.translate(x, y);
@@ -79,11 +130,12 @@ function paw(ctx: Ctx, { x, y, angle }: QuestPaw, scale: number) {
   ctx.restore();
 }
 
-/** The pet's picture centred on (x, y), `width` wide. Pixel art wants whole multiples
- * of its 40 source pixels. */
-function petIcon(drawPet: DrawPet, type: string, x: number, y: number, width: number) {
+/** A quest's picture centred on (x, y) in a space `width` wide: the present, or the
+ * pet's own sprite. Pixel art wants whole multiples of its 40 source pixels. */
+function icon(ctx: Ctx, drawPet: DrawPet, type: string, x: number, y: number, width: number) {
   const height = width * PET_ASPECT;
-  drawPet(type, { x: x - width / 2, y: y - height / 2, width, height });
+  if (type === PRESENT) present(ctx, x, y, height * 0.72);
+  else drawPet(type, { x: x - width / 2, y: y - height / 2, width, height });
 }
 
 function badge(ctx: Ctx, x: number, y: number, width: number, height: number, border: string) {
@@ -101,7 +153,7 @@ function edgeMark(ctx: Ctx, marker: QuestMarker, color: string, drawPet: DrawPet
   ctx.save();
   ctx.translate(marker.x, marker.y);
   ctx.rotate(marker.angle);
-  const reach = marker.petType ? 34 : 19;
+  const reach = marker.picture ? 34 : 19;
   ctx.beginPath();
   ctx.moveTo(reach + 12, 0);
   ctx.lineTo(reach, -9);
@@ -113,9 +165,9 @@ function edgeMark(ctx: Ctx, marker: QuestMarker, color: string, drawPet: DrawPet
   ctx.stroke();
   ctx.fill();
   ctx.restore();
-  if (marker.petType) {
+  if (marker.picture) {
     badge(ctx, marker.x, marker.y, 72, 46, color);
-    petIcon(drawPet, marker.petType, marker.x, marker.y, 60);
+    icon(ctx, drawPet, marker.picture, marker.x, marker.y, 60);
   } else {
     badge(ctx, marker.x, marker.y, 36, 36, color);
     glyph(ctx, marker.glyph, marker.x, marker.y + 1, 24, color);
@@ -123,7 +175,7 @@ function edgeMark(ctx: Ctx, marker: QuestMarker, color: string, drawPet: DrawPet
 }
 
 /** A nearby offer: a speech bubble with what is lost and a question mark. */
-function bubble(ctx: Ctx, marker: QuestMarker, petType: string, color: string, drawPet: DrawPet) {
+function bubble(ctx: Ctx, marker: QuestMarker, picture: string, color: string, drawPet: DrawPet) {
   const y = marker.y - 30;
   badge(ctx, marker.x, y, 132, 62, color);
   ctx.beginPath();
@@ -132,7 +184,7 @@ function bubble(ctx: Ctx, marker: QuestMarker, petType: string, color: string, d
   ctx.lineTo(marker.x + 8, y + 30);
   ctx.fillStyle = "#14251eee";
   ctx.fill();
-  petIcon(drawPet, petType, marker.x - 20, y, 80);
+  icon(ctx, drawPet, picture, marker.x - 20, y, 80);
   glyph(ctx, marker.glyph, marker.x + 44, y + 1, 38, color);
 }
 
@@ -146,19 +198,19 @@ export function drawQuestMarkers(
   zoom: number,
 ): void {
   ctx.save();
-  for (const print of paws) paw(ctx, print, PIXEL_SCALE * zoom * 0.7);
+  for (const print of paws) (print.dot ? dot : paw)(ctx, print, PIXEL_SCALE * zoom * 0.7);
   const bounce = Math.sin(time * 5) * 3;
   for (const marker of markers) {
     const color = marker.tone === "gold" ? GOLD : GREY;
     if (marker.glyph === "heart") heart(ctx, marker.x, marker.y - 8 + bounce, 22);
     else if (marker.offscreen) edgeMark(ctx, marker, color, drawPet);
-    else if (marker.bubble && marker.petType) bubble(ctx, marker, marker.petType, color, drawPet);
+    else if (marker.bubble && marker.picture) bubble(ctx, marker, marker.picture, color, drawPet);
     else glyph(ctx, marker.glyph, marker.x, marker.y - 12 + bounce, 34, color);
   }
   ctx.restore();
 }
 
-/** The tracker chip at the top of a view: the pet, then where it goes. */
+/** The tracker chip at the top of a view: the pet or the present, then where it goes. */
 export function drawQuestTracker(
   ctx: Ctx,
   quest: QuestView,
@@ -172,7 +224,7 @@ export function drawQuestTracker(
     height = 60,
     y = top + height / 2;
   badge(ctx, centre, y, width, height, GOLD);
-  petIcon(drawPet, quest.petType, centre - 28, y, 80);
+  icon(ctx, drawPet, questPicture(quest), centre - 28, y, 80);
   if (thanks) heart(ctx, centre + 46, y + 2, 30);
   else if (quest.stage === "search") glyph(ctx, "?", centre + 46, y + 1, 36, GOLD);
   else {

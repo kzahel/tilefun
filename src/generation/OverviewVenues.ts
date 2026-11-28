@@ -10,7 +10,7 @@ import {
   type RegionalRequest,
   type RegionalResult,
 } from "./regional/RegionalPlanner.js";
-import { lostPetQuest } from "./regional/TownQuests.js";
+import { planQuests } from "./regional/TownQuests.js";
 import { vehicleDepot } from "./regional/VehicleDepotPlanner.js";
 import type { RegionalWorld } from "./regional/WorldDescriptor.js";
 
@@ -65,7 +65,7 @@ export function* overviewVenues(
   return { racetracks, vehicleDepots, motocross, constructionYards };
 }
 
-/** Each town's quest as a map destination: the sidewalk in front of the neighbour
+/** Each town's quests as map destinations: the sidewalk in front of the neighbour
  * who asks. Listed first, so a quest is easy to find. */
 function questPlaces(
   towns: RegionalResult["settlements"],
@@ -77,17 +77,17 @@ function questPlaces(
   const places: MapDestination[] = [];
   for (const town of towns) {
     const plan = places.length < limit ? districts.owner(town.owner.cx, town.owner.cy) : null;
-    const quest = plan && lostPetQuest(plan, nature.world.seed);
-    if (!quest) continue;
-    const x = quest.giver.wx / 16 - 1,
-      y = quest.giver.wy / 16 + 2;
-    if (intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y }))
-      places.push({
-        id: quest.id,
-        name: `${town.name} · Lost dog`,
-        kind: "quest",
-        arrival: { x, y },
-      });
+    for (const quest of plan ? planQuests(plan, nature.world.seed) : []) {
+      const x = quest.giver.wx / 16 - 1,
+        y = quest.giver.wy / 16 + 2;
+      if (places.length < limit && intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y }))
+        places.push({
+          id: quest.id,
+          name: `${town.name} · ${quest.kind === "lost-pet" ? "Lost dog" : "Present"}`,
+          kind: "quest",
+          arrival: { x, y },
+        });
+    }
   }
   return places;
 }

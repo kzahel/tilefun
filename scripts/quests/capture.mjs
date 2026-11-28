@@ -1,11 +1,13 @@
 // Quest capture: an isolated Vite server, bundled Chromium and a fresh regional
-// world. Finds a town's lost-dog quest on the Map, travels there and plays it
-// with the keyboard, the way a player does, photographing each stage. Captures
-// are evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
+// world. Finds a town's quest on the Map, travels there and plays it with the
+// keyboard, the way a player does, photographing each stage. Captures are
+// evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--out=DIR] [--seed=N] [--town=N] [--headed]
+//   node scripts/quests/capture.mjs [--quest=dog|present] [--out=DIR] [--seed=N]
+//     [--town=N] [--headed]
 //
-// `--town` picks the Nth quest the Map lists (0 is the first).
+// `--quest` chooses the lost dog (the default) or the present to deliver;
+// `--town` picks the Nth quest of that kind the Map lists (0 is the first).
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +17,7 @@ import { createServer } from "vite";
 
 const option = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
+const present = option("quest", "dog") === "present";
 const temp = await mkdtemp(path.join(os.tmpdir(), "tilefun-quest-"));
 const output = path.resolve(option("out", path.join(os.tmpdir(), "tilefun-quest-captures")));
 await mkdir(output, { recursive: true });
@@ -70,25 +73,31 @@ try {
   await playing();
   let questId;
   const state = () =>
-    page.evaluate((questId) => {
-      const g = document.querySelector("#game").__game;
-      const player = { ...g.stateView.playerEntity.position };
-      const near = (q) => Math.hypot(q.giver.wx - player.wx, q.giver.wy - player.wy);
-      const quests = [...g.stateView.quests].sort((a, b) => near(a) - near(b));
-      const quest = quests.find((q) => q.id === questId) ?? quests[0];
-      const pet = g.stateView.entities.find((e) => e.id === quest?.petId);
-      return {
-        player,
-        gems: g.stateView.gemsCollected,
-        known: quests.length,
-        quest: quest?.id,
-        stage: quest?.stage,
-        giver: quest?.giver,
-        trail: quest?.trail,
-        pet: pet ? { ...pet.position } : (quest?.pet ?? null),
-        prompt: document.querySelector(".farm-control:not([hidden])")?.textContent ?? "",
-      };
-    }, questId);
+    page.evaluate(
+      ([questId, kind]) => {
+        const g = document.querySelector("#game").__game;
+        const player = { ...g.stateView.playerEntity.position };
+        const near = (q) => Math.hypot(q.giver.wx - player.wx, q.giver.wy - player.wy);
+        const quests = g.stateView.quests
+          .filter((q) => q.kind === kind)
+          .sort((a, b) => near(a) - near(b));
+        const quest = quests.find((q) => q.id === questId) ?? quests[0];
+        const pet = g.stateView.entities.find((e) => e.id === quest?.petId);
+        return {
+          player,
+          gems: g.stateView.gemsCollected,
+          known: quests.length,
+          quest: quest?.id,
+          stage: quest?.stage,
+          giver: quest?.giver,
+          trail: quest?.trail,
+          pet: pet ? { ...pet.position } : (quest?.pet ?? null),
+          friend: quest?.recipient ?? null,
+          prompt: document.querySelector(".farm-control:not([hidden])")?.textContent ?? "",
+        };
+      },
+      [questId, present ? "delivery" : "lost-pet"],
+    );
   const shoot = async (name) => {
     await page.waitForTimeout(700);
     const file = path.join(output, `${name}.png`);
@@ -101,7 +110,9 @@ try {
 
   // Find the quest the way a player can: the Map lists every town's, and travels there.
   await page.getByTestId("open-world-map").click();
-  const places = page.locator('[data-testid="world-map-outing"]', { hasText: "Lost dog" });
+  const places = page.locator('[data-testid="world-map-outing"]', {
+    hasText: present ? "Present" : "Lost dog",
+  });
   await places.first().waitFor({ timeout: 30_000 });
   report.mapQuests = await places.allTextContents();
   await places.nth(Number(option("town", "0"))).click();
@@ -160,9 +171,25 @@ try {
   await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
   await shoot("2-offer-bubble-and-prompt");
   await page.keyboard.press("KeyE");
+  const [, ...trail] = quest.trail;
+  if (present) {
+    await stage("return");
+    await shoot("3-present-in-hand");
+    await walkTo(trail[0]);
+    await shoot("4-dotted-trail-and-friend-arrow");
+    for (const point of trail.slice(1, -1)) await walkTo(point);
+    await shoot("5-nearly-there");
+    await walkTo({ wx: quest.friend.wx - 4, wy: quest.friend.wy + 20 });
+    await shoot("6-friend-and-give-prompt");
+    await page.keyboard.press("KeyE");
+    await stage("done");
+    await shoot("7-thank-you-and-gems");
+    await page.waitForTimeout(6000);
+    await shoot("8-afterwards");
+    throw "finished";
+  }
   await stage("search");
   await shoot("3-accepted-grey-question");
-  const [, ...trail] = quest.trail;
   await walkTo(trail[0]);
   await walkTo({ wx: trail[0].wx + 150, wy: trail[0].wy });
   await shoot("4-paw-prints-and-pet-arrow");
@@ -183,6 +210,8 @@ try {
   await shoot("8-thank-you-and-gems");
   await page.waitForTimeout(6000);
   await shoot("9-afterwards");
+} catch (error) {
+  if (error !== "finished") throw error;
 } finally {
   await browser?.close();
   await server.close();

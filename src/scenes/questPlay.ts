@@ -42,7 +42,8 @@ function petPicture(gc: GameContext, petType: string, to: Parameters<DrawPet>[1]
     },
   ]);
 }
-/** Rising notes on the pickup chime: one to accept, two for a find, a run for the reward. */
+/** Rising notes on the pickup chime: one to accept a search, two for a find or a
+ * present in hand, a run for the reward. */
 const CHIMES: Record<Exclude<QuestStage, "offer">, readonly number[]> = {
   search: [0.84],
   return: [1.12, 1.5],
@@ -101,13 +102,16 @@ class QuestPlay {
       this.stages.set(quest.id, quest.stage);
       if (before === undefined || before === quest.stage || quest.stage === "offer") continue;
       chime(gc, CHIMES[quest.stage]);
-      if (quest.stage !== "return") speak(QUEST_LINES[quest.stage]);
+      // A found pet has just been called; every other step says its line.
+      if (quest.kind !== "lost-pet" || quest.stage !== "return")
+        speak(QUEST_LINES[quest.kind][quest.stage]);
       if (quest.stage === "done") this.thanks = { quest, until: gc.time.elapsed + THANKS_SECONDS };
     }
     if (this.thanks && gc.time.elapsed >= this.thanks.until) this.thanks = undefined;
     // A pet that is still lost barks as often as its voice allows.
-    const lost = quests.find((quest) => quest.stage === "search")?.petId;
-    if (lost !== undefined) gc.audioManager.hurryAnimalCall(lost);
+    const lost = quests.find((quest) => quest.kind === "lost-pet" && quest.stage === "search");
+    if (lost?.kind === "lost-pet" && lost.petId !== undefined)
+      gc.audioManager.hurryAnimalCall(lost.petId);
   }
 
   /** One view's quest overlays, drawn inside its region: world markers in a
