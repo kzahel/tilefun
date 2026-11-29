@@ -1,10 +1,12 @@
 import type { ActionName } from "./ActionMap.js";
 
+export const STICK_DEAD_ZONE = 0.18;
+
 /** Stick axes with a radial dead zone, rescaled to reach 1 at full deflection. */
 export function controllerAxes(x: number, y: number): { dx: number; dy: number } {
   const magnitude = Math.hypot(x, y);
-  if (magnitude <= 0.18) return { dx: 0, dy: 0 };
-  const scale = Math.min(1, (magnitude - 0.18) / 0.82) / magnitude;
+  if (magnitude <= STICK_DEAD_ZONE) return { dx: 0, dy: 0 };
+  const scale = Math.min(1, (magnitude - STICK_DEAD_ZONE) / (1 - STICK_DEAD_ZONE)) / magnitude;
   return { dx: x * scale, dy: y * scale };
 }
 

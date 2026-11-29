@@ -93,6 +93,11 @@ or credentials in this repository.
 - Standard gamepad snapshots feed semantic gameplay/menu commands. One active
   source, radial dead zone, press edges and bounded UI repeat; neutral input is
   required after blur, reconnect and context changes to prevent action leakage.
+- In the main game, pressed buttons or stick input beyond the dead zone on any
+  standard controller request a screen wake lock in supported browsers. It works
+  in both windowed and fullscreen play. The game releases the lock after three
+  minutes without controller input or as soon as the page loses focus, is hidden
+  or is left. If the browser or desktop declines the request, play continues.
 - A jump/confirm; B contextual actions/back; X use held item; Y interact; RT sprint; RB horn; LB build/play;
   View map; Menu pause; R3 (right stick click) or P brings up or puts away the
   [phone](day-night-and-weather.md), which takes no focus. With the phone open,

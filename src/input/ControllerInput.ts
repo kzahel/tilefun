@@ -33,10 +33,12 @@ export class ControllerInput {
   private source = -1;
   private frame = 0;
 
-  start(): void {
+  start(onPads?: (pads: readonly (Gamepad | null)[]) => void): void {
     if (this.frame || new URLSearchParams(location.search).has("nogamepad")) return;
     const tick = (now: number) => {
-      this.sample(typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [], now);
+      const pads = navigator.getGamepads?.() ?? [];
+      onPads?.(pads);
+      this.sample(pads, now);
       this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);

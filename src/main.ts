@@ -4,10 +4,9 @@ import { GameClient } from "./client/GameClient.js";
 import { exposeGameTestHooks } from "./client/GameTestHooks.js";
 import { FaultReporter, reportFault, setFaultReporter } from "./diagnostics/FaultReporter.js";
 import { performanceMetrics } from "./diagnostics/PerformanceMetrics.js";
-import { controllerInput } from "./input/ControllerInput.js";
 import { enableFirstTouchFullscreen } from "./input/firstTouchFullscreen.js";
-import type { PlayerProfile } from "./persistence/PlayerProfileStore.js";
-import { PlayerProfileStore } from "./persistence/PlayerProfileStore.js";
+import { startGamepadInput } from "./input/GamepadWakeLock.js";
+import { type PlayerProfile, PlayerProfileStore } from "./persistence/PlayerProfileStore.js";
 import { loadRenderHostFactory } from "./rendering/RenderHostLoader.js";
 import { WebGl2UnavailableError } from "./rendering/WebGl2Support.js";
 import { ROOM_DIRECTORY_URL } from "./rooms/config.js";
@@ -37,7 +36,7 @@ const disableFirstTouchFullscreen = enableFirstTouchFullscreen();
 // ?host                  → P2P host: run server in-browser, accept WebRTC guests
 // ?join=PEER_ID          → P2P guest: connect to host via WebRTC DataChannel
 // (neither)              → single-player, in-browser server
-controllerInput.start();
+const stopGamepadInput = startGamepadInput();
 const params = new URLSearchParams(window.location.search);
 performanceMetrics.enabled = params.has("perf");
 const serverParam = params.get("server"); // e.g. "localhost:3001"
@@ -677,6 +676,7 @@ if (import.meta.hot) {
   import.meta.hot.dispose((data) => {
     devUpdateNotice?.destroy();
     disableFirstTouchFullscreen();
+    stopGamepadInput();
     data.localShutdown = localHost?.shutdown();
     document.removeEventListener("visibilitychange", syncLocalVisibility);
     window.removeEventListener("pagehide", hideLocalHost);
