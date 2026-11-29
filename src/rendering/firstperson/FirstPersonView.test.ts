@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type SpriteImage, Spritesheet } from "../../assets/Spritesheet.js";
 import { CHUNK_SIZE, TILE_SIZE } from "../../config/constants.js";
 import { createPlayer } from "../../entities/Player.js";
@@ -502,7 +502,9 @@ describe("the view's merged static world (251)", () => {
     view.dispose();
   });
 
-  it("swaps a tree house to its inside picture top-down while the observer is in its cabin", () => {
+  it("swaps a tree house to its inside picture top-down while the observer is in its cabin", ({
+    onTestFinished,
+  }) => {
     const loaded = new Map<string, Chunk>();
     for (let cy = -2; cy <= 1; cy++)
       for (let cx = -2; cx <= 1; cx++) loaded.set(`${cx},${cy}`, new Chunk());
@@ -511,7 +513,7 @@ describe("the view's merged static world (251)", () => {
     const cabin = treeHousePoint(0, 100, 65, 140);
     const player = (z: number) => {
       const body = { ...createPlayer(cabin.wx, cabin.wy), wz: z };
-      // The fixed view's own test, at the body's footprint.
+      // Check the room decision at the body's footprint.
       expect(observerInsideRoom(house, roomObserver(body, 1))).toBe(z === DECK_Z);
       return body;
     };
@@ -521,7 +523,20 @@ describe("the view's merged static world (251)", () => {
       props,
       cutaway: { observer, fades: new Map(), time: 0, alpha: 1 },
     });
-    const view = new FirstPersonView(new Map());
+    // Compose each view's meshes from the fixture sheet without a browser canvas.
+    vi.stubGlobal("document", {
+      createElement: () => ({
+        getContext: () => ({
+          drawImage() {},
+          getImageData: () => ({ data: new Uint8ClampedArray() }),
+        }),
+      }),
+    });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const sheet = new Spritesheet({ width: 2816, height: 8224 } as SpriteImage, 16, 16);
+    const view = new FirstPersonView(new Map([[house.sprite.sheetKey, sheet]]));
     const rooms = () => [
       ...(
         view as unknown as {
@@ -532,9 +547,8 @@ describe("the view's merged static world (251)", () => {
     settle(view, at(player(0)));
     expect(rooms()).toHaveLength(1);
     const room = () => rooms()[0];
-    // Each view is its own meshes, under its own group.
-    // Without sheets only the volumes have faces (flat); the pictures need artwork.
-    expect(room()?.solid.children.length).toBeGreaterThan(0);
+    for (const group of [room()?.solid, room()?.outside, room()?.inside])
+      expect(group?.children.length).toBeGreaterThan(0);
     const shown = () => [room()?.solid.visible, room()?.outside.visible, room()?.inside.visible];
     expect(shown()).toEqual([false, true, false]);
     view.render(at(player(DECK_Z)), target);

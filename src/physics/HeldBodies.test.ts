@@ -4,6 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import type { Entity } from "../entities/Entity.js";
 import { isNapping } from "../entities/naps.js";
 import { createPlayer } from "../entities/Player.js";
+import { required } from "../shared/required.js";
 import { createFauna } from "../wildlife/Fauna.js";
 import { teleportBody } from "./PhysicalEdits.js";
 import { type PhysicsGeometry, PhysicsScene } from "./PhysicsScene.js";
@@ -167,8 +168,8 @@ it("puts an actor to sleep within a few ticks of its own motor stopping", async 
 });
 
 it("leaves to the solver a still actor with another body in reach", async () => {
-  const dog = createFauna("dog", 0, 32),
-    other = createFauna("dog", 13, 32);
+  const dog = createFauna("dog", 0, 32);
+  const other = createFauna("dog", required(dog.collider).width + 1, 32);
   const { s, tick } = await settled(dog, other);
   const nudge = new Map([[dog.id, { vx: 20, vy: 0 }]]);
   for (let i = 0; i < 6; i++) tick([dog, other], [], nudge);

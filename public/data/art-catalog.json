@@ -42573,11 +42573,11 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/rendering/firstperson/FirstPersonView.ts:475"
+          "source": "src/rendering/firstperson/FirstPersonView.ts:469"
         },
         {
           "system": "Editor",
-          "source": "src/scenes/firstPersonPlay.ts:331"
+          "source": "src/scenes/firstPersonPlay.ts:335"
         },
         {
           "system": "Gameplay",

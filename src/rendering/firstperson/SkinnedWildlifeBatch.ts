@@ -44,6 +44,20 @@ function sameMotion(first: THREE.AnimationClip, second: THREE.AnimationClip): bo
   });
 }
 
+function spritePhase(sample: ClipSample, item: SpriteItem): number {
+  const pose = item.characterPose ?? item.wildlifePose;
+  if (sample.count === 1 && sample.loop)
+    return ((pose?.idleTime ?? 0) % sample.clip.duration) / sample.clip.duration;
+  const elapsed = pose?.elapsedMs;
+  if (elapsed !== undefined) {
+    const duration = sample.frameDuration * sample.count;
+    return sample.loop ? (elapsed % duration) / duration : Math.min(1, elapsed / duration);
+  }
+  const frame = Math.max(0, item.frameCol - sample.start);
+  if (!sample.loop && frame >= sample.count - 1) return 1;
+  return Math.min(1, (frame + (pose?.frameTimeMs ?? 0) / sample.frameDuration) / sample.count);
+}
+
 /** Pose the same source GLB independently for each visible animal. Copies share
  * mesh buffers and paint, and only the skeleton and animation player vary. */
 export class SkinnedWildlifeBatch {
@@ -103,28 +117,14 @@ export class SkinnedWildlifeBatch {
       ) ??
       this.samples[0];
     if (!chosen) return;
-    const duration = chosen.clip.duration;
-    const frame = Math.max(0, item.frameCol - chosen.start);
-    const elapsed = pose?.elapsedMs;
-    const spriteDuration = chosen.frameDuration * chosen.count;
-    const framePhase = (frame + (pose?.frameTimeMs ?? 0) / chosen.frameDuration) / chosen.count;
-    const phase =
-      (indexed && pose?.clip === 1 ? item.characterPose?.walkPhase : undefined) ??
-      (chosen.count === 1 && chosen.loop
-        ? ((pose?.idleTime ?? 0) % duration) / duration
-        : elapsed !== undefined
-          ? chosen.loop
-            ? (elapsed % spriteDuration) / spriteDuration
-            : Math.min(1, elapsed / spriteDuration)
-          : !chosen.loop && frame >= chosen.count - 1
-            ? 1
-            : Math.min(1, framePhase));
+    const walkPhase = indexed && pose?.clip === 1 ? item.characterPose?.walkPhase : undefined;
+    const phase = walkPhase ?? spritePhase(chosen, item);
     const mixer = instance.mixer;
     mixer.stopAllAction();
     const action = mixer.clipAction(chosen.clip).reset();
     action.setLoop(THREE.LoopOnce, 1).play();
     action.clampWhenFinished = true;
-    mixer.setTime(phase * duration);
+    mixer.setTime(phase * chosen.clip.duration);
   }
 
   end(): void {
