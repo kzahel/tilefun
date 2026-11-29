@@ -172,6 +172,52 @@ function towns(seed: number): Town[] {
 const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
 
+// These sweeps check up to 78 towns per case, including streamed terrain and actors.
+const NIGHT_SWEEP_TIMEOUT = 90_000;
+interface NightSweep {
+  readonly generator: WorldGenerator;
+  readonly towns: { town: DenseDistrictPlan; plans: ReturnType<typeof planQuests> }[];
+}
+const nightSweeps = new Map<number, NightSweep>();
+
+function cacheSweepChunks<T>(read: (cx: number, cy: number) => T) {
+  const chunks = new Map<string, T>();
+  return (cx: number, cy: number): T => {
+    const key = `${cx},${cy}`;
+    const cached = chunks.get(key);
+    if (cached !== undefined) return cached;
+    const result = read(cx, cy);
+    chunks.set(key, result);
+    return result;
+  };
+}
+
+/** Each night quest checks the same towns, using their plans and read-only chunk results. */
+function nightSweep(seed: number): NightSweep {
+  const cached = nightSweeps.get(seed);
+  if (cached) return cached;
+  const base = createGenerator(createDescriptor("regional", seed));
+  const { districts } = base.terrain as NaturalStrategy;
+  const towns: NightSweep["towns"] = [];
+  for (let oy = -5; oy <= 5; oy++)
+    for (let ox = -5; ox <= 5; ox++) {
+      const town = districts.owner(ox, oy);
+      if (town) towns.push({ town, plans: planQuests(town, seed) });
+    }
+  const placements = cacheSweepChunks((cx, cy) => base.placements(cx, cy, new Set()));
+  const generator: WorldGenerator = {
+    ...base,
+    actors: cacheSweepChunks(required(base.actors)),
+    actorAdditions: cacheSweepChunks(required(base.actorAdditions)),
+    quests: cacheSweepChunks(required(base.quests)),
+    placements: (cx, cy, processed) =>
+      processed.size ? base.placements(cx, cy, processed) : placements(cx, cy),
+  };
+  const sweep = { generator, towns };
+  nightSweeps.set(seed, sweep);
+  return sweep;
+}
+
 describe("Fill the hole at construction yards", () => {
   it.each([
     [2026, 7],
@@ -1439,62 +1485,68 @@ describe("Light the park lamps", () => {
   it.each([
     [2026, 38],
     [42, 16],
-  ])("seed %i fits a lamplighter and three lamps in all %i sampled towns", (seed, count) => {
-    const sampled = TOWNS.filter(([worldSeed]) => worldSeed === seed);
-    expect(sampled).toHaveLength(count);
-    for (const [, name, { generator, plan, quests }] of sampled) {
-      const quest = required(quests.find(({ kind }) => kind === "light-park-lamps"));
-      const { giver, steps } = quest;
-      const lamps = required(step(quest, 0).things);
-      expect(steps).toHaveLength(1);
-      expect(lamps).toHaveLength(3);
-      const targets = [giver, ...lamps];
-      const park = plan.blocks.find(
-        ({ kind, bounds }) =>
-          kind === "park" &&
-          targets.every(({ wx, wy }) => {
-            const x = wx / 16;
-            const y = wy / 16;
-            return (
-              Math.min(x - bounds.minX, bounds.maxX - x, y - bounds.minY, bounds.maxY - y) === 3
-            );
-          }),
-      );
-      expect(park, name).toBeDefined();
-      const reserved = [
-        ...settlementGreenProps(plan),
-        ...quests.filter((other) => other !== quest).flatMap(questLocations),
-      ];
-      const terrain = new Map<string, Chunk>();
-      for (const [i, at] of [...targets, { wx: giver.wx - 16, wy: giver.wy + 32 }].entries()) {
-        expectClearGround(generator, { ...giver, ...at });
-        const cx = Math.floor(at.wx / 256),
-          cy = Math.floor(at.wy / 256);
-        const key = `${cx},${cy}`;
-        let chunk = terrain.get(key);
-        if (!chunk) {
-          chunk = new Chunk();
-          generator.terrain.generate(chunk, cx, cy);
-          terrain.set(key, chunk);
+  ])(
+    "seed %i fits a lamplighter and three lamps in all %i sampled towns",
+    (seed, count) => {
+      const sampled = TOWNS.filter(([worldSeed]) => worldSeed === seed);
+      expect(sampled).toHaveLength(count);
+      for (const [, name, { generator, plan, quests }] of sampled) {
+        const quest = required(quests.find(({ kind }) => kind === "light-park-lamps"));
+        const { giver, steps } = quest;
+        const lamps = required(step(quest, 0).things);
+        expect(steps).toHaveLength(1);
+        expect(lamps).toHaveLength(3);
+        const targets = [giver, ...lamps];
+        const park = plan.blocks.find(
+          ({ kind, bounds }) =>
+            kind === "park" &&
+            targets.every(({ wx, wy }) => {
+              const x = wx / 16;
+              const y = wy / 16;
+              return (
+                Math.min(x - bounds.minX, bounds.maxX - x, y - bounds.minY, bounds.maxY - y) === 3
+              );
+            }),
+        );
+        expect(park, name).toBeDefined();
+        const reserved = [
+          ...settlementGreenProps(plan),
+          ...quests.filter((other) => other !== quest).flatMap(questLocations),
+        ];
+        const terrain = new Map<string, Chunk>();
+        for (const [i, at] of [...targets, { wx: giver.wx - 16, wy: giver.wy + 32 }].entries()) {
+          expectClearGround(generator, { ...giver, ...at });
+          const cx = Math.floor(at.wx / 256),
+            cy = Math.floor(at.wy / 256);
+          const key = `${cx},${cy}`;
+          let chunk = terrain.get(key);
+          if (!chunk) {
+            chunk = new Chunk();
+            generator.terrain.generate(chunk, cx, cy);
+            terrain.set(key, chunk);
+          }
+          const lx = Math.floor(at.wx / 16) - cx * 16,
+            ly = Math.floor(at.wy / 16) - cy * 16;
+          expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(0);
+          if (i >= targets.length) continue;
+          expect(
+            reserved.every((other) => gap(at, other) >= 48),
+            name,
+          ).toBe(true);
+          expect(targets.slice(i + 1).every((other) => gap(at, other) > 2 * QUEST_REACH)).toBe(
+            true,
+          );
         }
-        const lx = Math.floor(at.wx / 16) - cx * 16,
-          ly = Math.floor(at.wy / 16) - cy * 16;
-        expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(0);
-        if (i >= targets.length) continue;
-        expect(
-          reserved.every((other) => gap(at, other) >= 48),
-          name,
-        ).toBe(true);
-        expect(targets.slice(i + 1).every((other) => gap(at, other) > 2 * QUEST_REACH)).toBe(true);
+        const cx = Math.floor(giver.wx / 256),
+          cy = Math.floor(giver.wy / 256);
+        expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+        for (const actors of [generator.actors, generator.actorAdditions]) {
+          expect(actors?.(cx, cy).filter((actor) => gap(actor, giver) < 48)).toEqual([giver]);
+        }
       }
-      const cx = Math.floor(giver.wx / 256),
-        cy = Math.floor(giver.wy / 256);
-      expect(generator.quests?.(cx, cy)).toContainEqual(quest);
-      for (const actors of [generator.actors, generator.actorAdditions]) {
-        expect(actors?.(cx, cy).filter((actor) => gap(actor, giver) < 48)).toEqual([giver]);
-      }
-    }
-  });
+    },
+    NIGHT_SWEEP_TIMEOUT,
+  );
 
   it("lists the moon-badged night offer alongside the all-day memorial quest", () => {
     const [seed, name, { plan, quests }] = required(
@@ -1540,100 +1592,106 @@ describe.each([
   it.each([
     [2026, 38],
     [42, 16],
-  ])("seed %i fits a clear collection patch in all %i sampled towns", (seed, count) => {
-    const sampled = TOWNS.filter(([worldSeed]) => worldSeed === seed);
-    expect(sampled).toHaveLength(count);
-    for (const [, name, { generator, plan, quests }] of sampled) {
-      const quest = required(quests.find((candidate) => candidate.kind === kind));
-      expect(
-        quests
-          .filter(
-            ({ kind }) =>
-              ![
-                "midnight-campfire",
-                "walk-home",
-                "bedtime-fetch",
-                "owl-watch",
-                "midnight-snacks",
-                "firefly-pet",
-              ].includes(kind),
-          )
-          .at(kind === "fireflies" ? -2 : -1),
-      ).toBe(quest);
-      const { giver } = quest;
-      const pickups = required(step(quest, 0).things);
-      const keepsake = required(step(quest, 1).result?.at);
-      const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
-      expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["collect", "give"]);
-      expect(pickups).toHaveLength(3);
-      expect(gap(keepsake, giver)).toBe(32);
-      const targets = [...pickups, giver, keepsake];
-      expect(
-        plan.blocks.some(
-          ({ kind, bounds }) =>
-            kind === "park" &&
-            targets.every(({ wx, wy }) => {
-              const x = wx / 16;
-              const y = wy / 16;
-              return (
-                x > bounds.minX &&
-                x < bounds.maxX &&
-                y > bounds.minY &&
-                y < bounds.maxY &&
-                greenSurfaceAt(plan, Math.floor(x), Math.floor(y)) === RoadType.None
-              );
-            }),
-        ),
-        name,
-      ).toBe(true);
-      const reserved = [
-        ...settlementGreenProps(plan),
-        ...(plan.neighborhoodProps ?? []),
-        ...plan.actors,
-        ...settlementPets(plan, seed),
-        ...quests.filter((other) => other !== quest).flatMap(questLocations),
-      ];
-      const planting = quests.find(({ kind }) => kind === "plant-tree")?.steps[0]?.spot;
-      const terrain = new Map<string, Chunk>();
-      for (const at of [...targets, arrival]) {
-        expectClearGround(generator, { ...giver, ...at });
-        const cx = Math.floor(at.wx / 256);
-        const cy = Math.floor(at.wy / 256);
-        const key = `${cx},${cy}`;
-        let chunk = terrain.get(key);
-        if (!chunk) {
-          chunk = new Chunk();
-          generator.terrain.generate(chunk, cx, cy);
-          terrain.set(key, chunk);
-        }
-        const lx = Math.floor(at.wx / 16) - cx * 16;
-        const ly = Math.floor(at.wy / 16) - cy * 16;
-        expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(0);
+  ])(
+    "seed %i fits a clear collection patch in all %i sampled towns",
+    (seed, count) => {
+      const sampled = TOWNS.filter(([worldSeed]) => worldSeed === seed);
+      expect(sampled).toHaveLength(count);
+      for (const [, name, { generator, plan, quests }] of sampled) {
+        const quest = required(quests.find((candidate) => candidate.kind === kind));
         expect(
-          reserved.every((other) => gap(at, other) >= (at === arrival ? 24 : 48)),
+          quests
+            .filter(
+              ({ kind }) =>
+                ![
+                  "midnight-campfire",
+                  "walk-home",
+                  "bedtime-fetch",
+                  "owl-watch",
+                  "midnight-snacks",
+                  "firefly-pet",
+                ].includes(kind),
+            )
+            .at(kind === "fireflies" ? -2 : -1),
+        ).toBe(quest);
+        const { giver } = quest;
+        const pickups = required(step(quest, 0).things);
+        const keepsake = required(step(quest, 1).result?.at);
+        const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+        expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["collect", "give"]);
+        expect(pickups).toHaveLength(3);
+        expect(gap(keepsake, giver)).toBe(32);
+        const targets = [...pickups, giver, keepsake];
+        expect(
+          plan.blocks.some(
+            ({ kind, bounds }) =>
+              kind === "park" &&
+              targets.every(({ wx, wy }) => {
+                const x = wx / 16;
+                const y = wy / 16;
+                return (
+                  x > bounds.minX &&
+                  x < bounds.maxX &&
+                  y > bounds.minY &&
+                  y < bounds.maxY &&
+                  greenSurfaceAt(plan, Math.floor(x), Math.floor(y)) === RoadType.None
+                );
+              }),
+          ),
           name,
         ).toBe(true);
-        if (planting?.who === "place")
+        const reserved = [
+          ...settlementGreenProps(plan),
+          ...(plan.neighborhoodProps ?? []),
+          ...plan.actors,
+          ...settlementPets(plan, seed),
+          ...quests.filter((other) => other !== quest).flatMap(questLocations),
+        ];
+        const planting = quests.find(({ kind }) => kind === "plant-tree")?.steps[0]?.spot;
+        const terrain = new Map<string, Chunk>();
+        for (const at of [...targets, arrival]) {
+          expectClearGround(generator, { ...giver, ...at });
+          const cx = Math.floor(at.wx / 256);
+          const cy = Math.floor(at.wy / 256);
+          const key = `${cx},${cy}`;
+          let chunk = terrain.get(key);
+          if (!chunk) {
+            chunk = new Chunk();
+            generator.terrain.generate(chunk, cx, cy);
+            terrain.set(key, chunk);
+          }
+          const lx = Math.floor(at.wx / 16) - cx * 16;
+          const ly = Math.floor(at.wy / 16) - cy * 16;
+          expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(0);
           expect(
-            Math.max(Math.abs(at.wx - planting.at.wx), Math.abs(at.wy - planting.at.wy)),
-          ).toBeGreaterThanOrEqual(PLANT_TREE_CLEARANCE);
+            reserved.every((other) => gap(at, other) >= (at === arrival ? 24 : 48)),
+            name,
+          ).toBe(true);
+          if (planting?.who === "place")
+            expect(
+              Math.max(Math.abs(at.wx - planting.at.wx), Math.abs(at.wy - planting.at.wy)),
+            ).toBeGreaterThanOrEqual(PLANT_TREE_CLEARANCE);
+        }
+        for (const [i, pickup] of pickups.entries()) {
+          expect(gap(pickup, arrival)).toBeGreaterThan(QUEST_PICKUP_REACH);
+          expect(
+            pickups.slice(i + 1).every((other) => gap(pickup, other) > 2 * QUEST_PICKUP_REACH),
+          ).toBe(true);
+        }
+        const cx = Math.floor(giver.wx / 256);
+        const cy = Math.floor(giver.wy / 256);
+        expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+        for (const actors of [generator.actors, generator.actorAdditions]) {
+          expect(
+            actors?.(cx, cy).filter(
+              (actor) => gap(actor, giver) < (actor.type === "gem" ? 24 : 48),
+            ),
+          ).toEqual([giver]);
+        }
       }
-      for (const [i, pickup] of pickups.entries()) {
-        expect(gap(pickup, arrival)).toBeGreaterThan(QUEST_PICKUP_REACH);
-        expect(
-          pickups.slice(i + 1).every((other) => gap(pickup, other) > 2 * QUEST_PICKUP_REACH),
-        ).toBe(true);
-      }
-      const cx = Math.floor(giver.wx / 256);
-      const cy = Math.floor(giver.wy / 256);
-      expect(generator.quests?.(cx, cy)).toContainEqual(quest);
-      for (const actors of [generator.actors, generator.actorAdditions]) {
-        expect(
-          actors?.(cx, cy).filter((actor) => gap(actor, giver) < (actor.type === "gem" ? 24 : 48)),
-        ).toEqual([giver]);
-      }
-    }
-  });
+    },
+    NIGHT_SWEEP_TIMEOUT,
+  );
 });
 
 it.each([
@@ -1701,15 +1759,13 @@ describe("Fallen shooting stars with the earlier town plans", () => {
     [42, 52, "9038dd3185509c85663832642b2adcf717a9659d0ac929d32d68425911583ccc"],
     [2026, 78, "4803e61087600f50b775dda78bd9e36a5ac16c260bfe515654bf226ec7d36951"],
     [9001, 62, "294af0ac06e96d2594ae6083770bc587cca9af3f028aff26bb1070eaa4723744"],
-  ])("seed %i adds stars in %i towns and preserves every earlier plan", (seed, count, digest) => {
-    const generator = createGenerator(createDescriptor("regional", seed));
-    const { districts } = generator.terrain as NaturalStrategy;
-    const previousPlans: QuestPlan[][] = [];
-    for (let oy = -5; oy <= 5; oy++)
-      for (let ox = -5; ox <= 5; ox++) {
-        const town = districts.owner(ox, oy);
-        if (!town) continue;
-        const quests = planQuests(town, seed).filter(
+  ])(
+    "seed %i adds stars in %i towns and preserves every earlier plan",
+    (seed, count, digest) => {
+      const { towns } = nightSweep(seed);
+      const previousPlans: QuestPlan[][] = [];
+      for (const { town, plans: fullPlans } of towns) {
+        const quests = fullPlans.filter(
           ({ kind }) =>
             ![
               "midnight-campfire",
@@ -1723,9 +1779,11 @@ describe("Fallen shooting stars with the earlier town plans", () => {
         expect(quests.at(-1)?.kind, town.settlementId).toBe("shooting-stars");
         previousPlans.push(quests.slice(0, -1));
       }
-    expect(previousPlans).toHaveLength(count);
-    expect(createHash("sha256").update(JSON.stringify(previousPlans)).digest("hex")).toBe(digest);
-  });
+      expect(previousPlans).toHaveLength(count);
+      expect(createHash("sha256").update(JSON.stringify(previousPlans)).digest("hex")).toBe(digest);
+    },
+    NIGHT_SWEEP_TIMEOUT,
+  );
 });
 
 describe("Midnight campfire", () => {
@@ -1738,92 +1796,83 @@ describe("Midnight campfire", () => {
   ])(
     "seed %i fits clear sites in all %i towns without moving earlier quests",
     (seed, count, digest) => {
-      const generator = createGenerator(createDescriptor("regional", seed));
-      const { districts } = generator.terrain as NaturalStrategy;
+      const { generator, towns } = nightSweep(seed);
       const previousPlans: QuestPlan[][] = [];
-      for (let oy = -5; oy <= 5; oy++)
-        for (let ox = -5; ox <= 5; ox++) {
-          const town = districts.owner(ox, oy);
-          if (!town) continue;
-          const quests = planQuests(town, seed).filter(
-            ({ kind }) =>
-              ![
-                "walk-home",
-                "bedtime-fetch",
-                "owl-watch",
-                "midnight-snacks",
-                "firefly-pet",
-              ].includes(kind),
-          );
-          const quest = required(quests.pop());
-          expect(quest.kind, town.settlementId).toBe("midnight-campfire");
-          previousPlans.push(quests);
-          const { giver } = quest;
-          const fire = required(quest.spread);
-          const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
-          const seat = questSeat(fire, 0);
-          const parts = required(step(quest, 0).parts);
-          const pickups = required(parts[0]?.things);
-          const helpers = questPeople(quest);
-          expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["gather", "use"]);
-          expect(parts.map(({ do: verb, item }) => [verb, item])).toEqual([
-            ["collect", "firewood-bundle"],
-            ["take", "hot-cocoa"],
-            ["bring", "friend"],
-          ]);
-          expect(pickups).toHaveLength(3);
-          expect(step(quest, 1).spot).toEqual({ who: "place", at: fire });
-          expect(helpers).toHaveLength(2);
-          const parkTargets = [giver, fire, seat, ...pickups];
-          const park = town.blocks.find(
-            ({ kind, bounds }) =>
-              kind === "park" &&
-              parkTargets.every(
-                ({ wx, wy }) =>
-                  wx > bounds.minX * 16 &&
-                  wx < bounds.maxX * 16 &&
-                  wy > bounds.minY * 16 &&
-                  wy < bounds.maxY * 16 &&
-                  greenSurfaceAt(town, Math.floor(wx / 16), Math.floor(wy / 16)) === RoadType.None,
-              ),
-          );
-          expect(park, town.settlementId).toBeDefined();
-          const reserved = quests.flatMap(questLocations);
-          const planting = quests.find(({ kind }) => kind === "plant-tree")?.steps[0]?.spot;
-          for (const at of [...parkTargets, arrival, ...helpers]) {
-            expectClearGround(generator, { ...giver, ...at });
-            const cx = Math.floor(at.wx / 256),
-              cy = Math.floor(at.wy / 256);
-            const chunk = new Chunk();
-            generator.terrain.generate(chunk, cx, cy);
-            const lx = Math.floor(at.wx / 16) - cx * 16;
-            const ly = Math.floor(at.wy / 16) - cy * 16;
-            expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(
-              0,
-            );
-            const spacing = helpers.some((helper) => helper === at) ? 16 : at === arrival ? 24 : 48;
+      for (const { town, plans: fullPlans } of towns) {
+        const quests = fullPlans.filter(
+          ({ kind }) =>
+            !["walk-home", "bedtime-fetch", "owl-watch", "midnight-snacks", "firefly-pet"].includes(
+              kind,
+            ),
+        );
+        const quest = required(quests.pop());
+        expect(quest.kind, town.settlementId).toBe("midnight-campfire");
+        previousPlans.push(quests);
+        const { giver } = quest;
+        const fire = required(quest.spread);
+        const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+        const seat = questSeat(fire, 0);
+        const parts = required(step(quest, 0).parts);
+        const pickups = required(parts[0]?.things);
+        const helpers = questPeople(quest);
+        expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["gather", "use"]);
+        expect(parts.map(({ do: verb, item }) => [verb, item])).toEqual([
+          ["collect", "firewood-bundle"],
+          ["take", "hot-cocoa"],
+          ["bring", "friend"],
+        ]);
+        expect(pickups).toHaveLength(3);
+        expect(step(quest, 1).spot).toEqual({ who: "place", at: fire });
+        expect(helpers).toHaveLength(2);
+        const parkTargets = [giver, fire, seat, ...pickups];
+        const park = town.blocks.find(
+          ({ kind, bounds }) =>
+            kind === "park" &&
+            parkTargets.every(
+              ({ wx, wy }) =>
+                wx > bounds.minX * 16 &&
+                wx < bounds.maxX * 16 &&
+                wy > bounds.minY * 16 &&
+                wy < bounds.maxY * 16 &&
+                greenSurfaceAt(town, Math.floor(wx / 16), Math.floor(wy / 16)) === RoadType.None,
+            ),
+        );
+        expect(park, town.settlementId).toBeDefined();
+        const reserved = quests.flatMap(questLocations);
+        const planting = quests.find(({ kind }) => kind === "plant-tree")?.steps[0]?.spot;
+        for (const at of [...parkTargets, arrival, ...helpers]) {
+          expectClearGround(generator, { ...giver, ...at });
+          const cx = Math.floor(at.wx / 256),
+            cy = Math.floor(at.wy / 256);
+          const chunk = new Chunk();
+          generator.terrain.generate(chunk, cx, cy);
+          const lx = Math.floor(at.wx / 16) - cx * 16;
+          const ly = Math.floor(at.wy / 16) - cy * 16;
+          expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(0);
+          const spacing = helpers.some((helper) => helper === at) ? 16 : at === arrival ? 24 : 48;
+          expect(
+            reserved.every((other) => gap(at, other) >= spacing),
+            town.settlementId,
+          ).toBe(true);
+          if (planting?.who === "place")
             expect(
-              reserved.every((other) => gap(at, other) >= spacing),
-              town.settlementId,
-            ).toBe(true);
-            if (planting?.who === "place")
-              expect(
-                Math.max(Math.abs(at.wx - planting.at.wx), Math.abs(at.wy - planting.at.wy)),
-              ).toBeGreaterThanOrEqual(PLANT_TREE_CLEARANCE);
-          }
-          const gx = Math.floor(giver.wx / 256),
-            gy = Math.floor(giver.wy / 256);
-          expect(generator.quests?.(gx, gy)).toContainEqual(quest);
-          for (const actor of [giver, ...helpers]) {
-            const cx = Math.floor(actor.wx / 256),
-              cy = Math.floor(actor.wy / 256);
-            expect(generator.actors?.(cx, cy)).toContainEqual(actor);
-            expect(generator.actorAdditions?.(cx, cy)).toContainEqual(actor);
-          }
+              Math.max(Math.abs(at.wx - planting.at.wx), Math.abs(at.wy - planting.at.wy)),
+            ).toBeGreaterThanOrEqual(PLANT_TREE_CLEARANCE);
         }
+        const gx = Math.floor(giver.wx / 256),
+          gy = Math.floor(giver.wy / 256);
+        expect(generator.quests?.(gx, gy)).toContainEqual(quest);
+        for (const actor of [giver, ...helpers]) {
+          const cx = Math.floor(actor.wx / 256),
+            cy = Math.floor(actor.wy / 256);
+          expect(generator.actors?.(cx, cy)).toContainEqual(actor);
+          expect(generator.actorAdditions?.(cx, cy)).toContainEqual(actor);
+        }
+      }
       expect(previousPlans).toHaveLength(count);
       expect(createHash("sha256").update(JSON.stringify(previousPlans)).digest("hex")).toBe(digest);
     },
+    NIGHT_SWEEP_TIMEOUT,
   );
 });
 
@@ -1837,25 +1886,22 @@ describe("Walk me home", () => {
   ])(
     "seed %i fits clear walks in all %i towns without moving earlier quests",
     (seed, count, digest) => {
-      const generator = createGenerator(createDescriptor("regional", seed));
-      const { districts } = generator.terrain as NaturalStrategy;
+      const { generator, towns } = nightSweep(seed);
       const previous: QuestPlan[][] = [];
-      for (let oy = -5; oy <= 5; oy++)
-        for (let ox = -5; ox <= 5; ox++) {
-          const town = districts.owner(ox, oy);
-          if (!town) continue;
-          const plans = planQuests(town, seed).filter(
-            ({ kind }) =>
-              !["bedtime-fetch", "owl-watch", "midnight-snacks", "firefly-pet"].includes(kind),
-          );
-          const escort = required(plans.pop());
-          expect(escort.kind, town.settlementId).toBe("walk-home");
-          previous.push(plans);
-          expectEscortWalk(generator, town, escort, plans);
-        }
+      for (const { town, plans: fullPlans } of towns) {
+        const plans = fullPlans.filter(
+          ({ kind }) =>
+            !["bedtime-fetch", "owl-watch", "midnight-snacks", "firefly-pet"].includes(kind),
+        );
+        const escort = required(plans.pop());
+        expect(escort.kind, town.settlementId).toBe("walk-home");
+        previous.push(plans);
+        expectEscortWalk(generator, town, escort, plans);
+      }
       expect(previous).toHaveLength(count);
       expect(createHash("sha256").update(JSON.stringify(previous)).digest("hex")).toBe(digest);
     },
+    NIGHT_SWEEP_TIMEOUT,
   );
 });
 
@@ -1957,23 +2003,19 @@ describe("Bedtime fetch", () => {
   ])(
     "seed %i fits bedtime errands in %i towns and preserves every earlier plan",
     (seed, count, digest, variants) => {
-      const generator = createGenerator(createDescriptor("regional", seed));
-      const { districts } = generator.terrain as NaturalStrategy;
+      const { generator, towns } = nightSweep(seed);
       const earlier: QuestPlan[][] = [];
       const items: string[] = [];
-      for (let oy = -5; oy <= 5; oy++)
-        for (let ox = -5; ox <= 5; ox++) {
-          const town = districts.owner(ox, oy);
-          if (!town) continue;
-          const plans = planQuests(town, seed).filter(
-            ({ kind }) => !["owl-watch", "midnight-snacks", "firefly-pet"].includes(kind),
-          );
-          const bedtime = required(plans.pop());
-          expect(bedtime.kind, town.settlementId).toBe("bedtime-fetch");
-          earlier.push(plans);
-          items.push(bedtime.picture);
-          expectBedtimeWalk(generator, town, bedtime, plans);
-        }
+      for (const { town, plans: fullPlans } of towns) {
+        const plans = fullPlans.filter(
+          ({ kind }) => !["owl-watch", "midnight-snacks", "firefly-pet"].includes(kind),
+        );
+        const bedtime = required(plans.pop());
+        expect(bedtime.kind, town.settlementId).toBe("bedtime-fetch");
+        earlier.push(plans);
+        items.push(bedtime.picture);
+        expectBedtimeWalk(generator, town, bedtime, plans);
+      }
       expect(earlier).toHaveLength(count);
       expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
       expect(
@@ -1982,6 +2024,7 @@ describe("Bedtime fetch", () => {
         ),
       ).toEqual(variants);
     },
+    NIGHT_SWEEP_TIMEOUT,
   );
 });
 
@@ -2062,63 +2105,60 @@ describe("Find the hooting owl", () => {
   ])(
     "seed %i fits the owl in %i sampled towns wherever a crown is free",
     (seed, count, fits, digest) => {
-      const generator = createGenerator(createDescriptor("regional", seed));
-      const { districts } = generator.terrain as NaturalStrategy;
+      const { generator, towns } = nightSweep(seed);
       const earlier: QuestPlan[][] = [];
       let covered = 0;
-      for (let oy = -5; oy <= 5; oy++)
-        for (let ox = -5; ox <= 5; ox++) {
-          const town = districts.owner(ox, oy);
-          if (!town) continue;
-          const plans = planQuests(town, seed).filter(
-            ({ kind }) => kind !== "midnight-snacks" && kind !== "firefly-pet",
-          );
-          const owl = plans.at(-1)?.kind === "owl-watch" ? plans.pop() : undefined;
-          earlier.push(plans);
-          const taken = plans.find(({ kind }) => kind === "tree-rescue")?.pet?.tree;
-          const trees = settlementGreenProps(town).filter(
-            (p) => p.propType === "prop-oak-tree" && (!taken || gap(p, taken) > 0),
-          );
-          expect(!!owl, town.settlementId).toBe(trees.length > 0);
-          if (!owl) continue;
-          covered++;
-          const { giver, pet } = owl;
-          const perch = required(pet?.perch);
-          expect(trees).toContainEqual(expect.objectContaining(perch));
-          const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
-          expect(gap(arrival, giver)).toBeLessThan(QUEST_REACH);
-          expect(gap(arrival, required(pet).home)).toBeGreaterThan(PLAYER_LANTERN_REACH);
-          const reserved = plans.flatMap(questLocations);
-          expect(reserved.every((at) => gap(at, arrival) > QUEST_REACH)).toBe(true);
-          expect(greenSurfaceAt(town, Math.floor(giver.wx / 16), Math.floor(giver.wy / 16))).toBe(
-            RoadType.None,
-          );
-          const report = step(owl, 1);
-          expect(step(owl, 0)).toMatchObject({ do: "spot", spot: { who: "pet" }, trail: [] });
-          expect(report).toMatchObject({ do: "give", result: { item: "owl-watch-lamp" } });
-          const lamp = required(report.result?.at);
-          expect(reserved.every((at) => gap(at, giver) >= 48 && gap(at, lamp) >= 48)).toBe(true);
-          expectClearWalk(generator, town, report.trail, [giver, arrival, lamp]);
-          const placement = required(owl.actorAdditions?.[0]);
-          expect(placement).toMatchObject({
-            ...required(pet).home,
-            featureId: pet?.featureId,
-            type: "wildlife-owl-predator-v1",
-            predator: { state: "perch" },
-          });
-          expect(required(placement.wz)).toBeGreaterThan(20);
-          for (const actor of [giver, placement]) {
-            const chunk = [Math.floor(actor.wx / 256), Math.floor(actor.wy / 256)] as const;
-            for (const actors of [generator.actors, generator.actorAdditions])
-              expect(actors?.(...chunk).filter((a) => a.featureId === actor.featureId)).toEqual([
-                actor,
-              ]);
-          }
+      for (const { town, plans: fullPlans } of towns) {
+        const plans = fullPlans.filter(
+          ({ kind }) => kind !== "midnight-snacks" && kind !== "firefly-pet",
+        );
+        const owl = plans.at(-1)?.kind === "owl-watch" ? plans.pop() : undefined;
+        earlier.push(plans);
+        const taken = plans.find(({ kind }) => kind === "tree-rescue")?.pet?.tree;
+        const trees = settlementGreenProps(town).filter(
+          (p) => p.propType === "prop-oak-tree" && (!taken || gap(p, taken) > 0),
+        );
+        expect(!!owl, town.settlementId).toBe(trees.length > 0);
+        if (!owl) continue;
+        covered++;
+        const { giver, pet } = owl;
+        const perch = required(pet?.perch);
+        expect(trees).toContainEqual(expect.objectContaining(perch));
+        const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+        expect(gap(arrival, giver)).toBeLessThan(QUEST_REACH);
+        expect(gap(arrival, required(pet).home)).toBeGreaterThan(PLAYER_LANTERN_REACH);
+        const reserved = plans.flatMap(questLocations);
+        expect(reserved.every((at) => gap(at, arrival) > QUEST_REACH)).toBe(true);
+        expect(greenSurfaceAt(town, Math.floor(giver.wx / 16), Math.floor(giver.wy / 16))).toBe(
+          RoadType.None,
+        );
+        const report = step(owl, 1);
+        expect(step(owl, 0)).toMatchObject({ do: "spot", spot: { who: "pet" }, trail: [] });
+        expect(report).toMatchObject({ do: "give", result: { item: "owl-watch-lamp" } });
+        const lamp = required(report.result?.at);
+        expect(reserved.every((at) => gap(at, giver) >= 48 && gap(at, lamp) >= 48)).toBe(true);
+        expectClearWalk(generator, town, report.trail, [giver, arrival, lamp]);
+        const placement = required(owl.actorAdditions?.[0]);
+        expect(placement).toMatchObject({
+          ...required(pet).home,
+          featureId: pet?.featureId,
+          type: "wildlife-owl-predator-v1",
+          predator: { state: "perch" },
+        });
+        expect(required(placement.wz)).toBeGreaterThan(20);
+        for (const actor of [giver, placement]) {
+          const chunk = [Math.floor(actor.wx / 256), Math.floor(actor.wy / 256)] as const;
+          for (const actors of [generator.actors, generator.actorAdditions])
+            expect(actors?.(...chunk).filter((a) => a.featureId === actor.featureId)).toEqual([
+              actor,
+            ]);
         }
+      }
       expect(earlier).toHaveLength(count);
       expect(covered).toBe(fits);
       expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
     },
+    NIGHT_SWEEP_TIMEOUT,
   );
 });
 
@@ -2129,23 +2169,23 @@ describe("Midnight snacks", () => {
     [42, 52, "0e65a126d84265e6288e97e65ce16417c1b827479e51a5aaffabad0733b0be43"],
     [2026, 78, "8532e83c41fa87995b205d9fbc2095a30705ba185efc6cf5b4879fd8bceb941d"],
     [9001, 62, "26cc39dca0f775c43a0b92fad39fdfece6c9a0fbbe1a915f5b15177761ac0056"],
-  ])("seed %i fits snacks in all %i towns and preserves Slice 8", (seed, count, digest) => {
-    const generator = createGenerator(createDescriptor("regional", seed));
-    const { districts } = generator.terrain as NaturalStrategy;
-    const earlier: QuestPlan[][] = [];
-    for (let oy = -5; oy <= 5; oy++)
-      for (let ox = -5; ox <= 5; ox++) {
-        const town = districts.owner(ox, oy);
-        if (!town) continue;
-        const plans = planQuests(town, seed).filter(({ kind }) => kind !== "firefly-pet");
+  ])(
+    "seed %i fits snacks in all %i towns and preserves Slice 8",
+    (seed, count, digest) => {
+      const { generator, towns } = nightSweep(seed);
+      const earlier: QuestPlan[][] = [];
+      for (const { town, plans: fullPlans } of towns) {
+        const plans = fullPlans.filter(({ kind }) => kind !== "firefly-pet");
         const snacks = required(plans.pop());
         expect(snacks.kind, town.settlementId).toBe("midnight-snacks");
         earlier.push(plans);
         expectSnackSite(generator, town, snacks, plans);
       }
-    expect(earlier).toHaveLength(count);
-    expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
-  });
+      expect(earlier).toHaveLength(count);
+      expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
+    },
+    NIGHT_SWEEP_TIMEOUT,
+  );
 });
 
 describe("Firefly-chasing pets", () => {
@@ -2158,35 +2198,31 @@ describe("Firefly-chasing pets", () => {
   ])(
     "seed %i fits pets in all %i towns and preserves Slice 9",
     (seed, count, dogs, digest) => {
-      const generator = createGenerator(createDescriptor("regional", seed));
-      const { districts } = generator.terrain as NaturalStrategy;
+      const { generator, towns } = nightSweep(seed);
       const earlier: QuestPlan[][] = [];
       let dogCount = 0;
-      for (let oy = -5; oy <= 5; oy++)
-        for (let ox = -5; ox <= 5; ox++) {
-          const town = districts.owner(ox, oy);
-          if (!town) continue;
-          const plans = planQuests(town, seed);
-          const chase = required(plans.pop());
-          expect(chase.kind, town.settlementId).toBe("firefly-pet");
-          earlier.push(plans);
-          const actor = required(chase.actorAdditions?.[0]);
-          const animal = actor.type.includes("-dog") ? "dog" : "cat";
-          expect(actor.type).toContain(`-${animal}`);
-          if (animal === "dog") dogCount++;
-          expect(chase).toMatchObject({
-            timeWindow: "night",
-            name: `Firefly-chasing ${animal}`,
-            offer: `My ${animal} is chasing fireflies!`,
-            picture: `glow-${animal}`,
-          });
-          expectFireflyPetSite(generator, town, chase, actor, plans);
-        }
+      for (const { town, plans: fullPlans } of towns) {
+        const plans = [...fullPlans];
+        const chase = required(plans.pop());
+        expect(chase.kind, town.settlementId).toBe("firefly-pet");
+        earlier.push(plans);
+        const actor = required(chase.actorAdditions?.[0]);
+        const animal = actor.type.includes("-dog") ? "dog" : "cat";
+        expect(actor.type).toContain(`-${animal}`);
+        if (animal === "dog") dogCount++;
+        expect(chase).toMatchObject({
+          timeWindow: "night",
+          name: `Firefly-chasing ${animal}`,
+          offer: `My ${animal} is chasing fireflies!`,
+          picture: `glow-${animal}`,
+        });
+        expectFireflyPetSite(generator, town, chase, actor, plans);
+      }
       expect(earlier).toHaveLength(count);
       expect(dogCount).toBe(dogs);
       expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
     },
-    45_000,
+    NIGHT_SWEEP_TIMEOUT,
   );
 });
 

@@ -12,6 +12,9 @@ natural-hunter test selects the generated animal by its procedural identity so
 an owl staged for a quest cannot take its place. The reload notification test
 uses Vite's polling watcher, so file writes reach the SSE stream on macOS test
 hosts where native watch events do not arrive.
+Night quest sweeps check up to 78 towns per seed. They share generated plans
+and read-only chunk queries across quest cases and have a 90-second per-case
+limit. The coverage still includes every sampled town and every plan digest.
 
 The crane registration and pose checks expect the active rig's 272-pixel image
 radius. The chicken pen case checks its flat seed and staged rooster, hen, chick
