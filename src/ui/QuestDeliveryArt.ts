@@ -1,78 +1,7 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
-import {
-  type QuestStepView,
-  type QuestView,
-  questDone,
-  questGot,
-  questOffered,
-} from "../quests/Quest.js";
-import { projectWorld } from "../rendering/Projection.js";
-import type { RenderView } from "../rendering/RenderFrame.js";
+import { type QuestStepView, type QuestView, questGot, questOffered } from "../quests/Quest.js";
 import type { Shapes } from "./QuestItemArt.js";
 import type { Anchor, Placed } from "./QuestMarkers.js";
-
-/** The physical load remains visible through the painted square. */
-export function drawQuestDeliverySquares(
-  ctx: CanvasRenderingContext2D,
-  view: RenderView,
-  quests: readonly QuestView[],
-): void {
-  ctx.save();
-  for (const quest of quests) drawQuestSquares(ctx, view, quest);
-  ctx.restore();
-}
-
-function drawQuestSquares(ctx: CanvasRenderingContext2D, view: RenderView, quest: QuestView) {
-  if (questOffered(quest)) return;
-  if (
-    questDone(quest) &&
-    (quest.steps.at(-1)?.bedUse?.action === "tip" ||
-      quest.steps.some(({ passengers }) => passengers))
-  )
-    return;
-  for (const [index, step] of quest.steps.entries()) {
-    const half = step.square;
-    if (!half || quest.progress <= index) continue;
-    const current = quest.progress === index + 1;
-    if (step.passengers) {
-      if (current) drawPickupSquares(ctx, view, quest, step.passengers, half);
-      continue;
-    }
-    const tipping =
-      quest.progress === index + 2 && quest.steps[index + 1]?.bedUse?.action === "tip";
-    drawSquare(ctx, view, step.at, half, tipping || current ? 0.95 : 0.6);
-  }
-}
-
-function drawPickupSquares(
-  ctx: CanvasRenderingContext2D,
-  view: RenderView,
-  quest: QuestView,
-  stops: NonNullable<QuestStepView["passengers"]>,
-  half: number,
-) {
-  for (const [i, { stop }] of stops.entries())
-    if (!questGot(quest, i)) drawSquare(ctx, view, stop, half, 0.95);
-}
-
-function drawSquare(
-  ctx: CanvasRenderingContext2D,
-  view: RenderView,
-  { wx, wy }: PositionComponent,
-  half: number,
-  alpha: number,
-) {
-  const { sx: x, sy: y } = projectWorld(view, wx - half, wy - half);
-  const to = projectWorld(view, wx + half, wy + half);
-  if (to.sx < 0 || to.sy < 0 || x > view.viewportWidth || y > view.viewportHeight) return;
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = "#4f371d";
-  ctx.lineWidth = 5;
-  ctx.strokeRect(x, y, to.sx - x, to.sy - y);
-  ctx.strokeStyle = "#ffcd53";
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(x, y, to.sx - x, to.sy - y);
-}
 
 export function deliveryMarks(
   quest: QuestView,

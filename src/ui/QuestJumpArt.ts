@@ -1,4 +1,3 @@
-import type { QuestGate } from "../quests/QuestGates.js";
 import type { Shapes } from "./QuestItemArt.js";
 
 const GOLD = "#ffc84d";
@@ -29,14 +28,6 @@ function arch(
   ctx.strokeStyle = HIGHLIGHT;
   ctx.lineWidth = weight * 0.27;
   ctx.stroke();
-}
-
-/** Draw both verge posts and the raised arch between them in the world overlay. */
-export function drawJumpArch(ctx: CanvasRenderingContext2D, gate: QuestGate, scale: number) {
-  const half = gate.halfWidth * scale;
-  const [fx, fy] = gate.forward;
-  // Fit the marker between the verge and the top of the default driving view.
-  arch(ctx, -fy * half, fx * half, 62 * scale, 42 * scale, 5 * scale);
 }
 
 export const JUMP_PICTURES = {

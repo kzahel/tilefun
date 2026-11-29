@@ -1,10 +1,12 @@
 import type * as THREE from "three";
 import type { Spritesheet } from "../../assets/Spritesheet.js";
+import type { WorldQuestPaint } from "../../quests/QuestGroundPaint.js";
 import type { WorldQuestHeld } from "../../quests/QuestHeld.js";
 import type { WorldQuestSpread, WorldQuestThing } from "../../quests/QuestWorldItems.js";
 import type { WorldQuestMark } from "../../ui/QuestMarkers.js";
 import type { FirstPersonEye } from "./FirstPersonCamera.js";
 import { FirstPersonQuestMarkers } from "./FirstPersonQuestMarkers.js";
+import { FirstPersonQuestPaint, TOP_DOWN_VIEWER } from "./FirstPersonQuestPaint.js";
 import { FirstPersonQuestWorld } from "./FirstPersonQuestWorld.js";
 
 /** What a 3D view frame shows of quests in the world (trails apart: they are
@@ -15,19 +17,23 @@ export interface QuestSceneFrame {
   readonly questHeld?: readonly WorldQuestHeld[] | undefined;
   readonly questThings?: readonly WorldQuestThing[] | undefined;
   readonly questSpreads?: readonly WorldQuestSpread[] | undefined;
+  /** Delivery squares, crossing lines and jump arches. */
+  readonly questPaint?: WorldQuestPaint | undefined;
   /** The `!`, `?`, hearts and offer bubbles over people, pets and places. */
   readonly questMarks?: readonly WorldQuestMark[] | undefined;
 }
 
 /**
  * Every quest presentation in a 3D view's world, for every camera: items carried,
- * placed and spread (lit by the scene) and the marks over people, pets and places
+ * placed and spread, squares and gates painted and raised (lit by the scene)
+ * and the marks over people, pets and places
  * (self-lit, drawn after the scene's night tint). The screen overlay keeps only
  * what belongs to the screen: edge marks and the tracker chip.
  */
 export class FirstPersonQuestScene {
   private readonly world: FirstPersonQuestWorld;
   private readonly marks: FirstPersonQuestMarkers;
+  private readonly paint: FirstPersonQuestPaint;
 
   constructor(
     worldRoot: THREE.Object3D,
@@ -36,6 +42,7 @@ export class FirstPersonQuestScene {
   ) {
     this.world = new FirstPersonQuestWorld(worldRoot, shade);
     this.marks = new FirstPersonQuestMarkers(sheets);
+    this.paint = new FirstPersonQuestPaint(worldRoot, shade);
   }
 
   /** Before the scene draws. `right` is the cards' horizontal axis; `viewHeight`
@@ -55,11 +62,13 @@ export class FirstPersonQuestScene {
       !!topDown,
       frame.questHeld,
     );
+    const { eye } = frame;
+    this.paint.update(frame.questPaint, time, topDown ? TOP_DOWN_VIEWER : eye);
     this.marks.update(
       frame.questMarks,
       right,
       time,
-      topDown ? { topDownScale: topDown.scale } : { eye: frame.eye, height: viewHeight },
+      topDown ? { topDownScale: topDown.scale } : { eye, height: viewHeight },
     );
   }
 
@@ -71,5 +80,6 @@ export class FirstPersonQuestScene {
   dispose(): void {
     this.world.dispose();
     this.marks.dispose();
+    this.paint.dispose();
   }
 }

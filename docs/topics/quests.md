@@ -91,6 +91,18 @@ camera, so first and third person point the way too; a target behind the eye
 points from the bottom edge toward the side to turn. Headsets have no screen
 overlay, so they show world marks only.
 
+**Squares and gates.** Delivery and pickup squares, the chequered crossing
+lines of a run, the next gate's arrow and the gold jump arch are also in the
+3D scene for every camera (`quests/QuestGroundPaint.ts` collects them,
+`FirstPersonQuestPaint` draws them). Squares, lines and arrows are paint on
+the terrain, lit with it and covered by whatever stands on them; gates other
+than the next are faint, and the next one's line pulses gold. The arch stands
+over the jump with its top leaning back toward the approach, stroked as a
+ribbon turned toward the camera so it keeps its width from every side; the
+arrow of a jump sits at the height the jump must clear. The flags beside the
+lines and the finish flag are world things (`collectWorldQuestThings`): the
+finish flag stays at rest and waves while its thanks show.
+
 Carried, handed, standing and ground-placed quest items — including apples,
 flowers, branches, lamps, campfires, dig marks, pulsing pickup rings and picnic
 blankets — render in the unified 3D world scene rather than in the 2D screen
@@ -1272,8 +1284,9 @@ have two people with different quests.
   equipped salvage site. The existing town planning route supplies both
   streamed offers and the Map. `quests/QuestDelivery.ts` defines the vehicle
   and delivery subject. `server/QuestDeliveries.ts` resolves bodies, checks
-  arrival and supplies missing gear. `ui/QuestDeliveryArt.ts` draws the square,
-  the marks' pictures and the canvas icons used by the chip and prompts.
+  arrival and supplies missing gear. `QuestGroundPaint.ts` places the square;
+  `ui/QuestDeliveryArt.ts` draws the marks' pictures and the canvas icons
+  used by the chip and prompts.
 - `generation/regional/SmokeQuest.ts` selects a clear stop, bin and
   bystander positions from the fire station's street, using the same town
   planning path for chunk discovery and the Map. `QuestDeliveries.ts` and
@@ -1300,20 +1313,20 @@ have two people with different quests.
   `OverviewVenues.ts` use the same plan, and `NaturalStrategy.ts` streams and
   backfills the two finish spectators with the crowd. `QuestGates.ts` defines the run
   and crossing test. `QuestGateDriving.ts` checks active drivers against
-  solved physics. `QuestGateArt.ts` and `QuestRacePictures.ts` draw the
-  lines, chip and flag. `QuestCheerAudio.ts` synthesizes the crowd through
+  solved physics. `QuestGroundPaint.ts` collects the lines and
+  `QuestRacePictures.ts` draws the chip and flag pictures. `QuestCheerAudio.ts` synthesizes the crowd through
   the game effects bus.
 - `generation/regional/BigJumpQuest.ts` checks the start car, sky profile and
   spectators. `MotocrossQuests.ts` streams the plan and giver by chunk, and
   `OverviewVenues.ts` lists the same plan. `QuestGateDriving.ts` follows the
-  flight using the solved chassis state. `QuestJumpArt.ts` draws the arch
-  and star flag, and `questPlay.ts` plays the apex and landing feedback.
+  flight using the solved chassis state. `FirstPersonQuestPaint.ts` raises the
+  arch, `QuestJumpArt.ts` draws the chip and star flag pictures, and `questPlay.ts` plays the apex and landing feedback.
 - `generation/regional/SchoolBusQuest.ts` selects the gate and clear
   sidewalk stops. `TownQuests.ts` supplies the offer to the shared Map and
   discovery path. `QuestPassengers.ts` defines the stop and actor plans.
   `QuestDeliveries.ts` validates stops and provides Recall.
   `QuestPassengerActors.ts` streams the waiting and arriving children.
-  `QuestDeliveryArt.ts` draws the marks and squares, and `QuestSchoolArt.ts`
+  `QuestDeliveryArt.ts` draws the marks, and `QuestSchoolArt.ts`
   draws the bus, child and clocktower for the chip and prompts.
 - `server/RealmQuests.ts`: discovery near players, accepting and doing steps,
   each pet's part, a list's parts, completion, reward and save.

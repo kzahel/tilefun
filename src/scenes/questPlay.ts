@@ -21,9 +21,7 @@ import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import { gap } from "../shared/gap.js";
 import { isNightTime } from "../sky/Sky.js";
-import { drawQuestDeliverySquares } from "../ui/QuestDeliveryArt.js";
 import { drawQuestDirtLoads } from "../ui/QuestDirtLoadArt.js";
-import { drawQuestGates } from "../ui/QuestGateArt.js";
 import { QuestGlowPetEffects } from "../ui/QuestGlowPetArt.js";
 import {
   type DrawPet,
@@ -483,8 +481,6 @@ class QuestPlay {
     if (!view.drawn3d) {
       if (!stateView.editorEnabled && isNightTime(stateView.sky.now?.time))
         this.glowPets.draw(ctx, view.camera, quests, stateView.entities, gc.time.elapsed, alpha);
-      drawQuestGates(ctx, view.camera, quests, gc.time.elapsed, thanked);
-      drawQuestDeliverySquares(ctx, view.camera, quests);
       drawQuestTowSteam(ctx, view.camera, quests, stateView.entities, alpha, gc.time.elapsed);
       drawOwlRipples(ctx, view.camera, quests, stateView.entities, gc.time.elapsed, alpha);
       drawQuestDirtLoads(ctx, view.camera, quests, stateView.entities, alpha);

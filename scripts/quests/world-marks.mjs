@@ -4,9 +4,11 @@
 // (the edge mark behind), and in third person. Evidence, not image assertions.
 //
 //   node scripts/quests/world-marks.mjs [--map="Lost"] [--seed=1] [--night]
-//     [--out=DIR] [--headed] [--settle=MS]
+//     [--accept] [--out=DIR] [--headed] [--settle=MS]
 //
 // `--map` is text of the quest's Map entry; `--night` skips to the evening first.
+// `--accept` takes the quest on first and faces its first step (the next gate,
+// the delivery square) instead of the giver.
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -47,10 +49,13 @@ try {
       report.errors.push(`console: ${message.text()}`);
   });
   await page.goto(`${origin}/tools.html`);
-  const generation = await page.evaluate(async (seed) => {
-    const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
-    return createDescriptor("regional", seed);
-  }, Number(option("seed", "1")));
+  const generation = await page.evaluate(
+    async (seed) => {
+      const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
+      return createDescriptor("regional", seed);
+    },
+    Number(option("seed", "1")),
+  );
   await page.goto(
     `${origin}/?nogamepad&generation=${encodeURIComponent(JSON.stringify(generation))}`,
   );
@@ -102,14 +107,19 @@ try {
     { timeout: 60_000 },
   );
   await playing();
-  /** Seat 0's camera, facing the giver (`away` turns it round). */
+  if (process.argv.includes("--accept")) await accept(page, questId);
+  /** Seat 0's camera, facing the giver or, once accepted, the step under way
+   * (`away` turns it round). */
   const look = (kind, away = false) =>
     page.evaluate(
       ([id, kind, away]) => {
         const game = document.querySelector("#game").__game;
         const quest = game.stateView.quests.find((q) => q.id === id);
         const { wx, wy } = game.stateView.playerEntity.position;
-        const yaw = Math.atan2(quest.giver.wy - wy, quest.giver.wx - wx) + (away ? Math.PI : 0);
+        const step = quest.progress > 0 ? quest.steps[quest.progress - 1] : undefined;
+        const gate = step?.gateRun?.gates.find((_, i) => !((quest.got ?? 0) & (1 << i)));
+        const at = gate?.at ?? step?.at ?? quest.giver;
+        const yaw = Math.atan2(at.wy - wy, at.wx - wx) + (away ? Math.PI : 0);
         game.firstPerson.setSeatView(0, kind, yaw);
         const view = game.device.views.find((v) => v.seat === 0);
         if (view?.look) {
@@ -148,4 +158,37 @@ try {
   await browser?.close();
   await server.close();
   await rm(temp, { recursive: true, force: true });
+}
+
+/** Walk up to the giver with the keyboard and say yes, as a player does. */
+async function accept(page, questId) {
+  const where = () =>
+    page.evaluate((id) => {
+      const game = document.querySelector("#game").__game;
+      const quest = game.stateView.quests.find((q) => q.id === id);
+      return { player: game.stateView.playerEntity.position, giver: quest.giver };
+    }, questId);
+  const keys = { left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS" };
+  for (let guard = 0; guard < 600; guard++) {
+    const { player, giver } = await where();
+    const dx = giver.wx - 4 - player.wx;
+    const dy = giver.wy + 20 - player.wy;
+    if (Math.hypot(dx, dy) <= 5) break;
+    const down = [];
+    if (Math.abs(dx) > 2.5) down.push(dx < 0 ? keys.left : keys.right);
+    if (Math.abs(dy) > 2.5) down.push(dy < 0 ? keys.up : keys.down);
+    for (const key of down) await page.keyboard.down(key);
+    await page.waitForTimeout(40);
+    for (const key of down) await page.keyboard.up(key);
+  }
+  const help = page.locator(".farm-control button").filter({ hasText: "Help" });
+  if (await help.count()) await help.first().click();
+  else await page.keyboard.press("KeyE");
+  await page.waitForFunction(
+    (id) =>
+      document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id)?.progress >
+      0,
+    questId,
+    { timeout: 15_000 },
+  );
 }

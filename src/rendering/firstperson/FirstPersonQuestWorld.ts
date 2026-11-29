@@ -58,6 +58,7 @@ interface UprightEntry {
   readonly size: number;
   readonly todo: boolean;
   readonly phaseBucket: number;
+  readonly still?: true | undefined;
 }
 
 /**
@@ -165,7 +166,7 @@ export class FirstPersonQuestWorld {
     upright: UprightEntry[],
   ): number {
     let nextGround = groundIndex;
-    const { item, wx, wy, z, size, done, fixed, hideRing, wobble, fixture, index } = thing;
+    const { item, wx, wy, z, size, done, fixed, hideRing, wobble, fixture, index, still } = thing;
     if (done && (item === "firefly-jar" || item === "starlight-stand")) {
       const oval = this.art.contactOval();
       if (oval) {
@@ -228,6 +229,7 @@ export class FirstPersonQuestWorld {
       size,
       todo: !done,
       phaseBucket: index % 4,
+      ...(still ? { still } : {}),
     });
     return nextGround;
   }
@@ -245,6 +247,7 @@ export class FirstPersonQuestWorld {
       const texture = this.art.item(entry.item, entry.size, time, {
         todo: entry.todo,
         phaseBucket: entry.phaseBucket,
+        still: entry.still,
       });
       if (!texture) continue;
       const slot = this.uprightSlotAt(drawn);

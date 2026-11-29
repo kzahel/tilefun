@@ -14,7 +14,8 @@ const MAX_ART_PX = 256;
 const MAX_CACHED_ART = 96;
 const ANIMATION_HZ = 20;
 
-/** Items whose procedural artwork animates with time (flickering fireflies, steam, starlight). */
+/** Items whose procedural artwork animates with time (flickering fireflies, steam, starlight,
+ * a cheering finish flag). */
 const ANIMATED_ITEMS: ReadonlySet<QuestItem> = new Set([
   "firefly",
   "firefly-jar",
@@ -26,6 +27,7 @@ const ANIMATED_ITEMS: ReadonlySet<QuestItem> = new Set([
   "lit-midnight-fire-circle",
   "smoking-bin",
   "jump-star",
+  "race-flag",
 ]);
 
 /** Self-lit quest items that emit light and stay unshaded by sun shadows. */
@@ -65,6 +67,8 @@ export interface QuestArtKey {
   readonly todo?: boolean | undefined;
   /** Bucketed phase offset for staggered firefly / star-shard twinkling. */
   readonly phaseBucket?: number | undefined;
+  /** Painted once at rest, though the picture can move. */
+  readonly still?: boolean | undefined;
 }
 
 /** Shared bounded texture cache for procedural quest items, blankets and ground rings. */
@@ -85,8 +89,9 @@ export class QuestItemArtCache {
     const standing = rotateLadder && !!options.standing;
     const phaseBucket =
       item === "firefly" || item === "star-shard" ? (options.phaseBucket ?? 0) : 0;
-    const key = `${item}|${size}|${rotateLadder ? (standing ? "ls" : "lh") : ""}|${todo ? 1 : 0}|${phaseBucket}`;
-    const itemTime = phaseBucket ? time + phaseBucket * 0.7 : time;
+    const still = !!options.still;
+    const key = `${item}|${size}|${rotateLadder ? (standing ? "ls" : "lh") : ""}|${todo ? 1 : 0}|${phaseBucket}${still ? "|s" : ""}`;
+    const itemTime = still ? 0 : phaseBucket ? time + phaseBucket * 0.7 : time;
     const frame = Math.floor(itemTime * ANIMATION_HZ);
     let entry = this.items.get(key);
     if (entry) {
@@ -119,7 +124,7 @@ export class QuestItemArtCache {
       pixels,
       drawSize,
       scale,
-      animated: ANIMATED_ITEMS.has(item),
+      animated: !still && ANIMATED_ITEMS.has(item),
       lastFrame: frame,
     };
     paintItem(entry, item, rotateLadder, standing, todo, itemTime);
@@ -235,7 +240,8 @@ export class QuestItemArtCache {
   }
 }
 
-function smoothTexture(canvas: HTMLCanvasElement): THREE.Texture {
+/** A canvas as a mipmapped texture that stays soft from far and close. */
+export function smoothTexture(canvas: HTMLCanvasElement): THREE.Texture {
   const texture = pixelTexture(canvas);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;

@@ -1,4 +1,5 @@
 import type { Entity } from "../entities/Entity.js";
+import { collectWorldQuestPaint } from "../quests/QuestGroundPaint.js";
 import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { collectWorldQuestSpreads, collectWorldQuestThings } from "../quests/QuestWorldItems.js";
 import type { FirstPersonInterior } from "../rendering/firstperson/FirstPersonInterior.js";
@@ -21,8 +22,8 @@ export interface QuestWorldOptions {
 
 /**
  * What a 3D view of play shows of quests in the world, for every camera: trails
- * on the ground outdoors, items carried, placed and spread, and the marks over
- * people, pets and places. Building mode shows none.
+ * on the ground outdoors, items carried, placed and spread, squares and gates,
+ * and the marks over people, pets and places. Building mode shows none.
  */
 export function questWorldFrame(
   source: Play3dSource,
@@ -48,7 +49,9 @@ export function questWorldFrame(
       world: state.world,
       cull,
       pixelGrid,
+      celebrated: thanked,
     }),
+    questPaint: collectWorldQuestPaint(state.quests, { world: state.world, cull, pixelGrid }),
     questSpreads: collectWorldQuestSpreads(state.quests, { world: state.world, cull, pixelGrid }),
   };
 }

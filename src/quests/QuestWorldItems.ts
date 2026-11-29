@@ -8,8 +8,10 @@ import {
   questDone,
   questGot,
   questPartBits,
+  questStepNow,
   questThingResult,
 } from "./Quest.js";
+import { nextQuestGate } from "./QuestGates.js";
 
 /** Done things that stay where they are; the rest are gone once done. */
 const STAYS: ReadonlySet<QuestItem> = new Set(["flower"]);
@@ -32,6 +34,8 @@ export interface CollectQuestWorldOptions {
   readonly cull?: WorldRectBounds | undefined;
   /** Top-down pixel grid scale for locking static world items to the scene grid. */
   readonly pixelGrid?: number | undefined;
+  /** The quest whose thanks are showing: its finish flag waves. */
+  readonly celebrated?: string | undefined;
 }
 
 /** One of a step's things in world space: still to do, or done and staying (e.g. watered flower). */
@@ -46,6 +50,8 @@ export interface WorldQuestThing {
   readonly wobble?: number | undefined;
   /** Mounted at height on an existing world prop (e.g. a mailbox flag). */
   readonly fixture?: true | undefined;
+  /** Drawn at rest though its picture can move (a finish flag between cheers). */
+  readonly still?: true | undefined;
   readonly wx: number;
   readonly wy: number;
   readonly z: number;
@@ -64,16 +70,16 @@ export interface WorldQuestSpread {
   readonly laid: boolean;
 }
 
-function terrainZ(world: CollectQuestWorldOptions["world"], wx: number, wy: number): number {
+export function terrainZ(world: CollectQuestWorldOptions["world"], wx: number, wy: number): number {
   if (!world) return 0;
   return world.getHeightAt(Math.floor(wx / TILE_SIZE), Math.floor(wy / TILE_SIZE)) * ELEVATION_PX;
 }
 
-function snap(value: number, grid: number | undefined): number {
+export function snap(value: number, grid: number | undefined): number {
   return grid ? onPixelGrid(value, grid) : value;
 }
 
-function inBounds(
+export function inBounds(
   wx: number,
   wy: number,
   z: number,
@@ -107,7 +113,7 @@ export function collectWorldQuestThings(
   quests: readonly QuestView[],
   options: CollectQuestWorldOptions = {},
 ): WorldQuestThing[] {
-  const { wobbleAge, world, cull, pixelGrid } = options;
+  const { wobbleAge, world, cull, pixelGrid, celebrated } = options;
   const out: WorldQuestThing[] = [];
   let index = 0;
   const place: PlaceThing = (at, size, thing, liftZ = 0) => {
@@ -125,7 +131,8 @@ export function collectWorldQuestThings(
   };
   for (const quest of quests) {
     for (const [i, step] of quest.steps.entries())
-      collectStepThings(quest, step, i + 1, place, wobbleAge);
+      if (step.gateRun) collectGateThings(quest, step, i + 1, place, quest.id === celebrated);
+      else collectStepThings(quest, step, i + 1, place, wobbleAge);
   }
   return out;
 }
@@ -152,6 +159,43 @@ function collectStepThings(
     return;
   }
   collectLyingThings(quest, step, past, now, place);
+}
+
+/** Flags beside the crossing lines of the run under way, then the finish flag
+ * the run leaves behind (waving while its thanks show). */
+function collectGateThings(
+  quest: QuestView,
+  step: QuestStepView,
+  number: number,
+  place: PlaceThing,
+  celebrated: boolean,
+): void {
+  const run = step.gateRun;
+  if (!run) return;
+  if (quest.progress > number) {
+    const { result } = step;
+    if (!result) return;
+    const waving = celebrated && questDone(quest);
+    place(result.at ?? step.at, result.size, {
+      item: result.item,
+      done: true,
+      ...(waving ? {} : { still: true }),
+    });
+    return;
+  }
+  if (questStepNow(quest) !== step) return;
+  const next = nextQuestGate(run, quest.got);
+  for (const [i, gate] of run.gates.entries()) {
+    if (gate.airborne || (i === next && quest.gateInFlight)) continue;
+    const [fx, fy] = gate.forward;
+    for (const side of [-1, 1]) {
+      const at = {
+        wx: gate.at.wx - fy * gate.halfWidth * side,
+        wy: gate.at.wy + fx * gate.halfWidth * side,
+      };
+      place(at, 24, { item: "race-flag", done: true, fixed: true, still: true });
+    }
+  }
 }
 
 function collectMatchThings(
