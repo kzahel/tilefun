@@ -39,6 +39,7 @@ function promptPicture(
 
 /** The one word beside each step's pictures. A walk home has no button. */
 const WORDS: Record<QuestVerb, string> = {
+  escort: "",
   take: "Take",
   call: "Come",
   give: "Give",
@@ -217,7 +218,7 @@ function choices(
   else if (giver && step?.delivery?.recall)
     found.push(stepChoice(quest, step.delivery.vehiclePicture, "Recall", giver));
   // Beside the giver with nothing to hand in yet: a reminder of what to do.
-  else if (giver && step && !found.some(([, at]) => at === giver))
+  else if (giver && step && step.do !== "escort" && !found.some(([, at]) => at === giver))
     found.push([
       {
         request: null,

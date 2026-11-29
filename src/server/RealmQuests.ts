@@ -31,6 +31,7 @@ import { isNightTime, type SkyClockView } from "../sky/Sky.js";
 import { type PetRole, releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
+import { QuestEscorts } from "./QuestEscorts.js";
 import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
 import { callFriend, friendWalk, keepFriends, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
 import { crossQuestGates } from "./QuestGateDriving.js";
@@ -45,6 +46,7 @@ import {
   savedQuestPlans,
   saveQuestProgress,
   type TrackedQuest,
+  trackQuest,
 } from "./RealmQuestView.js";
 
 /** Actors are looked for while a player is this close to any part of a quest. */
@@ -79,6 +81,7 @@ type QuestHost = FollowerHost &
  */
 export class RealmQuests {
   revision = 0;
+  readonly escorts: QuestEscorts;
   private readonly quests = new Map<string, TrackedQuest>();
   /** Stable identities of rescued pets that are still climbing down. */
   private readonly descending = new Set<string>();
@@ -92,6 +95,7 @@ export class RealmQuests {
     private readonly host: QuestHost,
     private readonly plansAt: (cx: number, cy: number) => readonly QuestPlan[],
   ) {
+    this.escorts = new QuestEscorts(host);
     this.followers = new QuestFollowers(host);
     this.deliveries = new QuestDeliveries(host);
   }
@@ -101,6 +105,7 @@ export class RealmQuests {
     this.quests.clear();
     this.descending.clear();
     this.followers.clear();
+    this.escorts.clear();
     this.wasNight = isNightTime(this.host.sky?.clock?.time);
     this.revision++;
     for (const { plan, quest } of savedQuestPlans(saved, this.plansAt)) this.track(plan, quest);
@@ -170,6 +175,10 @@ export class RealmQuests {
     if (night !== this.wasNight) this.revision++;
     this.wasNight = night;
     if (refresh) this.update(sessions.map(({ player }) => player));
+    if (this.escorts.update(sessions, refresh, (quest, home) => this.advance(quest, home))) {
+      this.revision++;
+      this.host.saveManager?.markMetaDirty();
+    }
     crossQuestGates(this.host, sessions, this.quests.values(), {
       pass: (quest, step, index) => this.got(quest, step, index),
       changed: () => this.revision++,
@@ -181,6 +190,7 @@ export class RealmQuests {
     if (this.updates++ % DISCOVER_EVERY === 0)
       for (const { position } of players) this.discover(position);
     for (const quest of this.quests.values()) {
+      if (this.escorts.owns(quest)) continue;
       const done = quest.progress > quest.plan.steps.length;
       if (
         !done ||
@@ -444,7 +454,7 @@ export class RealmQuests {
   private doStep(quest: TrackedQuest, player: Entity, held: ItemId | undefined): boolean {
     const { plan } = quest;
     const step = questStepNow(this.state(quest));
-    if (!step || ["home", "collect", "deliver", "gates"].includes(step.do))
+    if (!step || ["home", "escort", "collect", "deliver", "gates"].includes(step.do))
       throw new Error(CHANGED);
     if (step.do === "call" && quest.followers.length) {
       if (!this.followers.call(quest, player)) throw new Error(TOO_FAR);
@@ -535,30 +545,10 @@ export class RealmQuests {
   }
 
   private track(plan: QuestPlan, saved?: SavedQuest): void {
-    const progress = Math.min(saved?.progress ?? 0, plan.steps.length + 1);
-    const { got, led, thingOrder, called } = saved ?? {};
-    const parts = plan.steps[progress - 1]?.parts ?? [];
-    const bringBits = parts.reduce(
-      (bits, part, i) => (part.do === "bring" ? bits | (1 << i) : bits),
-      0,
-    );
-    const { wx, wy } = plan.pet?.home ?? plan.giver;
-    const followers = (plan.followers ?? []).map((pet) => ({ plan: pet, at: pet.home }));
-    const quest: TrackedQuest = {
-      plan,
-      progress,
-      got: progress <= plan.steps.length && Number.isSafeInteger(got) ? (got ?? 0) : 0,
-      ...(thingOrder ? { thingOrder } : {}),
-      led: Number.isSafeInteger(led) ? (led ?? 0) & bringBits : 0,
-      people: new Map(),
-      petAt: { wx, wy },
-      followers,
-      called: Array.isArray(called)
-        ? [...new Set(called.filter((index) => Number.isInteger(index) && !!followers[index]))]
-        : [],
-    };
+    const quest = trackQuest(plan, saved);
     this.quests.set(plan.id, quest);
     this.followers.track(quest);
+    this.escorts.track(quest);
     this.revision++;
   }
 

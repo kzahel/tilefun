@@ -10,10 +10,9 @@ import { civicGround } from "./CivicGround.js";
 import { denseBuilding } from "./DenseCityAssets.js";
 import { type DenseDistrictPlan, denseSurfaceAt } from "./DenseDistrictPlanner.js";
 import { DenseDistrictSource } from "./DenseDistrictSource.js";
+import { districtFurnishings } from "./DistrictFurnishings.js";
 import { intersects } from "./RegionalPlanner.js";
 import { RegionalStrategy } from "./RegionalStrategy.js";
-import { settlementGreenProps } from "./SettlementPets.js";
-import { shoppingSceneryPlacements } from "./ShoppingScenery.js";
 import type { RegionalWorld } from "./WorldDescriptor.js";
 
 /** Shared dense realization using promoted facades, streets and walking routes.
@@ -109,17 +108,7 @@ export class DenseDistrictStrategy extends RegionalStrategy {
     return denseSurfaceAt(plan, x, y);
   }
   protected furnishings(plan: DenseDistrictPlan): FeaturePlacement[] {
-    const props: FeaturePlacement[] = [],
-      { x, y } = plan.center;
-    const add = (featureId: string, propType: string, x: number, y: number) =>
-      props.push({ featureId, propType, wx: x * 16, wy: y * 16 });
-    for (const dx of [-14, 14])
-      for (const dy of [-4.5, 4.5])
-        add(`${plan.id}:lamp:${dx}:${dy}`, "prop-street-lamp", x + dx, y + dy);
-    props.push(...settlementGreenProps(plan), ...(plan.neighborhoodProps ?? []));
-    for (const site of plan.civicSites ?? []) props.push(...site.props);
-    for (const c of plan.shoppingCenters ?? []) props.push(...shoppingSceneryPlacements(c));
-    return props;
+    return districtFurnishings(plan);
   }
   actors(cx: number, cy: number): ActorPlacement[] {
     const bounds = { minX: cx * 16, minY: cy * 16, maxX: (cx + 1) * 16, maxY: (cy + 1) * 16 };

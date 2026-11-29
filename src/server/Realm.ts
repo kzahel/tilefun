@@ -47,7 +47,6 @@ import {
   validateRoomOccupancy,
 } from "../interiors/GameplayRoom.js";
 import { withInteriorGems } from "../interiors/InteriorGems.js";
-import { updateResident } from "../interiors/ResidentBehavior.js";
 import { inventoryFromSave } from "../inventory/Inventory.js";
 import { TreeBrushEditor } from "../patterns/TreeBrushEditor.js";
 import { actorScope } from "../persistence/ActorRecords.js";
@@ -68,7 +67,6 @@ import type { ClientMessage } from "../shared/protocol.js";
 import { visitShopper } from "../traffic/ShoppingVisits.js";
 import { VehicleRegistry, type VehicleSource } from "../traffic/VehicleRegistry.js";
 import type { IServerTransport } from "../transport/Transport.js";
-import type { WorkContext } from "../wildlife/AnimalWorkSystem.js";
 import { AnimalWorkSystem } from "../wildlife/AnimalWorkSystem.js";
 import { OwnedBalls } from "../wildlife/OwnedBalls.js";
 import type { ChunkRange } from "../world/ChunkManager.js";
@@ -105,12 +103,11 @@ import { publishStreams, replicationStreams } from "./RealmPublication.js";
 import { RealmQuests } from "./RealmQuests.js";
 import { RealmReplicator } from "./RealmReplicator.js";
 import { dismountPlayer, restoreSavedMount } from "./RealmRiding.js";
-import { resolveSimulationGameplay } from "./RealmSimulation.js";
+import { resolveSimulationGameplay, updateSimulationDecisions } from "./RealmSimulation.js";
 import { RealmStreaming } from "./RealmStreaming.js";
 import { RealmTrafficPopulation } from "./RealmTrafficPopulation.js";
 import { createRealmWorkContext } from "./RealmWildlife.js";
 import { RealmSky } from "./SkyClocks.js";
-import { tickAllAI } from "./tickAllAI.js";
 import { VehicleControl } from "./VehicleControl.js";
 import type { Mod, Unsubscribe } from "./WorldAPI.js";
 import { WorldAPIImpl } from "./WorldAPI.js";
@@ -739,7 +736,15 @@ export class Realm {
     );
     try {
       const work = createRealmWorkContext(this, entityTickDts, activeSessions);
-      this.updateDecisions(active, awake, activeSessions, decisions, work);
+      updateSimulationDecisions(
+        this,
+        active,
+        awake,
+        decisions,
+        work,
+        this.robinTurn++,
+        this.options.random ?? Math.random,
+      );
       this.worldAPI.tick.firePre(PHYSICS_DT);
       const timing = performanceMetrics.start();
       const { scene, participants, wasAirborne } = this.physics.step(
@@ -757,32 +762,6 @@ export class Realm {
       this.entityManager.simulationEntities = undefined;
       this.propManager.simulationProps = undefined;
     }
-  }
-
-  private updateDecisions(
-    active: Entity[],
-    awake: readonly Entity[],
-    activeSessions: readonly PlayerSession[],
-    decisions: ReadonlyMap<Entity, number>,
-    work: WorkContext,
-  ) {
-    const playerPositions = activeSessions.map((s) => s.player.position);
-    const wildlifeEnvironment = work.environment;
-    const aiTiming = performanceMetrics.start();
-    tickAllAI(
-      active,
-      playerPositions,
-      decisions,
-      this.options.random ?? Math.random,
-      wildlifeEnvironment,
-      this.robinTurn++,
-      this.aiPlanning,
-    );
-    performanceMetrics.end("realm.ai", aiTiming);
-
-    for (const entity of awake)
-      if (entity.resident && entity.wanderAI?.state !== "scared")
-        updateResident(entity, PHYSICS_DT, (p) => this.residentCanOccupy(entity, p, true), active);
   }
 
   private updateSpawners(

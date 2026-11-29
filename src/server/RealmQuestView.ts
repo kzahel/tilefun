@@ -21,6 +21,7 @@ export interface TrackedQuest {
   /** A `gather` step's parts whose friend is walking along, one bit per part. */
   led: number;
   giver?: Entity | undefined;
+  escort?: QuestView["escort"];
   /** The people of its steps and parts while resident, by their stable identity. */
   people: Map<string, Entity>;
   passengerActors?: Map<number, Entity>;
@@ -43,7 +44,7 @@ export function saveQuestProgress(quests: Iterable<TrackedQuest>): {
   quests?: Record<string, SavedQuest>;
 } {
   const saved: Record<string, SavedQuest> = {};
-  for (const { plan, progress, got, led, thingOrder, called } of quests)
+  for (const { plan, progress, got, led, thingOrder, called, escort } of quests)
     if (progress > 0)
       saved[plan.id] = {
         progress,
@@ -51,6 +52,7 @@ export function saveQuestProgress(quests: Iterable<TrackedQuest>): {
         ...(led ? { led } : {}),
         ...(thingOrder ? { thingOrder } : {}),
         ...(called.length && progress <= plan.steps.length ? { called } : {}),
+        ...(escort && progress <= plan.steps.length ? { escortAt: escort.at } : {}),
         cx: Math.floor(plan.giver.wx / CHUNK_SIZE_PX),
         cy: Math.floor(plan.giver.wy / CHUNK_SIZE_PX),
       };
@@ -95,7 +97,7 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
     ...(thingOrder ? { thingOrder } : {}),
     ...(led ? { led } : {}),
     ...(plan.spread ? { spread: at(plan.spread) } : {}),
-    giver: at(plan.giver),
+    ...questGiverPosition(quest, done),
     giverVoice,
     // The race and jump finish lines are announcements.
     ...(finalStep?.do === "gates" ? {} : { thanksVoice }),
@@ -130,6 +132,16 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
     ...(quest.gateFlight ? { gateInFlight: true } : {}),
     ...(quest.gateCue ? { gateCue: quest.gateCue } : {}),
   };
+}
+
+function questGiverPosition(
+  quest: TrackedQuest,
+  done: boolean,
+): Pick<QuestView, "giver" | "escort"> {
+  const { plan, escort } = quest;
+  const last = plan.steps.at(-1);
+  const { wx, wy } = done && last?.do === "escort" ? questSpotAt(plan, last) : plan.giver;
+  return { giver: { wx, wy }, ...(!done && escort ? { escort } : {}) };
 }
 
 function questWitnesses(quest: TrackedQuest, done: boolean): Pick<QuestView, "witnessIds"> {
@@ -215,4 +227,32 @@ export function questResident(
 ): Entity | undefined {
   if (cached && byId.get(cached.id) === cached) return cached;
   return entities.find((entity) => entity.proceduralId === featureId);
+}
+
+export function trackQuest(plan: QuestPlan, saved?: SavedQuest): TrackedQuest {
+  const progress = Math.min(saved?.progress ?? 0, plan.steps.length + 1);
+  const { got, led, thingOrder, called, escortAt } = saved ?? {};
+  const parts = plan.steps[progress - 1]?.parts ?? [];
+  const bringBits = parts.reduce(
+    (bits, part, i) => (part.do === "bring" ? bits | (1 << i) : bits),
+    0,
+  );
+  const { wx, wy } = plan.pet?.home ?? plan.giver;
+  const followers = (plan.followers ?? []).map((pet) => ({ plan: pet, at: pet.home }));
+  return {
+    plan,
+    progress,
+    got: progress <= plan.steps.length && Number.isSafeInteger(got) ? (got ?? 0) : 0,
+    ...(thingOrder ? { thingOrder } : {}),
+    led: Number.isSafeInteger(led) ? (led ?? 0) & bringBits : 0,
+    people: new Map(),
+    ...(escortAt && Number.isFinite(escortAt.wx) && Number.isFinite(escortAt.wy)
+      ? { escort: { at: escortAt, waiting: true } }
+      : {}),
+    petAt: { wx, wy },
+    followers,
+    called: Array.isArray(called)
+      ? [...new Set(called.filter((index) => Number.isInteger(index) && !!followers[index]))]
+      : [],
+  };
 }

@@ -32,6 +32,26 @@ export function aabbsOverlap(a: AABB, b: AABB): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
+/** Does a box overlap a stationary box anywhere during a straight move? */
+export function sweptAabbsOverlap(from: AABB, obstacle: AABB, dx: number, dy: number): boolean {
+  const [enterX, exitX] = overlapTimes(from.left, from.right, obstacle.left, obstacle.right, dx);
+  const [enterY, exitY] = overlapTimes(from.top, from.bottom, obstacle.top, obstacle.bottom, dy);
+  return Math.max(0, enterX, enterY) < Math.min(1, exitX, exitY);
+}
+
+function overlapTimes(
+  min: number,
+  max: number,
+  low: number,
+  high: number,
+  delta: number,
+): [number, number] {
+  if (!delta) return min < high && max > low ? [-Infinity, Infinity] : [Infinity, -Infinity];
+  const a = (low - max) / delta;
+  const b = (high - min) / delta;
+  return [Math.min(a, b), Math.max(a, b)];
+}
+
 /**
  * Check if a prop collider's Z range overlaps an entity's Z range.
  * When entityWz/entityHeight are undefined, always returns true (no Z filtering).

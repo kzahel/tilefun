@@ -474,7 +474,7 @@ export function drawQuestTracker(
   const picture =
     last?.destination === "school"
       ? last.destination
-      : last?.do === "give" || last?.bedUse?.action === "tip"
+      : last?.do === "give" || last?.do === "escort" || last?.bedUse?.action === "tip"
         ? last.result?.item
         : undefined;
   const tow = towChip(quest, now);

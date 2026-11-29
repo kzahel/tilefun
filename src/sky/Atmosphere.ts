@@ -3,6 +3,9 @@ import type { Rgb, SkyState } from "./Sky.js";
 /** The most lights the atmosphere pass draws in one view. */
 export const MAX_VIEW_LIGHTS = 24;
 
+/** The world-pixel radius of a player’s lantern and its escort reach. */
+export const PLAYER_LANTERN_REACH = 120;
+
 /** A light in a view: its centre and reach in view pixels from the top left. */
 export interface ViewLight {
   readonly x: number;

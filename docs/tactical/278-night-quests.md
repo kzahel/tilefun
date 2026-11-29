@@ -11,7 +11,7 @@ owns the clock, phone and atmospheric lighting.
 | 3 | Catch fireflies | Implemented |
 | 4 | Fallen shooting stars | Implemented |
 | 5 | Midnight campfire | Implemented |
-| 6 | Walk me home in the dark | Planned |
+| 6 | Walk me home in the dark | Implemented |
 | 7 | Bedtime fetch | Planned |
 | 8 | Find the hooting owl | Planned |
 | 9 | Midnight snacks for night critters | Planned |
@@ -219,3 +219,51 @@ owns the clock, phone and atmospheric lighting.
   its size limits. The art catalog and Workshop manifest were regenerated,
   and Chromium verified 2,411 candidate identities.
   The code-health ratchet reports the two existing Slice 1 findings.
+
+## Slice 6
+
+- **Walk me home** has one automatic `escort` step. The moon-badged Map
+  offer opens from 20:00 to 04:30. Use **Help** beside the neighbour and
+  follow the gold sidewalk dots to the pictured door. Acceptance keeps
+  the walk available through dawn and reopening.
+- The planner runs after Midnight campfire and every other town quest.
+  It checks the Map arrival, sidewalks, crossings and porch approach
+  against props and earlier quest locations. It favors a park-edge
+  sidewalk and a residential front door, with other sidewalks and
+  building doors available when space is tight. The neighbour uses
+  the normal town actor and actor additions paths.
+- The neighbour follows the closest on-foot player within the 120-world-pixel
+  lantern radius. Ordinary actor motion and collision handle the walk, with
+  short detours around corners and parked cars. A neighbour outside every
+  player's reach waits in place with a lantern marker and one gentle
+  “Wait for me!” per pause, with a cooldown between cues. Any player can
+  bring their lantern back and continue.
+- Reaching the door finishes the walk automatically with hearts, “Home safe!
+  Thank you!” and one fan of five gems. The neighbour stays beside the
+  door and the quest leaves the Map. The lit porch lantern and its warm
+  68-world-pixel light return each night, including after reopening.
+
+### Slice 6 validation
+
+- All 246 towns across seeds 7, 42, 2026 and 9001 fit the walk. Their
+  earlier quest plans match the Slice 5 baseline byte for byte. The
+  generator tests check the night Map entry, actor additions and clear
+  ground and props along the entire trail, at the Map arrival and at
+  the porch.
+- All 856 Node tests across 13 focused files passed. The real server
+  test checks daylight refusal, lantern following and waiting, a return
+  by a second seat after dawn and reopening, automatic arrival, the
+  one-time five-gem reward and the restored neighbour and night light.
+  The movement test exercises a detour around a parked car.
+- Bundled Chromium finished **Mapleford · Walk me home** on seed 2026.
+  The capture shows the following heart, gold dots, the lantern warning,
+  resumed following, the gem fan and the porch light after reopening.
+  It verified all four spoken lines and removal from the Map. Run
+  `node scripts/quests/capture.mjs --quest=walk-home`.
+- All four TypeScript checks, changed-source Biome, `git diff --check`
+  and streaming readiness assertions passed. Both inventories were
+  regenerated and checked, with 2,411 candidate identities verified in
+  Chromium. Biome skipped those two JSON files at its size limits.
+  The code-health ratchet reports the existing `SkinnedWildlifeBatch.ts`
+  complexity finding. The extracted decision pass brings `Realm.ts`
+  under its recorded line limit.

@@ -32,10 +32,10 @@ describe("the sky over a view of play", () => {
     expect(atmosphere.glow).toBeGreaterThan(0.5);
     expect(atmosphere.seconds).toBe(12);
     // The player at the eye, held above its feet; the far player is out of sight.
-    expect(atmosphere.lights).toEqual([{ x: 640, y: 370, radius: 252 }]);
+    expect(atmosphere.lights).toEqual([{ x: 640, y: 370, radius: 360 }]);
     // A body in the air carries its lantern up the screen.
     const raised = playAtmosphere(midnight, view({ entities: [body("player", 110, 200, 20)] }));
-    expect(raised.lights).toEqual([{ x: 670, y: 310, radius: 252 }]);
+    expect(raised.lights).toEqual([{ x: 670, y: 310, radius: 360 }]);
     // Zoomed far out, a lantern still reaches a readable distance on screen.
     expect(playAtmosphere(midnight, view({ scale: 0.25 })).lights?.[0]?.radius).toBe(96);
   });
@@ -59,8 +59,8 @@ describe("the sky over a view of play", () => {
     );
     expect(lights).toHaveLength(24);
     expect(lights?.slice(0, 3)).toEqual([
-      { x: 640, y: 370, radius: 252 },
-      { x: 790, y: 373, radius: 252 },
+      { x: 640, y: 370, radius: 360 },
+      { x: 790, y: 373, radius: 360 },
       { x: 673, y: 400, radius: 96 },
     ]);
     expect(lights?.at(-1)?.x).toBe(736);

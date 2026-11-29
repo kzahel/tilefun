@@ -26,7 +26,7 @@ Light the park lamps is planned in all 54 sampled towns, including those
 with memorial gardens, and is offered after dark.
 Catch fireflies is planned on clear park grass in all 54 sampled towns.
 Fallen shooting stars fits in all 246 towns sampled across four seeds.
-Midnight campfire fits in all 246 towns in the same sample.
+Midnight campfire and Walk me home fit in all 246 towns in the same sample.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -362,6 +362,29 @@ reserves the fire circle, the friend’s seat and three clear grass spots
 after its earlier quests. It favors a bakery or shop for the keeper
 and a home for the friend, with clear park spots when paths fill.
 The all-day woodland **Campfire** has its own location and progress.
+
+## Walk me home
+
+Between 8 PM and 4:30 AM, look for **❗🌙 Town · Walk me home** on the Map.
+A neighbour waits on a sidewalk and says “It's dark! Walk me home!”
+Use **Help** (E, controller Y, or tap). The neighbour says “Lead the way!”
+and follows the nearest on-foot player with a heart overhead. Gold sidewalk
+dots, a question mark and a house arrow lead to their front door.
+
+If everyone leaves the neighbour outside their lanterns' 120-world-pixel
+reach, the neighbour stays where they are. A gold lantern mark and
+“Wait for me!” show who needs a light. Any co-op player can walk back into
+range and lead the rest of the way. Accepting keeps the quest playable after
+sunrise, and the neighbour's position survives reopening.
+
+The walk finishes automatically at the door. The neighbour says “Home safe!
+Thank you!” with hearts and a fan of five gems. The Map offer leaves and
+the neighbour keeps their spot beside the porch lantern, which casts a warm
+68-world-pixel light every night.
+
+The planner finds a clear sidewalk start, a front door and a route of
+300–1,800 world pixels after the earlier town quests, including their Map
+arrivals. It favors a park edge and a residential front door.
 
 ## Teddy clinic
 
@@ -790,6 +813,7 @@ have two people with different quests.
   | `give` | what is carried goes to a person | gold `?` over them |
   | `use` | use a carried item, a tool or nearby equipment at a place | gold `?` at the place |
   | `home` | the pets are walked to their destination; no button | gold `?` at the destination |
+  | `escort` | the giver follows a player in lantern reach and stops at the door | gold `?` at the door and a heart or lantern above the giver |
   | `collect` | several things are walked over; no button | each thing on a gold ring |
   | `gather` | a list of parts in any order, each done its own way | one mark per part still to do, each with its picture |
   | `match` | press beside the pictured thing that matches the request | all options on gold rings and the wanted picture in the giver's near bubble and chip |
@@ -801,7 +825,8 @@ have two people with different quests.
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
   dropped things are `collect, give`; watering and clearing are one `use`; a
   high five has no steps and is done by accepting it; a picnic is
-  `gather, give`; Midnight campfire is `gather, use`; planting is one `use`
+  `gather, give`; Midnight campfire is `gather, use`; Walk me home is one
+  `escort`; planting is one `use`
   with a sapling handed over on accepting,
   each lighting quest is one `use` at three fixtures with a taper handed over
   on accepting. Catch fireflies is `collect, give`, with a `carried` jar
@@ -818,7 +843,7 @@ have two people with different quests.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `light-park-lamps`, `fireflies`,
-  `shooting-stars`, `midnight-campfire`,
+  `shooting-stars`, `midnight-campfire`, `walk-home`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure`,
   `lake-ball`, `right-flower`,
   `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`,
@@ -1066,6 +1091,10 @@ have two people with different quests.
   keeper and a neighbour; `treeRescueQuest`: a park's oak and spare cat, the
   owner under it and the ladder's keeper; `SHOP_ITEMS`: what each building has). `generation/OverviewVenues.ts` lists them for
   the Map.
+- `generation/regional/WalkHomeQuest.ts` chooses the sidewalk and porch,
+  and `QuestEscorts.ts` owns the neighbour's progress. `QuestEscortWalk.ts`
+  sets their ordinary motion intent and plans short obstacle detours.
+  `QuestPorchArt.ts` draws the porch lantern and house pictures.
 - `generation/regional/MailRoundQuest.ts` selects the postal frontage, existing
   and added mailboxes, and short sidewalk routes. `TownQuests.ts` feeds the
   chosen additions to the ordinary prop streaming path.

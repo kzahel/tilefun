@@ -53,6 +53,8 @@ export const QUEST_ITEMS = {
   "fire-circle": { name: "A fire circle" },
   "lit-fire-circle": { name: "A lit campfire" },
   "lit-midnight-fire-circle": { name: "A campfire with hot cocoa" },
+  "lit-porch-light": { name: "A lit porch lantern" },
+  "home-door": { name: "Home" },
   "treasure-map": { name: "A treasure map" },
   "sand-x": { name: "An X in the sand" },
   "dug-shell": { name: "A shell in a dig hole" },

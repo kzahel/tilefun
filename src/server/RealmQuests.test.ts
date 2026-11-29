@@ -3870,3 +3870,171 @@ describe("School bus run", () => {
     }
   }, 120_000);
 });
+
+it("walks a neighbour home within co-op lantern reach, through dawn and two reopens", async () => {
+  const seed = 2026;
+  const kind = "walk-home";
+  const original = await openWorld(seed);
+  const { districts } = createGenerator(original.generation).terrain as NaturalStrategy;
+  const plan = required(
+    planQuests(required(districts.owner(0, -1)), seed).find((q) => q.kind === kind),
+  );
+  const { id, giver } = plan;
+  const step = stepOf(plan, 0);
+  const home = questSpotAt(plan, step);
+  const porch = required(step.result?.at);
+  const glow = { ...porch, radius: 68, strength: 0.95 };
+  const [, lane, turn, ...rest] = step.trail;
+  const along = (wx: number) => ({ wx, wy: required(lane).wy });
+  const direction = Math.sign(required(turn).wx - required(lane).wx);
+  const camera = { x: home.wx, y: home.wy, zoom: 1, viewportWidth: 1200, viewportHeight: 940 };
+  let pausedAt: PositionComponent;
+  let pausePlayer: PositionComponent;
+
+  try {
+    const { server } = original;
+    await server.loadWorld(original.meta.id, {
+      x: giver.wx / 16 - 1,
+      y: giver.wy / 16 + 2,
+      generation: original.generation,
+    });
+    const local = server.getLocalSession();
+    const clock = required(server.skyOf(local));
+    const quest = () => required(original.quest(id, kind));
+    await wait(server, 30);
+    expect(original.quest(id, kind)).toBeUndefined();
+    expect(await request(original, "quest-accept", id)).toMatchObject({
+      message: "Come back at night.",
+    });
+
+    clock.time = (20 * DAY_SECONDS) / 24;
+    await wait(server, 2);
+    expect(quest()).toMatchObject({ progress: 0, timeWindow: "night" });
+    expect(questChoice(local.player, server.entityManager.entities, [quest()])).toMatchObject({
+      label: "Help",
+      picture: { item: "lantern" },
+      status: "It's dark! Walk me home!",
+    });
+    expect(await request(original, "quest-accept", id)).toBeUndefined();
+    const person = required(featured(server, giver.featureId));
+    await walk(server, local.player, required(lane));
+    await walk(server, local.player, along(giver.wx + direction * 70));
+    expect(gap(person.position, giver)).toBeGreaterThan(20);
+    expect(person.wanderAI?.following).toBe(true);
+    expect(quest()).toMatchObject({ progress: 1, escort: { waiting: false } });
+    expect(questNightLights([quest()])).toEqual([]);
+
+    pausePlayer = along(giver.wx + direction * 320);
+    await walk(server, local.player, pausePlayer, 260);
+    await wait(server, 30);
+    expect(quest().escort?.waiting).toBe(true);
+    pausedAt = { ...person.position };
+    await wait(server, 90);
+    expect(gap(person.position, pausedAt)).toBeLessThan(2);
+    expect(person.wanderAI?.following).toBe(false);
+    expect(gap(pausedAt, giver)).toBeGreaterThan(30);
+    expect(
+      collectQuestMarkers(
+        { ...camera, x: pausedAt.wx, y: pausedAt.wy },
+        [quest()],
+        server.entityManager.entities,
+        local.player.position,
+        1,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ glyph: "!", picture: "lantern" }),
+        expect.objectContaining({ glyph: "?", picture: "home-door" }),
+      ]),
+    );
+    clock.time = DAY_SECONDS + (8 * DAY_SECONDS) / 24;
+  } finally {
+    await original.server.destroy();
+  }
+
+  const resumed = await openWorld(seed, original);
+  let savedGems: number;
+  try {
+    const { server, transport } = resumed;
+    const local = server.getLocalSession();
+    const quest = () => required(resumed.quest(id, kind));
+    await wait(server, 30);
+    const person = required(featured(server, giver.featureId));
+    expect(gap(person.position, pausedAt)).toBeLessThan(3);
+    expect(quest()).toMatchObject({ progress: 1, escort: { waiting: true } });
+    expect(await request(resumed, "quest-step", id)).toBeDefined();
+
+    transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+    await server.settle();
+    const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+    setBodyPose(guest.player, along(pausedAt.wx + direction * 52));
+    await wait(server, 40);
+    expect(person.wanderAI?.following).toBe(true);
+    expect(quest().escort?.waiting).toBe(false);
+    expect(gap(person.position, pausedAt)).toBeGreaterThan(12);
+    expect(gap(local.player.position, pausePlayer)).toBeLessThan(8);
+
+    // Move the host clear of the walking line while seat 1 guides the neighbour.
+    setBodyPose(local.player, { wx: pausePlayer.wx, wy: pausePlayer.wy + 160 });
+    for (const point of [required(turn), ...rest.slice(0, -1)])
+      await walk(server, guest.player, point);
+    const before = gemsNear(server, home)() + guest.gameplaySession.gemsCollected;
+    await walk(server, guest.player, home);
+    for (let i = 0; quest().progress === 1 && i < 120; i++) await wait(server, 1);
+    expect(
+      quest(),
+      JSON.stringify({ person: person.position, guest: guest.player.position, home }),
+    ).toMatchObject({ progress: 2, giver: home, feedback: { thanks: "Home safe! Thank you!" } });
+    expect(gap(person.position, home)).toBeLessThanOrEqual(12);
+    expect(person.routeAI?.points[0]).toMatchObject(home);
+    expect(person.wanderAI?.following).toBe(false);
+    expect(questNightLights([quest()])).toEqual([glow]);
+    expect(collectQuestThings(camera, [quest()])).toMatchObject([
+      { item: "lit-porch-light", done: true },
+    ]);
+    const gems = () => gemsNear(server, home)() + guest.gameplaySession.gemsCollected;
+    expect(gems() - before).toBe(5);
+    expect(await request(resumed, "quest-accept", id, 1)).toBeDefined();
+    expect(await request(resumed, "quest-step", id, 1)).toBeDefined();
+    expect(gems() - before).toBe(5);
+    savedGems = server.entityManager.entities.filter(
+      (entity) => entity.type === "gem" && gap(entity.position, home) <= 160,
+    ).length;
+  } finally {
+    await resumed.server.destroy();
+  }
+
+  const reopened = await openWorld(seed, original);
+  try {
+    const { server } = reopened;
+    const clock = required(server.skyOf(server.getLocalSession()));
+    clock.time = DAY_SECONDS + (20 * DAY_SECONDS) / 24;
+    setBodyPose(server.getLocalSession().player, { wx: home.wx, wy: home.wy + 48 });
+    await wait(server, 60);
+    const complete = required(reopened.quest(id, kind));
+    expect(complete.progress).toBe(2);
+    const person = required(featured(server, giver.featureId));
+    expect(gap(person.position, home)).toBeLessThan(5);
+    expect(person.routeAI?.points[0]).toMatchObject(home);
+    expect(questNightLights([complete])).toEqual([glow]);
+    expect(
+      playAtmosphere(clock, {
+        entities: [],
+        eye: { x: porch.wx, y: porch.wy, z: 0, yaw: 0, pitch: 0 },
+        scale: 1,
+        region: { width: camera.viewportWidth, height: camera.viewportHeight },
+        indoors: false,
+        headset: false,
+        worldLights: () => questNightLights([complete]),
+        seconds: 0,
+      }).lights,
+    ).toEqual([{ x: 600, y: 470, radius: 68, strength: 0.95 }]);
+    expect(
+      server.entityManager.entities.filter(
+        (entity) => entity.type === "gem" && gap(entity.position, home) <= 160,
+      ),
+    ).toHaveLength(savedGems);
+  } finally {
+    await reopened.server.destroy();
+  }
+}, 120_000);

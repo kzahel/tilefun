@@ -30,6 +30,7 @@ export {
  * - `give`: what is carried is handed to a person (a gold `?` over them).
  * - `use`: what is carried is used at a place (a gold `?` over it).
  * - `home`: the pets are walked home; this step finishes by itself.
+ * - `escort`: the giver follows a lantern and stops at the marked place.
  * - `collect`: several things lying about are walked over; no button.
  * - `gather`: several `parts` in any order, each done its own way (see below).
  * - `deliver`: bring a driven vehicle or its load to a marked spot; no button.
@@ -46,6 +47,7 @@ export type QuestVerb =
   | "give"
   | "use"
   | "home"
+  | "escort"
   | "collect"
   | "gather"
   | "match"
@@ -71,6 +73,7 @@ export type QuestKind =
   | "fireflies"
   | "shooting-stars"
   | "midnight-campfire"
+  | "walk-home"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"
@@ -174,7 +177,7 @@ export interface QuestStepPlan {
   readonly resultsInOrder?: readonly QuestResult[];
   /** Replaces the ordinary star pop for this step's completion. */
   readonly effect?: "sand" | "spray" | "starlight";
-  /** The tracker and edge picture for a `give` destination other than home. */
+  /** The tracker and edge picture for a destination. */
   readonly destination?: QuestItem;
   /** The prompt's one word, where the verb's own does not say it ("Water"). */
   readonly word?: string;
@@ -341,6 +344,7 @@ export interface QuestView {
   thanksVoice?: number;
   /** Runtime entity ids while the actors are resident on authority. */
   giverId?: number;
+  escort?: { at: PositionComponent; waiting: boolean };
   witnessIds?: number[];
   /** Live origin of a completed effect. Progress alone restores the lasting result. */
   effectFrom?: PositionComponent;
@@ -372,6 +376,8 @@ export interface SavedQuest {
   thingOrder?: QuestView["thingOrder"];
   /** Indices into the plan's followers, in call order. */
   called?: readonly number[];
+  /** Last known position of an escorted neighbour when their actor is out of view. */
+  escortAt?: PositionComponent;
   /** The giver's chunk, which names the quest's plan in the generator. */
   cx: number;
   cy: number;

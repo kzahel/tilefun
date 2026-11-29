@@ -10,13 +10,13 @@ import {
   type Atmosphere,
   atmosphereOf,
   MAX_VIEW_LIGHTS,
+  PLAYER_LANTERN_REACH,
   type ViewLight,
   type WorldLight,
 } from "../sky/Atmosphere.js";
 import { isNightHour, type SkyClockView, skyAt } from "../sky/Sky.js";
 
-/** A lantern's reach in world pixels, and the least it reaches on screen. */
-const LANTERN_REACH = 84;
+/** The least a lantern reaches on screen. */
 const LANTERN_MIN_PIXELS = 96;
 /** The lantern is held at about chest height above a body's feet. */
 const LANTERN_HEIGHT = 10;
@@ -53,7 +53,7 @@ export function playAtmosphere(clock: SkyClockView, view: AtmosphereView): Atmos
 function lanterns({ entities, eye, scale, region }: AtmosphereView): ViewLight[] {
   const { width, height } = region;
   if (!scale) return [{ x: width / 2, y: height * 0.62, radius: Math.max(width, height) * 0.42 }];
-  const radius = Math.max(LANTERN_MIN_PIXELS, LANTERN_REACH * scale);
+  const radius = Math.max(LANTERN_MIN_PIXELS, PLAYER_LANTERN_REACH * scale);
   const lights: ViewLight[] = [];
   for (const entity of entities) {
     if (entity.type !== "player") continue;

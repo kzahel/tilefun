@@ -1,4 +1,6 @@
+import { performanceMetrics } from "../diagnostics/PerformanceMetrics.js";
 import type { Entity } from "../entities/Entity.js";
+import { updateResident } from "../interiors/ResidentBehavior.js";
 import { tickSharedBallGameplay } from "../physics/BallGameplay.js";
 import { rotationsEqual } from "../physics/BodyRotation.js";
 import { PHYSICS_DT } from "../physics/PhysicsDefaults.js";
@@ -12,6 +14,7 @@ import { runOverSmallAnimals } from "../wildlife/Roadkill.js";
 import { tickWildlifeRespawns } from "../wildlife/WildlifeRespawns.js";
 import { finishExcavatorStroke } from "./ExcavatorControl.js";
 import type { Realm } from "./Realm.js";
+import { tickAllAI } from "./tickAllAI.js";
 
 /** Last bed angle marked durable per vehicle; the step owns the clock, not a command. */
 const persistedBedTilts = new WeakMap<Entity, number>();
@@ -28,6 +31,34 @@ type GameplayRealm = Pick<
   | "records"
   | "worldAPI"
 >;
+
+/** Actor decisions set motion before the shared physics step integrates it. */
+export function updateSimulationDecisions(
+  realm: Pick<Realm, "aiPlanning" | "quests" | "residentCanOccupy">,
+  active: readonly Entity[],
+  awake: readonly Entity[],
+  decisions: ReadonlyMap<Entity, number>,
+  work: WorkContext,
+  robinTurn: number,
+  random: () => number,
+) {
+  const playerPositions = work.players.map(({ entity }) => entity.position);
+  const timing = performanceMetrics.start();
+  tickAllAI(
+    active,
+    playerPositions,
+    decisions,
+    random,
+    work.environment,
+    robinTurn,
+    realm.aiPlanning,
+    realm.quests.escorts,
+  );
+  performanceMetrics.end("realm.ai", timing);
+  for (const entity of awake)
+    if (entity.resident && entity.wanderAI?.state !== "scared")
+      updateResident(entity, PHYSICS_DT, (p) => realm.residentCanOccupy(entity, p, true), active);
+}
 
 /** Post-physics gameplay: catches, car persistence, food, ball contacts and mod hooks. */
 export function resolveSimulationGameplay(

@@ -13105,7 +13105,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:394"
+          "source": "src/generation/regional/TownQuests.ts:397"
         },
         {
           "system": "Gameplay",
@@ -14021,7 +14021,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/DenseDistrictStrategy.ts:118"
+          "source": "src/generation/regional/DistrictFurnishings.ts:13"
         },
         {
           "system": "World generation",
@@ -31755,7 +31755,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:232"
+          "source": "src/generation/regional/TownQuests.ts:235"
         },
         {
           "system": "Interiors",
@@ -39581,7 +39581,11 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/Realm.ts:312"
+          "source": "src/server/QuestEscortWalk.ts:85"
+        },
+        {
+          "system": "Gameplay",
+          "source": "src/server/Realm.ts:309"
         },
         {
           "system": "Gameplay",
@@ -40325,11 +40329,11 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/quests/Quest.ts:77"
+          "source": "src/quests/Quest.ts:80"
         },
         {
           "system": "Gameplay",
-          "source": "src/server/Realm.ts:956"
+          "source": "src/server/Realm.ts:935"
         }
       ]
     },
@@ -41861,7 +41865,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:394"
+          "source": "src/generation/regional/TownQuests.ts:397"
         },
         {
           "system": "Gameplay",

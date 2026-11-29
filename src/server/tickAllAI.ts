@@ -7,6 +7,7 @@ import { isWildlife, wildlifeBrain, wildlifeKind } from "../wildlife/WildlifeKin
 import { WILDLIFE_SPECIES } from "../wildlife/WildlifeSpecies.js";
 import type { AiPlanningScheduler } from "./AiPlanningScheduler.js";
 import { updateOrdinaryAI } from "./ordinaryAI.js";
+import type { QuestEscorts } from "./QuestEscorts.js";
 
 /**
  * Run AI for all entities: tick-tier culling, chase/follow, wander.
@@ -26,6 +27,7 @@ export function tickAllAI(
   wildlife?: WildlifeEnvironment,
   robinTurn = 0,
   planning?: AiPlanningScheduler,
+  escorts?: QuestEscorts,
 ): void {
   const buddies = entities.filter((e) => e.wanderAI?.following);
   let entries: [Entity, number][] = [];
@@ -65,7 +67,8 @@ export function tickAllAI(
             planning,
             budget,
           );
-      } else updateOrdinaryAI(entity, dt, rng, playerPositions, buddies, planning, wildlife?.hour);
+      } else if (!wildlife || !escorts?.move(entity, dt, entities, wildlife))
+        updateOrdinaryAI(entity, dt, rng, playerPositions, buddies, planning, wildlife?.hour);
     }
     // Direct diagnostic callers without a Realm scheduler retain the robin quota.
     if (wildlife && robins.length) {

@@ -5,6 +5,7 @@ import { DELIVERY_ART } from "./QuestDeliveryArt.js";
 import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
 import { drawHen, drawHenPen } from "./QuestHenArt.js";
 import { PARK_LIGHT_ART } from "./QuestLampArt.js";
+import { PORCH_ART } from "./QuestPorchArt.js";
 import { GATE_PICTURES } from "./QuestRacePictures.js";
 import { SCHOOL_ART } from "./QuestSchoolArt.js";
 import { SPRAY_ART } from "./QuestSprayArt.js";
@@ -114,6 +115,7 @@ function teddy(ctx: Ctx, to: Shapes, bandaged: boolean) {
 /** Each item in a unit box (-0.5 to 0.5 each way), drawn large and plain. */
 const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void> = {
   ...CAMPFIRE_ART,
+  ...PORCH_ART,
   hen: drawHen,
   "hen-pen": drawHenPen,
   ...DELIVERY_ART,

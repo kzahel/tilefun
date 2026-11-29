@@ -25,6 +25,7 @@ import { shootingStarsQuest } from "./ShootingStarsQuest.js";
 import { smokeQuest } from "./SmokeQuest.js";
 import { sortPalletQuest } from "./SortPalletQuest.js";
 import { teddyClinicQuest } from "./TeddyClinicQuest.js";
+import { walkHomeQuest } from "./WalkHomeQuest.js";
 
 /** Generation-only additions. The quest replica only needs the stops. */
 type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
@@ -40,7 +41,7 @@ type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
  * offer a short mail round where they can fit three blue mailboxes. A clear
  * park edge can fit a lamplighter and three lamps, and an open patch can
  * fit a neighbour and three fireflies or fallen stars for the night. A
- * midnight campfire takes the remaining room. */
+ * midnight campfire and a lantern escort take the remaining room. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -76,6 +77,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (stars) quests.push(stars);
   const midnight = midnightCampfireQuest(plan, seed, quests);
   if (midnight) quests.push(midnight);
+  const escort = walkHomeQuest(plan, seed, quests);
+  if (escort) quests.push(escort);
   return quests;
 }
 

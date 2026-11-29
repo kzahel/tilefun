@@ -188,6 +188,7 @@ class QuestPlay {
   private readonly got = new Map<string, number>();
   /** Each quest's friends walking along, to greet one who has just been called. */
   private readonly led = new Map<string, number>();
+  private readonly escortWait = new Map<string, { heard: boolean; next: number }>();
   private readonly hitched = new Set<string>();
   private readonly followerCalls = new Map<string, number>();
   private readonly misses = new Map<string, { revision: number; from: number }>();
@@ -244,6 +245,7 @@ class QuestPlay {
       this.misses.clear();
       this.gateCues.clear();
       this.followerCalls.clear();
+      this.escortWait.clear();
       this.hitched.clear();
     }
     this.bursts = this.bursts.filter(
@@ -255,6 +257,7 @@ class QuestPlay {
       this.noticeCalls(gc, quest, before);
       this.noticeTow(gc, quest, before);
       this.noticeGate(gc, quest, before !== undefined);
+      this.noticeEscort(gc, quest, before);
       this.progress.set(quest.id, quest.progress);
       this.got.set(quest.id, quest.got ?? 0);
       if (before === undefined) {
@@ -267,6 +270,21 @@ class QuestPlay {
       if (moved) this.stepStarted(gc, quest, before);
       this.retry(gc, quest, true);
     }
+  }
+
+  private noticeEscort(gc: GameContext, quest: QuestView, before: number | undefined): void {
+    const escort = quest.escort;
+    const cue = this.escortWait.get(quest.id);
+    if (!escort?.waiting) {
+      if (questDone(quest)) this.escortWait.delete(quest.id);
+      else if (cue) cue.heard = false;
+      return;
+    }
+    const now = gc.time.elapsed;
+    if (cue?.heard || now < (cue?.next ?? 0) || before !== quest.progress) return;
+    if (!this.nearSeat(gc, escort.at)) return;
+    this.escortWait.set(quest.id, { heard: true, next: now + OFFER_REPEAT_SECONDS });
+    speakQuestLine("Wait for me!", quest.giverVoice);
   }
 
   private noticeTow(gc: GameContext, quest: QuestView, before: number | undefined): void {

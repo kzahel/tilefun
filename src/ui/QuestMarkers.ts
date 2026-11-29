@@ -163,7 +163,17 @@ function questMarks(
   }
   if (step.delivery) return [...waiting, ...deliveryMarks(quest, step, spot, find, over)];
   if (step.parts) return [...waiting, ...partMarks(quest, step, find, alpha)];
-  return stepMarks(quest, step, spot, waiting, hearted(petEntity, PET_HEAD));
+  const heart =
+    step.do === "escort" ? escortMarkers(quest, giver, giverEntity) : hearted(petEntity, PET_HEAD);
+  return stepMarks(quest, step, spot, waiting, heart);
+}
+
+function escortMarkers(quest: QuestView, giver: Anchor, resident: Entity | undefined): Placed[] {
+  if (quest.escort?.waiting) {
+    const at = resident ? giver : { ...quest.escort.at, z: GIVER_HEAD };
+    return [[at, { glyph: "!", tone: "gold", picture: "lantern", bubble: true }, true]];
+  }
+  return resident ? [[giver, GOLD_HEART, false]] : [];
 }
 
 /** The giver, pets and people who took part celebrate at the end. */
@@ -283,9 +293,10 @@ function stepMarks(
       return [...waiting, [spot, { glyph: "!", tone: "gold", picture: questWants(quest) }, true]];
     case "give":
     case "use":
-      // What is carried goes to the friend, back to the giver, or to its place.
+    case "escort":
       return [
         [spot, { ...QUESTION, ...(step.destination ? { picture: step.destination } : {}) }, true],
+        ...(step.do === "escort" ? heart : []),
       ];
     case "home":
       // A found pet goes home with a heart overhead.
@@ -490,7 +501,7 @@ function stepThings(
       });
     });
   }
-  if (step.do === "give" && step.result?.at) {
+  if ((step.do === "give" || step.do === "escort") && step.result?.at) {
     const { at, size, item } = step.result;
     return past ? draw(at, size, { item, done: true }) : [];
   }

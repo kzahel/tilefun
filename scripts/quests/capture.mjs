@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -39,7 +39,8 @@ const parkLamps = wanted === "light-park-lamps";
 const fireflies = wanted === "fireflies";
 const stars = wanted === "shooting-stars";
 const midnight = wanted === "midnight-campfire";
-const nightQuest = parkLamps || fireflies || stars || midnight;
+const walkHome = wanted === "walk-home";
+const nightQuest = parkLamps || fireflies || stars || midnight || walkHome;
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -203,6 +204,13 @@ try {
           giver: quest?.giver,
           trail: quest?.steps[0]?.trail,
           pet: pet ? { ...pet.position, wz: pet.wz } : (quest?.pet?.at ?? null),
+          ...(kind === "walk-home"
+            ? {
+                escort: quest?.escort,
+                porch: quest?.steps[0]?.result?.at,
+                neighbour: g.stateView.entities.find((e) => e.id === quest?.giverId)?.position,
+              }
+            : {}),
           ...(kind === "hens-out"
             ? {
                 followers: (quest?.followers ?? []).map((follower) => ({
@@ -357,6 +365,7 @@ try {
     fireflies: "Catch fireflies",
     "shooting-stars": "Fallen shooting stars",
     "midnight-campfire": "Midnight campfire",
+    "walk-home": "Walk me home",
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -1117,6 +1126,103 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (walkHome) {
+    const distance = (a, b) => Math.hypot(a.wx - b.wx, a.wy - b.wy);
+    const checkEscort = async (waiting) => {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const { escort, neighbour } = await state();
+        if (escort?.waiting === waiting && neighbour) return neighbour;
+        await page.waitForTimeout(50);
+      }
+      throw new Error(`Expected escort waiting=${waiting}: ${JSON.stringify(await state())}`);
+    };
+    const trail = quest.trail;
+    const longest = trail.reduce(
+      (best, point, i) =>
+        i > 0 && distance(trail[i - 1], point) > distance(trail[best - 1], trail[best]) ? i : best,
+      1,
+    );
+    const from = trail[longest - 1];
+    const to = trail[longest];
+    const length = distance(from, to);
+    const along = (d) => ({
+      wx: from.wx + ((to.wx - from.wx) * d) / length,
+      wy: from.wy + ((to.wy - from.wy) * d) / length,
+    });
+    await stage(1);
+    for (const point of trail.slice(1, longest)) await walkTo(point);
+    await walkTo(along(65), 5);
+    await checkEscort(false);
+    await shoot("3-following-heart-and-sidewalk-dots");
+    const direction =
+      to.wx === from.wx
+        ? to.wy < from.wy
+          ? KEYS.up
+          : KEYS.down
+        : to.wx < from.wx
+          ? KEYS.left
+          : KEYS.right;
+    await holdUntil(["ShiftLeft", direction], async () => {
+      const { player, escort } = await state();
+      return escort?.waiting || distance(player, to) < 24;
+    });
+    const paused = await checkEscort(true);
+    await shoot("4-waiting-outside-lantern-glow");
+    if (distance(paused, (await state()).neighbour) > 3)
+      throw new Error("The neighbour moved while waiting");
+    const player = (await state()).player;
+    await walkTo({ wx: (paused.wx * 2 + player.wx) / 3, wy: (paused.wy * 2 + player.wy) / 3 });
+    await checkEscort(false);
+    await shoot("5-lantern-returned-and-neighbour-following");
+    for (const point of trail.slice(longest)) await walkTo(point);
+    await stage(2);
+    await shoot("6-home-safe-and-gems", 150);
+    const readPorch = () =>
+      page.evaluate(async (id) => {
+        const { questNightLights } = await import("/tilefun/src/quests/QuestLights.ts");
+        const game = document.querySelector("#game").__game;
+        const q = game.stateView.quests.find((candidate) => candidate.id === id);
+        const friend = game.stateView.entities.find((e) => e.id === q?.giverId);
+        return { lights: questNightLights(q ? [q] : []), neighbour: friend?.position };
+      }, questId);
+    const checkPorch = async () => {
+      const result = await readPorch();
+      if (
+        result.lights.length !== 1 ||
+        result.lights[0].radius !== 68 ||
+        distance(result.lights[0], quest.porch) > 1 ||
+        !result.neighbour ||
+        distance(result.neighbour, quest.place) > 12
+      )
+        throw new Error(`Porch or neighbour missing after completion: ${JSON.stringify(result)}`);
+      return result;
+    };
+    for (const point of trail.slice(longest, -1).reverse()) await walkTo(point, 8);
+    await walkTo(along(Math.max(0, length - 118)), 8);
+    await shoot("7-neighbour-and-lasting-porch-glow", 5500);
+    report.porch = await checkPorch();
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of [
+      "It's dark! Walk me home!",
+      "Lead the way!",
+      "Wait for me!",
+      "Home safe! Thank you!",
+    ])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Close map" }).click();
+    await page.goto(`${origin}/?nogamepad`);
+    await page.locator('#game[data-ready="true"]').waitFor({ timeout: 60_000 });
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    if (await resume.isVisible()) await resume.click();
+    await playing();
+    await stage(2);
+    await shoot("8-porch-glow-after-reopening");
+    report.reopenedPorch = await checkPorch();
+    throw "finished";
+  }
   if (midnight) {
     const [wood, keeper, friend] = quest.parts;
     const fire = quest.spread;
