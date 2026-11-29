@@ -4,6 +4,7 @@ import type { Entity } from "../entities/Entity.js";
 import type { EntityManager } from "../entities/EntityManager.js";
 import type { Prop } from "../entities/Prop.js";
 import type { PropManager } from "../entities/PropManager.js";
+import { QUEST_VISITOR_TAG } from "../quests/Quest.js";
 import { isTrain } from "../railway/Train.js";
 import {
   type ActorRecord,
@@ -165,7 +166,7 @@ export class RealmRecords {
     saves.beforeFlush = (scope) => (scope === undefined ? this.sweepAll() : this.sweepScope(scope));
     entities.onMutation = (entity) => this.changed(entity);
     entities.onSpawn = (entity) => {
-      if (entity.tags?.has("quest-passenger")) {
+      if (entity.tags?.has("quest-passenger") || entity.tags?.has(QUEST_VISITOR_TAG)) {
         // Quest progress owns their save, but they still walk and collide in streamed chunks.
         this.index(entity);
         return;

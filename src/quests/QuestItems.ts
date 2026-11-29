@@ -22,6 +22,9 @@ export const QUEST_ITEMS = {
   owl: { name: "Tawny owl" },
   birdwatcher: { name: "Birdwatcher" },
   "owl-watch-lamp": { name: "Owl-watch lantern" },
+  "snack-basket": { name: "Critter snack basket" },
+  "snack-spot": { name: "Snack mat" },
+  "lit-snack-bowl": { name: "Snack bowl" },
   hat: { glyph: "⛑️", name: "A hat" },
   wrench: { glyph: "🔧", name: "A wrench" },
   ladder: { glyph: "🪜", name: "A ladder" },
@@ -94,6 +97,7 @@ export const isQuestItem = (picture: string): picture is QuestItem => picture in
 
 /** Heights in world pixels for items that need more room overhead. */
 export const QUEST_HELD_SIZES: Partial<Record<QuestItem, number>> = {
+  "snack-basket": 19,
   ladder: 22,
   sapling: 18,
   suitcase: 18,

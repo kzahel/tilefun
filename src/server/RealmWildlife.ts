@@ -12,6 +12,7 @@ import { CORN, handItem } from "../inventory/Inventory.js";
 import { durableId } from "../persistence/ActorRecords.js";
 import { setBodyPose } from "../physics/PhysicalEdits.js";
 import { getSurfaceZ } from "../physics/surfaceHeight.js";
+import { QUEST_VISITOR_TAG } from "../quests/Quest.js";
 import { hourOfDay } from "../sky/Sky.js";
 import type { WorkContext } from "../wildlife/AnimalWorkSystem.js";
 import { browsingRocks } from "../wildlife/BrowsingRocks.js";
@@ -64,12 +65,15 @@ export function createRealmWorkContext(
         (e) => e.type === SCATTERED_CORN && ((e.workItem?.units ?? 0) > 0 || e.workItem?.claimedBy),
       );
   };
+  const protectedPet = (animal: Entity) =>
+    !!animal.tags?.has(QUEST_VISITOR_TAG) || realm.quests.protectsPet(animal);
   const wildlifeEnvironment: WildlifeEnvironment = {
     hour: realm.sky.clock ? hourOfDay(realm.sky.clock.time) : undefined,
     holdQuestOwl: (owl, dt) => realm.quests.owls.move(owl, dt, wildlifeEnvironment),
+    tendQuestVisitor: (animal, dt) => realm.quests.critters.tend(animal, dt, wildlifeEnvironment),
     nearScatteredCorn,
     cancelWork: (animal) => realm.animalWork.cancel(animal, 0),
-    protectsPrey: (animal) => realm.quests.protectsPet(animal),
+    protectsPrey: protectedPet,
     huntCandidates: (hunter, radius) =>
       realm.entityManager.spatialHash
         .queryRange(
@@ -82,7 +86,7 @@ export function createRealmWorkContext(
           (e) =>
             entityTickDts.has(e) &&
             !e.workItem &&
-            !realm.quests.protectsPet(e) &&
+            !protectedPet(e) &&
             Math.hypot(e.position.wx - hunter.position.wx, e.position.wy - hunter.position.wy) <=
               radius,
         ),

@@ -69,6 +69,7 @@ import {
   collectQuestSpreads,
   collectQuestThings,
 } from "../ui/QuestMarkers.js";
+import { createFauna } from "../wildlife/Fauna.js";
 import { GameServer } from "./GameServer.js";
 import { isEntityOnWater } from "./RealmPhysics.js";
 
@@ -4386,5 +4387,211 @@ it("lets players spot the owl on the ground after deleting its tree in Edit mode
     expect(world.quest(id, kind)?.progress).toBe(2);
   } finally {
     await server.destroy();
+  }
+}, 120_000);
+
+it("sets out three midnight snacks with co-op visitors and restores their bowls through dawn", async () => {
+  const original = await openWorld(2026);
+  const { districts } = createGenerator(original.generation).terrain as NaturalStrategy;
+  const plan = required(
+    planQuests(required(districts.owner(0, -1)), 2026).find(
+      ({ kind }) => kind === "midnight-snacks",
+    ),
+  );
+  const { id, kind, giver } = plan;
+  const bowls = required(stepOf(plan, 0).things);
+  const seats = required(stepOf(plan, 0).visitors);
+  const types = [
+    "wildlife-hedgehog-provisional-v1",
+    "wildlife-fox-provisional-v1",
+    "wildlife-raccoon-provisional-v1",
+  ];
+  const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+  const clock = ({ server }: typeof original) => required(server.skyOf(server.getLocalSession()));
+  const view = (world: typeof original) => required(world.quest(id, kind));
+  const identities = seats.map((_, i) => `${id}:visitor:0:${i}`);
+  const distant = { message: "Move closer to use this." };
+  const changed = { message: "This has already changed." };
+  const assertVisitors = (world: typeof original, indices: number[]) => {
+    const actors = world.server.entityManager.entities.filter((e) =>
+      e.proceduralId?.startsWith(`${id}:visitor:`),
+    );
+    expect(actors.map((e) => e.proceduralId).sort()).toEqual(
+      indices.map((i) => identities[i]).sort(),
+    );
+    return indices.map((i) => {
+      const animal = required(actors.find((e) => e.proceduralId === identities[i]));
+      expect(animal.type).toBe(types[i]);
+      expect(gap(animal.position, required(bowls[i]))).toBeLessThan(30);
+      expect(animal.fauna?.alarmFrom).toBeUndefined();
+      expect(["rest", "action", "travel"]).toContain(animal.fauna?.state);
+      expect(animal.predator).toBeUndefined();
+      expect(animal.wanderAI?.hostile).toBeFalsy();
+      expect(animal.deathTimer).toBeUndefined();
+      expect(animal.wz).toBeCloseTo(0, 0);
+      return animal;
+    });
+  };
+  const assertLights = (world: typeof original, indices: number[]) => {
+    const quest = view(world);
+    expect(questNightLights([quest])).toEqual(
+      indices.map((i) => ({ ...required(bowls[i]), radius: 44, strength: 0.75 })),
+    );
+    const images = collectQuestThings(
+      { x: giver.wx, y: giver.wy, zoom: 1, viewportWidth: 1400, viewportHeight: 940 },
+      [quest],
+    );
+    expect(images.map(({ item, done }) => ({ item, done }))).toEqual(
+      bowls.map((_, i) =>
+        indices.includes(i)
+          ? { item: "lit-snack-bowl", done: true }
+          : { item: "snack-spot", done: false },
+      ),
+    );
+  };
+  const nearBowl = (i: number) => {
+    const bowl = required(bowls[i]);
+    const seat = required(seats[i]).at;
+    return { wx: 2 * bowl.wx - seat.wx, wy: 2 * bowl.wy - seat.wy };
+  };
+
+  try {
+    const { server, transport } = original;
+    await server.loadWorld(original.meta.id, {
+      x: arrival.wx / 16,
+      y: arrival.wy / 16,
+      generation: original.generation,
+    });
+    const host = server.getLocalSession();
+    await wait(server, 30);
+    expect(original.quest(id, kind)).toBeUndefined();
+    assertVisitors(original, []);
+    expect(await request(original, "quest-accept", id)).toMatchObject({
+      message: "Come back at night.",
+    });
+    clock(original).time = (20 * DAY_SECONDS) / 24;
+    await wait(server, 15);
+    expect(view(original)).toMatchObject({ progress: 0, timeWindow: "night" });
+    expect(questChoice(host.player, server.entityManager.entities, [view(original)])).toMatchObject(
+      {
+        label: "Help",
+        picture: { item: "snack-basket", mark: "?" },
+        status: "Leave snacks for the night animals!",
+      },
+    );
+    expect(await request(original, "quest-step", id)).toMatchObject(changed);
+    expect(await request(original, "quest-accept", id)).toBeUndefined();
+    expect(view(original)).toMatchObject({ progress: 1, holderId: host.player.id });
+    expect(questCarried(view(original))).toBe("snack-basket");
+    expect(await request(original, "quest-step", id)).toMatchObject(distant);
+    assertVisitors(original, []);
+    assertLights(original, []);
+    transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+    await server.settle();
+    const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+    setBodyPose(guest.player, nearBowl(2));
+    await wait(server, 10);
+    expect(
+      questChoice(guest.player, server.entityManager.entities, [view(original)]),
+    ).toMatchObject({
+      label: "Place",
+    });
+    expect(await request(original, "quest-step", id, 1)).toBeUndefined();
+    expect(view(original)).toMatchObject({ progress: 1, got: 4 });
+    assertVisitors(original, [2]);
+    assertLights(original, [2]);
+    expect(await request(original, "quest-step", id, 1)).toMatchObject(distant);
+    clock(original).time = DAY_SECONDS + (4.5 * DAY_SECONDS) / 24;
+  } finally {
+    await original.server.destroy();
+  }
+
+  const reopened = await openWorld(2026, original);
+  try {
+    const { server } = reopened;
+    const host = server.getLocalSession();
+    await wait(server, 45);
+    expect(view(reopened)).toMatchObject({ progress: 1, got: 4 });
+    expect(questCarried(view(reopened))).toBe("snack-basket");
+    assertVisitors(reopened, [2]);
+    assertLights(reopened, [2]);
+    setBodyPose(host.player, nearBowl(1));
+    await wait(server, 2);
+    expect(await request(reopened, "quest-step", id)).toBeUndefined();
+    expect(view(reopened)).toMatchObject({ progress: 1, got: 6 });
+    const [visitor] = assertVisitors(reopened, [1, 2]);
+    const fox = required(visitor);
+    assertLights(reopened, [1, 2]);
+    // The visitor feeds even with a player and potential prey nearby.
+    setBodyPose(host.player, required(bowls[1]));
+    const mouse = server.entityManager.spawn(
+      createFauna("mouse", fox.position.wx + 24, fox.position.wy),
+    );
+    let nibbled = false;
+    for (let frame = 0; frame < 270; frame++) {
+      server.tick(1 / 60);
+      if (frame % 30 === 0) {
+        await server.settle();
+        assertVisitors(reopened, [1, 2]);
+      }
+      nibbled ||= fox.fauna?.state === "action";
+    }
+    expect(nibbled).toBe(true);
+    expect(fox.animalWork).toBeUndefined();
+    expect(server.entityManager.byId.get(mouse.id)).toBe(mouse);
+    expect(gap(host.player.position, fox.position)).toBeLessThan(26);
+
+    setBodyPose(host.player, nearBowl(0));
+    await wait(server, 2);
+    const gems = gemsNear(server, required(bowls[0]));
+    const before = gems();
+    expect(await request(reopened, "quest-step", id)).toBeUndefined();
+    expect(view(reopened)).toMatchObject({ progress: 2, feedback: plan.feedback });
+    assertVisitors(reopened, [0, 1, 2]);
+    assertLights(reopened, [0, 1, 2]);
+    expect(await request(reopened, "quest-step", id)).toMatchObject(changed);
+    expect(await request(reopened, "quest-accept", id)).toMatchObject(changed);
+    expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+  } finally {
+    await reopened.server.destroy();
+  }
+
+  const finished = await openWorld(2026, original);
+  try {
+    const { server } = finished;
+    await wait(server, 45);
+    expect(view(finished).progress).toBe(2);
+    assertVisitors(finished, [0, 1, 2]);
+    assertLights(finished, [0, 1, 2]);
+    const lights = () =>
+      playAtmosphere(clock(finished), {
+        entities: [],
+        eye: { x: giver.wx, y: giver.wy, z: 0, yaw: 0, pitch: 0 },
+        scale: 1,
+        region: { width: 1400, height: 940 },
+        indoors: false,
+        headset: false,
+        worldLights: () => questNightLights([view(finished)]),
+        seconds: 0,
+      }).lights;
+    expect(lights()).toEqual([]);
+    clock(finished).time = DAY_SECONDS + (20 * DAY_SECONDS) / 24;
+    expect(lights()).toHaveLength(3);
+    expect(lights()).toEqual(
+      bowls
+        .map(({ wx, wy }) => ({
+          x: 700 + wx - giver.wx,
+          y: 470 + wy - giver.wy,
+          radius: 44,
+          strength: 0.75,
+        }))
+        .sort((a, b) => Math.hypot(a.x - 700, a.y - 470) - Math.hypot(b.x - 700, b.y - 470)),
+    );
+    const gems = gemsNear(server, required(bowls[0]));
+    const before = gems();
+    expect(await request(finished, "quest-step", id)).toMatchObject(changed);
+    expect(gems()).toBe(before);
+  } finally {
+    await finished.server.destroy();
   }
 }, 120_000);

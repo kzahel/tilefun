@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|bedtime|owl|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|bedtime|owl|snacks|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -20,7 +20,12 @@ import { createServer } from "vite";
 const option = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const requested = option("quest", "pet");
-const aliases = { stars: "shooting-stars", bedtime: "bedtime-fetch", owl: "owl-watch" };
+const aliases = {
+  stars: "shooting-stars",
+  bedtime: "bedtime-fetch",
+  owl: "owl-watch",
+  snacks: "midnight-snacks",
+};
 const wanted = aliases[requested] ?? requested;
 const present = wanted === "deliver";
 const fetching = wanted === "fetch";
@@ -43,7 +48,9 @@ const midnight = wanted === "midnight-campfire";
 const walkHome = wanted === "walk-home";
 const bedtime = wanted === "bedtime-fetch";
 const owlWatch = wanted === "owl-watch";
-const nightQuest = parkLamps || fireflies || stars || midnight || walkHome || bedtime || owlWatch;
+const snacks = wanted === "midnight-snacks";
+const nightQuest =
+  parkLamps || fireflies || stars || midnight || walkHome || bedtime || owlWatch || snacks;
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -326,7 +333,9 @@ try {
           spread: quest?.spread ?? null,
           parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
-          ...(kind === "bedtime-fetch" || kind === "owl-watch" ? { offer: quest?.offer } : {}),
+          ...(["bedtime-fetch", "owl-watch", "midnight-snacks"].includes(kind)
+            ? { offer: quest?.offer }
+            : {}),
           ...(kind === "owl-watch"
             ? {
                 owlType: pet?.type,
@@ -380,6 +389,7 @@ try {
     "walk-home": "Walk me home",
     "bedtime-fetch": /Fetch (a bedtime book|warm milk|a nightlight)$/,
     "owl-watch": "Find the hooting owl",
+    "midnight-snacks": "Midnight snacks",
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -534,7 +544,7 @@ try {
 
   await page.waitForTimeout(2000);
   await shoot("1-arrived-from-the-map");
-  if (bedtime || owlWatch) {
+  if (bedtime || owlWatch || snacks) {
     const { prompt } = await state();
     if (!prompt.includes("Help") || !prompt.includes(quest.offer))
       throw new Error(`Expected the Help prompt on arrival, received ${prompt}`);
@@ -1160,6 +1170,104 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (snacks) {
+    const animals = ["hedgehog", "fox", "raccoon"];
+    const placed = async (indices) => {
+      await page.evaluate(async () => {
+        const { questNightLights } = await import("/tilefun/src/quests/QuestLights.ts");
+        const { isNightTime } = await import("/tilefun/src/sky/Sky.ts");
+        window.snackCapture = { questNightLights, isNightTime };
+      });
+      const handle = await page.waitForFunction(
+        ([id, indices, animals]) => {
+          const { questNightLights, isNightTime } = window.snackCapture;
+          const game = document.querySelector("#game").__game;
+          const { quests, entities, sky } = game.stateView;
+          const q = quests.find((candidate) => candidate.id === id);
+          if (!q || !isNightTime(sky?.now?.time)) return false;
+          const lights = questNightLights([q]);
+          const bowls = q.steps[0].things;
+          const visitors = bowls.map(({ wx, wy }, i) =>
+            entities
+              .filter(
+                (e) =>
+                  e.type === `wildlife-${animals[i]}-provisional-v1` &&
+                  Math.hypot(e.position.wx - wx, e.position.wy - wy) < 32,
+              )
+              .map(({ id, type, position }) => ({ id, type, position })),
+          );
+          if (
+            lights.length !== indices.length ||
+            !indices.every((i) =>
+              lights.some(
+                ({ wx, wy, radius, strength }) =>
+                  wx === bowls[i].wx && wy === bowls[i].wy && radius === 44 && strength === 0.75,
+              ),
+            ) ||
+            !visitors.every((matches, i) => matches.length === Number(indices.includes(i)))
+          )
+            return false;
+          return { visitors: visitors.flat(), lights };
+        },
+        [questId, indices, animals],
+        { timeout: 15_000 },
+      );
+      return handle.jsonValue();
+    };
+    await stage(1);
+    await placed([]);
+    await shoot("3-snack-basket-and-empty-mats");
+    let bits = 0;
+    report.snacks = [];
+    // Approach from the open park edge to keep the walk clear of the neighbour.
+    const edge = quest.giver.wy + 32;
+    for (const [n, index] of [2, 1, 0].entries()) {
+      const { wx, wy } = quest.things[index];
+      const { player } = await state();
+      await walkTo({ wx: player.wx, wy: edge });
+      await walkTo({ wx, wy: edge });
+      await walkTo({ wx, wy: wy + 14 });
+      if (!(await state()).prompt.includes("Place")) throw new Error("Missing snack Place prompt");
+      await shoot(`4-${n + 1}-place-${animals[index]}`, 50);
+      await page.keyboard.press("KeyE");
+      bits |= 1 << index;
+      if (bits === 7) await stage(2);
+      else await got(bits);
+      report.snacks.push(await placed([2, 1, 0].slice(0, n + 1)));
+      await shoot(`5-${n + 1}-${animals[index]}-visits`, 150);
+    }
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of [
+      quest.offer,
+      "Put down three snack bowls!",
+      "They love the snacks! Thank you!",
+    ])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Close map" }).click();
+    await page.evaluate(async () => {
+      const game = document.querySelector("#game").__game;
+      const host = game.netEmulatedTransport.base;
+      await host.flush();
+      await host.shutdown();
+    });
+    await page.goto(`${origin}/?nogamepad`);
+    await page.locator('#game[data-ready="true"]').waitFor({ timeout: 60_000 });
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    if (await resume.isVisible()) await resume.click();
+    await playing();
+    await stage(2);
+    report.reopenedSnacks = await placed([0, 1, 2]);
+    const row = quest.things.map(({ wx }) => wx);
+    const middle = (Math.min(...row) + Math.max(...row)) / 2;
+    await walkTo({ wx: (await state()).player.wx, wy: edge });
+    await walkTo({ wx: middle, wy: edge });
+    await walkTo({ wx: middle, wy: quest.giver.wy + 12 });
+    await shoot("6-all-three-visitors-after-reopening");
+    throw "finished";
+  }
   if (owlWatch) {
     await stage(1);
     await shoot("3-owl-edge-arrow");

@@ -11999,7 +11999,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:176"
+          "source": "src/server/RealmWildlife.ts:180"
         },
         {
           "system": "Gameplay",
@@ -12975,7 +12975,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:178"
+          "source": "src/server/RealmWildlife.ts:182"
         },
         {
           "system": "Gameplay",
@@ -13113,7 +13113,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:408"
+          "source": "src/generation/regional/TownQuests.ts:411"
         },
         {
           "system": "Gameplay",
@@ -13161,7 +13161,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:178"
+          "source": "src/server/RealmWildlife.ts:182"
         },
         {
           "system": "Gameplay",
@@ -31763,7 +31763,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:246"
+          "source": "src/generation/regional/TownQuests.ts:249"
         },
         {
           "system": "Interiors",
@@ -33709,7 +33709,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:176"
+          "source": "src/server/RealmWildlife.ts:180"
         },
         {
           "system": "Gameplay",
@@ -39477,11 +39477,11 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/persistence/RealmRecords.ts:71"
+          "source": "src/persistence/RealmRecords.ts:72"
         },
         {
           "system": "Gameplay",
-          "source": "src/persistence/RealmRecords.ts:174"
+          "source": "src/persistence/RealmRecords.ts:175"
         },
         {
           "system": "Gameplay",
@@ -40337,7 +40337,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/quests/Quest.ts:84"
+          "source": "src/quests/Quest.ts:86"
         },
         {
           "system": "Gameplay",
@@ -41739,7 +41739,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:178"
+          "source": "src/server/RealmWildlife.ts:182"
         },
         {
           "system": "Gameplay",
@@ -41881,7 +41881,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:408"
+          "source": "src/generation/regional/TownQuests.ts:411"
         },
         {
           "system": "Gameplay",
@@ -41929,7 +41929,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:178"
+          "source": "src/server/RealmWildlife.ts:182"
         },
         {
           "system": "Gameplay",

@@ -14,7 +14,7 @@ owns the clock, phone and atmospheric lighting.
 | 6 | Walk me home in the dark | Implemented |
 | 7 | Bedtime fetch | Implemented |
 | 8 | Find the hooting owl | Implemented |
-| 9 | Midnight snacks for night critters | Planned |
+| 9 | Midnight snacks for night critters | Implemented |
 | 10 | Firefly-chasing pet | Planned |
 
 ## Slice 1
@@ -357,3 +357,45 @@ owns the clock, phone and atmospheric lighting.
   optional-chain warnings in `AudioManager.ts` and skips the large inventory
   JSON files. The code-health ratchet reports the existing
   `SkinnedWildlifeBatch.ts` complexity finding.
+
+## Slice 9
+
+- **Midnight snacks** uses one `use` step with three places. The moon-badged
+  Map offer opens from 20:00 to 04:30. **Help** hands over the pictured
+  snack basket and asks the players to put down three bowls.
+- The planner runs after Find the hooting owl. It reserves clear park
+  grass for the giver, three spaced bowls and their visitors, checks the
+  nursery's tree clearance and earlier Map arrivals, and uses the regular
+  town actor additions path for the giver.
+- Any co-op player can **Place** a bowl with Interact. Each finished spot
+  replaces its gold ring with a wooden bowl of treats and a warm tealight,
+  pops stars, chimes, and fills the tracker. The hedgehog, fox and raccoon
+  visit in response to their own bowls. Each visitor has a stable identity
+  tied to its quest and bowl and stays nearby to feed.
+- The third bowl brings hearts, “They love the snacks! Thank you!” and
+  five gems. The listing leaves the Map. Dawn leaves accepted quests
+  playable, and each placed bowl and visitor returns after reopening.
+  Each tealight casts a 44-world-pixel glow at 0.75 strength after dark.
+
+### Slice 9 validation
+
+- All 246 sampled towns fit the quest, with 54 on seed 7, 52 on seed 42,
+  78 on seed 2026 and 62 on seed 9001. Every earlier plan matches the Slice
+  8 baseline byte for byte. The generator tests check park grass, terrain
+  and prop clearance, nursery clearance, spacing, earlier prompts, actor
+  additions and the moon-badged Map listing.
+- All 870 Node tests across ten focused files passed. The real server test
+  checks the daylight, out-of-turn and distant refusals, co-op
+  placement out of order, a partial reopen across dawn, one five-gem
+  reward, and exactly one calm visitor and one light per placed bowl.
+- Bundled Chromium played **Mapleford · Midnight snacks** on seed 2026.
+  The capture shows the basket, placed bowls, stars and hearts and all
+  three visitors by their glowing bowls after an acknowledged save and
+  reopen. The runner verified the three spoken lines, the night lights
+  and Map removal. There were no page errors or missing responses. Run
+  it with `node scripts/quests/capture.mjs --quest=snacks`.
+- All four TypeScript checks, changed-source Biome, `git diff --check`
+  and streaming readiness passed. Both generated inventories were checked,
+  with 2,411 Workshop candidate identities verified in Chromium. Biome
+  skipped the two inventory JSON files at its size limits. The code-health
+  ratchet reports the existing `SkinnedWildlifeBatch.ts` complexity finding.

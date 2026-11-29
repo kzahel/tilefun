@@ -23,6 +23,7 @@ export function questLocations(quest: QuestPlan): PositionComponent[] {
     ...[step, ...(step.parts ?? [])].flatMap((s) => [questSpotAt(quest, s), ...(s.things ?? [])]),
     ...(step.match?.options ?? []).map(({ at }) => at),
     ...(step.result?.at ? [step.result.at] : []),
+    ...(step.visitors ?? []).map(({ at }) => at),
   ]);
   places.push(quest.giver, ...(quest.witnesses ?? []));
   if (quest.pet?.tree) places.push(quest.pet.tree);

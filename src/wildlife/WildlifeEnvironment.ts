@@ -20,6 +20,7 @@ export interface WildlifeEnvironment {
   ensurePredatorDen?(animal: Entity): void;
   predatorPerches?(home: PositionComponent, radius: number): readonly RobinPerch[];
   holdQuestOwl?(owl: Entity, dt: number): boolean;
+  tendQuestVisitor?(animal: Entity, dt: number): boolean;
   canOccupy(body: WildlifeBody, point: PositionComponent): boolean;
   isWater(point: PositionComponent): boolean;
   isDeepWater?(point: PositionComponent): boolean;

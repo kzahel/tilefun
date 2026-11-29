@@ -10,6 +10,7 @@ import { OWL_ART } from "./QuestOwlArt.js";
 import { PORCH_ART } from "./QuestPorchArt.js";
 import { GATE_PICTURES } from "./QuestRacePictures.js";
 import { SCHOOL_ART } from "./QuestSchoolArt.js";
+import { SNACK_ART } from "./QuestSnackArt.js";
 import { SPRAY_ART } from "./QuestSprayArt.js";
 import { STAR_ART } from "./QuestStarArt.js";
 import { TOW_ART } from "./QuestTowArt.js";
@@ -119,6 +120,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
   ...CAMPFIRE_ART,
   ...BEDTIME_ART,
   ...OWL_ART,
+  ...SNACK_ART,
   ...PORCH_ART,
   hen: drawHen,
   "hen-pen": drawHenPen,

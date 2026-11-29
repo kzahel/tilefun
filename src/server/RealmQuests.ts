@@ -30,6 +30,7 @@ import { gap } from "../shared/gap.js";
 import { isNightTime, type SkyClockView } from "../sky/Sky.js";
 import { type PetRole, releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
+import { QuestCritters } from "./QuestCritters.js";
 import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
 import { QuestEscorts } from "./QuestEscorts.js";
 import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
@@ -84,6 +85,7 @@ export class RealmQuests {
   revision = 0;
   readonly escorts: QuestEscorts;
   readonly owls: QuestOwls;
+  readonly critters: QuestCritters;
   private readonly quests = new Map<string, TrackedQuest>();
   /** Stable identities of rescued pets that are still climbing down. */
   private readonly descending = new Set<string>();
@@ -99,17 +101,18 @@ export class RealmQuests {
   ) {
     this.escorts = new QuestEscorts(host);
     this.owls = new QuestOwls(host, () => this.revision++);
+    this.critters = new QuestCritters(host);
     this.followers = new QuestFollowers(host);
     this.deliveries = new QuestDeliveries(host);
   }
 
-  /** A newly loaded world: its quests in progress or finished, by their giver's chunk. */
   load(saved: Readonly<Record<string, SavedQuest>> | undefined): void {
     this.quests.clear();
     this.descending.clear();
     this.followers.clear();
     this.escorts.clear();
     this.owls.clear();
+    this.critters.clear();
     this.wasNight = isNightTime(this.host.sky?.clock?.time);
     this.revision++;
     for (const { plan, quest } of savedQuestPlans(saved, this.plansAt)) this.track(plan, quest);
@@ -194,6 +197,7 @@ export class RealmQuests {
     if (this.updates++ % DISCOVER_EVERY === 0)
       for (const { position } of players) this.discover(position);
     for (const quest of this.quests.values()) {
+      this.critters.update(quest);
       if (this.escorts.owns(quest)) continue;
       const done = quest.progress > quest.plan.steps.length;
       if (
@@ -418,6 +422,7 @@ export class RealmQuests {
   /** One of a step's things is done; true once that was the last and the quest has moved on. */
   private got(quest: TrackedQuest, step: QuestStepPlan, thing: number): boolean {
     quest.got |= 1 << thing;
+    if (step.visitors) this.critters.update(quest);
     if (step.resultsInOrder) {
       const stepNumber = quest.progress;
       quest.thingOrder = {

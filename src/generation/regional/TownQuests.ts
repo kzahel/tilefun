@@ -11,6 +11,7 @@ import { fireflyQuest } from "./FireflyQuest.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { mailRoundQuest } from "./MailRoundQuest.js";
 import { midnightCampfireQuest } from "./MidnightCampfireQuest.js";
+import { midnightSnacksQuest } from "./MidnightSnacksQuest.js";
 import { inActorChunk } from "./OutingRealization.js";
 import { owlWatchQuest } from "./OwlWatchQuest.js";
 import { parkLampQuest } from "./ParkLampQuest.js";
@@ -88,6 +89,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (bedtime) quests.push(bedtime);
   const owl = owlWatchQuest(plan, seed, quests, mail?.mailboxes);
   if (owl) quests.push(owl);
+  const snacks = midnightSnacksQuest(plan, seed, quests, mail?.mailboxes);
+  if (snacks) quests.push(snacks);
   return quests;
 }
 

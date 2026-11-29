@@ -1,5 +1,6 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { wake } from "../entities/naps.js";
+import { QUEST_VISITOR_TAG } from "../quests/Quest.js";
 import type { AiPlanningScheduler } from "../server/AiPlanningScheduler.js";
 import { updateDeerAI } from "./deerAI.js";
 import { startleDeer } from "./deerInteractions.js";
@@ -48,7 +49,13 @@ export const WILDLIFE_SPECIES = {
     },
     startle: startlePredator,
   },
-  fauna: { update: updateFaunaAI, startle: startleFauna },
+  fauna: {
+    update(entity, dt, environment, animals, players, planning) {
+      if (!environment.tendQuestVisitor?.(entity, dt))
+        updateFaunaAI(entity, dt, environment, animals, players, planning);
+    },
+    startle: startleFauna,
+  },
   deer: { update: updateDeerAI, startle: startleDeer },
   robin: {
     update: (entity, dt, environment, entities, players, planning, budget) =>
@@ -69,6 +76,7 @@ export const WILDLIFE_SPECIES = {
 export function startleWildlife(entity: Entity, from: PositionComponent): boolean {
   const kind = wildlifeKind(entity);
   if (!kind) return false;
+  if (entity.tags?.has(QUEST_VISITOR_TAG)) return true;
   wake(entity);
   WILDLIFE_SPECIES[kind].startle(entity, from);
   return true;

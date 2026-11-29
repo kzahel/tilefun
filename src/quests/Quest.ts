@@ -1,5 +1,6 @@
 import type { PositionComponent } from "../entities/Entity.js";
 import type { ActorPlacement } from "../generation/Generator.js";
+import type { FaunaSpecies } from "../wildlife/Fauna.js";
 import type { QuestDeliveryPlan, QuestDeliveryView } from "./QuestDelivery.js";
 import type { QuestBedUse } from "./QuestDumpBed.js";
 import type { QuestGateCue, QuestGateRun } from "./QuestGates.js";
@@ -78,6 +79,7 @@ export type QuestKind =
   | "walk-home"
   | "bedtime-fetch"
   | "owl-watch"
+  | "midnight-snacks"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"
@@ -157,6 +159,8 @@ export interface QuestStepPlan {
   readonly carried?: QuestItem;
   /** `collect`, and `use` at several places: where each thing is, each done once. */
   readonly things?: readonly PositionComponent[];
+  /** Wildlife that visits completed use places, indexed like `things`. */
+  readonly visitors?: readonly { readonly species: FaunaSpecies; readonly at: PositionComponent }[];
   /** A multi-place `use` at existing fixtures. Height in world pixels for the result. */
   readonly fixtureHeight?: number;
   /** Walkable approaches to each thing, indexed like `things`. */
@@ -397,6 +401,8 @@ export const QUEST_HOME_REACH = 56;
 export const QUEST_PICKUP_REACH = 24;
 export const QUEST_REWARD_GEMS = 5;
 export const QUEST_THANKS = "Thank you!";
+/** Visitors share the bowl's save and chunk lifetime. */
+export const QUEST_VISITOR_TAG = "quest-visitor";
 
 type Progress = Pick<QuestView, "progress"> & { steps: readonly unknown[] };
 export const questOffered = (quest: Progress) => quest.progress <= 0;

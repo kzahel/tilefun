@@ -29,6 +29,8 @@ Fallen shooting stars fits in all 246 towns sampled across four seeds.
 Midnight campfire, Walk me home and Bedtime fetch fit in all 246 towns in the
 same sample. Find the hooting owl fits in all 172 of those towns with a park
 crown free after Cat in a tree.
+Midnight snacks fits in all 246 sampled towns, with clear grass for a
+neighbour and three bowls.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -439,6 +441,32 @@ stable actor identities.
 The owl waits at its crown until the report. Acceptance and spotting survive
 dawn and reopening. The completed quest restores the lantern from saved
 progress. [Slice 8 validation](../tactical/278-night-quests.md#slice-8-validation).
+
+## Midnight snacks
+
+From 20:00 to 04:30, look for **❗🌙 Town · Midnight snacks** on the Map.
+The neighbour says “Leave snacks for the night animals!” beside the park.
+Choose **Help** to carry the pictured snack basket overhead and hear
+“Put down three snack bowls!”
+
+Walk beside any of the three gold rings and use **Place** (E, controller
+Y, or tap). Any co-op player can place a bowl, in any order. Each bowl
+replaces the ring, fills one tracker picture and answers with stars and a
+rising note. The hedgehog, fox and raccoon each come to their own bowl as
+it is placed. They stay nearby and feed calmly around players.
+
+The third bowl pays five gems once and the neighbour answers with hearts
+and “They love the snacks! Thank you!” The finished offer leaves the Map.
+Accepted quests keep going after dawn. Reopening restores each placed
+bowl and its visitor, and the bowl's tealight casts a 44-world-pixel glow
+at 0.75 strength each night.
+
+The planner places the neighbour and bowls on park grass after the owl
+quest and every earlier town quest, with clear approaches to the bowls
+and room around earlier Map arrivals and the nursery's future tree.
+Quest progress owns the visitors. Their stable identities come from the
+quest and bowl index, and they stream in with their park chunks.
+[Slice 9 validation](../tactical/278-night-quests.md#slice-9-validation).
 
 ## Teddy clinic
 

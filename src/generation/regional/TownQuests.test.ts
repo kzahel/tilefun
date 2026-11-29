@@ -37,6 +37,7 @@ import { campfireQuest } from "./CampfireQuest.js";
 import { civicPaving } from "./CivicSites.js";
 import { constructionYard } from "./ConstructionYard.js";
 import { type DenseDistrictPlan, denseSurfaceAt } from "./DenseDistrictPlanner.js";
+import { districtFurnishings } from "./DistrictFurnishings.js";
 import type { Farmstead } from "./FarmsteadPlanner.js";
 import { fillHoleQuest } from "./FillHoleQuest.js";
 import { hensOutQuest } from "./HensOutQuest.js";
@@ -1548,7 +1549,13 @@ describe.each([
         quests
           .filter(
             ({ kind }) =>
-              !["midnight-campfire", "walk-home", "bedtime-fetch", "owl-watch"].includes(kind),
+              ![
+                "midnight-campfire",
+                "walk-home",
+                "bedtime-fetch",
+                "owl-watch",
+                "midnight-snacks",
+              ].includes(kind),
           )
           .at(kind === "fireflies" ? -2 : -1),
       ).toBe(quest);
@@ -1635,6 +1642,7 @@ it.each([
   { title: "Walk me home", kind: "walk-home" },
   { kind: "bedtime-fetch" },
   { title: "Find the hooting owl", kind: "owl-watch" },
+  { title: "Midnight snacks", kind: "midnight-snacks" },
 ] as const)(
   "$kind shows a moon-badged Map entry during its offer and progress",
   ({ kind, ...entry }) => {
@@ -1696,7 +1704,13 @@ describe("Fallen shooting stars with the earlier town plans", () => {
         if (!town) continue;
         const quests = planQuests(town, seed).filter(
           ({ kind }) =>
-            !["midnight-campfire", "walk-home", "bedtime-fetch", "owl-watch"].includes(kind),
+            ![
+              "midnight-campfire",
+              "walk-home",
+              "bedtime-fetch",
+              "owl-watch",
+              "midnight-snacks",
+            ].includes(kind),
         );
         expect(quests.at(-1)?.kind, town.settlementId).toBe("shooting-stars");
         previousPlans.push(quests.slice(0, -1));
@@ -1724,7 +1738,8 @@ describe("Midnight campfire", () => {
           const town = districts.owner(ox, oy);
           if (!town) continue;
           const quests = planQuests(town, seed).filter(
-            ({ kind }) => !["walk-home", "bedtime-fetch", "owl-watch"].includes(kind),
+            ({ kind }) =>
+              !["walk-home", "bedtime-fetch", "owl-watch", "midnight-snacks"].includes(kind),
           );
           const quest = required(quests.pop());
           expect(quest.kind, town.settlementId).toBe("midnight-campfire");
@@ -1816,7 +1831,7 @@ describe("Walk me home", () => {
           const town = districts.owner(ox, oy);
           if (!town) continue;
           const plans = planQuests(town, seed).filter(
-            ({ kind }) => kind !== "bedtime-fetch" && kind !== "owl-watch",
+            ({ kind }) => !["bedtime-fetch", "owl-watch", "midnight-snacks"].includes(kind),
           );
           const escort = required(plans.pop());
           expect(escort.kind, town.settlementId).toBe("walk-home");
@@ -1935,7 +1950,9 @@ describe("Bedtime fetch", () => {
         for (let ox = -5; ox <= 5; ox++) {
           const town = districts.owner(ox, oy);
           if (!town) continue;
-          const plans = planQuests(town, seed).filter(({ kind }) => kind !== "owl-watch");
+          const plans = planQuests(town, seed).filter(
+            ({ kind }) => !["owl-watch", "midnight-snacks"].includes(kind),
+          );
           const bedtime = required(plans.pop());
           expect(bedtime.kind, town.settlementId).toBe("bedtime-fetch");
           earlier.push(plans);
@@ -2038,7 +2055,7 @@ describe("Find the hooting owl", () => {
         for (let ox = -5; ox <= 5; ox++) {
           const town = districts.owner(ox, oy);
           if (!town) continue;
-          const plans = planQuests(town, seed);
+          const plans = planQuests(town, seed).filter(({ kind }) => kind !== "midnight-snacks");
           const owl = plans.at(-1)?.kind === "owl-watch" ? plans.pop() : undefined;
           earlier.push(plans);
           const taken = plans.find(({ kind }) => kind === "tree-rescue")?.pet?.tree;
@@ -2087,6 +2104,94 @@ describe("Find the hooting owl", () => {
     },
   );
 });
+
+describe("Midnight snacks", () => {
+  // Exact plan bytes from Slice 8 (7ad309a3), including every owl.
+  it.each([
+    [7, 54, "a363351618da611bd3a9c53ce7cff36b2b0b2db8ce6f62fc6231880fd374d9a2"],
+    [42, 52, "0e65a126d84265e6288e97e65ce16417c1b827479e51a5aaffabad0733b0be43"],
+    [2026, 78, "8532e83c41fa87995b205d9fbc2095a30705ba185efc6cf5b4879fd8bceb941d"],
+    [9001, 62, "26cc39dca0f775c43a0b92fad39fdfece6c9a0fbbe1a915f5b15177761ac0056"],
+  ])("seed %i fits snacks in all %i towns and preserves Slice 8", (seed, count, digest) => {
+    const generator = createGenerator(createDescriptor("regional", seed));
+    const { districts } = generator.terrain as NaturalStrategy;
+    const earlier: QuestPlan[][] = [];
+    for (let oy = -5; oy <= 5; oy++)
+      for (let ox = -5; ox <= 5; ox++) {
+        const town = districts.owner(ox, oy);
+        if (!town) continue;
+        const plans = planQuests(town, seed);
+        const snacks = required(plans.pop());
+        expect(snacks.kind, town.settlementId).toBe("midnight-snacks");
+        earlier.push(plans);
+        expectSnackSite(generator, town, snacks, plans);
+      }
+    expect(earlier).toHaveLength(count);
+    expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
+  });
+});
+
+function expectSnackSite(
+  generator: WorldGenerator,
+  town: DenseDistrictPlan,
+  snacks: QuestPlan,
+  earlier: readonly QuestPlan[],
+) {
+  const { giver, timeWindow } = snacks;
+  const { things, visitors } = step(snacks, 0);
+  const bowls = required(things);
+  const guests = required(visitors);
+  const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+  const spots = [giver, ...bowls];
+  const seats = guests.map(({ at }) => at);
+  const reserved = [
+    ...earlier.flatMap(questLocations),
+    ...earlier.map(({ giver }) => ({ wx: giver.wx - 16, wy: giver.wy + 32 })),
+    ...districtFurnishings(town),
+  ];
+  expect(timeWindow).toBe("night");
+  expect(bowls).toHaveLength(3);
+  expect(guests.map(({ species }) => species)).toEqual(["hedgehog", "fox", "raccoon"]);
+  expect(
+    town.blocks.some(
+      ({ kind, bounds }) =>
+        kind === "park" &&
+        [...spots, ...seats].every(
+          ({ wx, wy }) =>
+            wx / 16 > bounds.minX &&
+            wx / 16 < bounds.maxX &&
+            wy / 16 > bounds.minY &&
+            wy / 16 < bounds.maxY &&
+            greenSurfaceAt(town, Math.floor(wx / 16), Math.floor(wy / 16)) === RoadType.None,
+        ),
+    ),
+  ).toBe(true);
+  expect(gap(arrival, giver)).toBeLessThan(QUEST_REACH);
+  expect(earlier.flatMap(questLocations).every((at) => gap(at, arrival) > QUEST_REACH)).toBe(true);
+  const owl = earlier.find(({ pet }) => pet?.perch)?.pet;
+  if (owl) expect(gap(arrival, owl.home)).toBeGreaterThan(PLAYER_LANTERN_REACH);
+  const planting = earlier.find(({ kind }) => kind === "plant-tree")?.steps[0]?.spot;
+  for (const at of [...spots, ...seats, arrival])
+    if (planting?.who === "place")
+      expect(
+        Math.max(Math.abs(at.wx - planting.at.wx), Math.abs(at.wy - planting.at.wy)),
+      ).toBeGreaterThanOrEqual(PLANT_TREE_CLEARANCE);
+  for (const [i, at] of spots.entries()) {
+    expect(reserved.every((other) => gap(at, other) >= 48)).toBe(true);
+    expect(spots.slice(i + 1).every((other) => gap(at, other) >= 2 * QUEST_REACH)).toBe(true);
+  }
+  for (const [i, at] of seats.entries()) {
+    expect(gap(at, required(bowls[i]))).toBe(20);
+    expect(reserved.every((other) => gap(at, other) >= 48)).toBe(true);
+  }
+  expectClearWalk(generator, town, [], [...spots, ...seats, arrival]);
+  const chunk = [Math.floor(giver.wx / 256), Math.floor(giver.wy / 256)] as const;
+  expect(generator.quests?.(...chunk)).toContainEqual(snacks);
+  for (const actors of [generator.actors, generator.actorAdditions])
+    expect(actors?.(...chunk).filter((actor) => actor.featureId === giver.featureId)).toEqual([
+      giver,
+    ]);
+}
 
 describe("lighting a memorial garden's lanterns", () => {
   it("finds room on the path in all 26 gardens of 54 sampled towns", () => {
@@ -2420,6 +2525,7 @@ describe("a town's whole set of quests", () => {
               "walk-home",
               "bedtime-fetch",
               "owl-watch",
+              "midnight-snacks",
               "teddy-clinic",
               "mail-round",
               "sort-pallet",
