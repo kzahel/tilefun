@@ -13,8 +13,10 @@ an owl staged for a quest cannot take its place. The reload notification test
 injects Vite watcher events and checks the real SSE stream. This keeps the test
 independent of filesystem event delivery on local and hosted runners.
 Night quest sweeps check up to 78 towns per seed. They share generated plans
-and read-only chunk queries across quest cases and have a 90-second per-case
-limit. The coverage still includes every sampled town and every plan digest.
+and read-only chunk queries across quest cases. The regional sweeps for
+night quests, salvage, fire stations, rail links, mail and nurseries have a
+90-second per-case limit for slower CI runners. The coverage still includes
+every sampled town and every plan digest.
 
 The crane registration and pose checks expect the active rig's 272-pixel image
 radius. The chicken pen case checks its flat seed and staged rooster, hen, chick

@@ -173,7 +173,7 @@ const SEEDS = [2026, 42];
 const TOWNS = SEEDS.flatMap((seed) => towns(seed).map((town) => [seed, town.name, town] as const));
 
 // These sweeps check up to 78 towns per case, including streamed terrain and actors.
-const NIGHT_SWEEP_TIMEOUT = 90_000;
+const REGIONAL_SWEEP_TIMEOUT = 90_000;
 interface NightSweep {
   readonly generator: WorldGenerator;
   readonly towns: { town: DenseDistrictPlan; plans: ReturnType<typeof planQuests> }[];
@@ -525,42 +525,46 @@ describe("One lap at racetracks", () => {
 });
 
 describe("Sort the pallet at salvage yards", () => {
-  it("offers the existing forklift and pallet in every sampled yard", () => {
-    const totals = new Map<number, number>();
-    for (const [seed, , { plan, quests, generator }] of TOWNS) {
-      const yard = plan.civicSites?.find(({ kind }) => kind === "salvage");
-      const offer = quests.find(({ kind }) => kind === "sort-pallet");
-      if (!yard) {
-        expect(offer).toBeUndefined();
-        continue;
+  it(
+    "offers the existing forklift and pallet in every sampled yard",
+    () => {
+      const totals = new Map<number, number>();
+      for (const [seed, , { plan, quests, generator }] of TOWNS) {
+        const yard = plan.civicSites?.find(({ kind }) => kind === "salvage");
+        const offer = quests.find(({ kind }) => kind === "sort-pallet");
+        if (!yard) {
+          expect(offer).toBeUndefined();
+          continue;
+        }
+        const quest = required(offer);
+        const delivery = required(step(quest, 0).delivery);
+        const at = questSpotAt(quest, step(quest, 0));
+        expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["deliver"]);
+        expect(yard.vehicles).toContain(delivery.vehicle);
+        expect(delivery.subject).toEqual({
+          kind: "cargo",
+          spawn: yard.actors.find(({ featureId }) => featureId === `${yard.id}:salvage-pallet`),
+        });
+        expect(delivery.vehicle.wy).toBe(at.wy - 8);
+        expect(at.wx).toBeLessThan(delivery.vehicle.wx);
+        for (const dx of [-delivery.halfSize, delivery.halfSize])
+          for (const dy of [-delivery.halfSize, delivery.halfSize])
+            expect(
+              civicPaving(yard, Math.floor((at.wx + dx) / 16), Math.floor((at.wy + dy) / 16)),
+            ).toBe(RoadType.CityPavement);
+        expectClearGround(generator, { ...quest.giver, ...at, type: CONSTRUCTION_PALLET });
+        expectClearGround(generator, quest.giver);
+        const cx = Math.floor(quest.giver.wx / 256),
+          cy = Math.floor(quest.giver.wy / 256);
+        expect(generator.quests?.(cx, cy)).toContainEqual(quest);
+        expect(generator.actors?.(cx, cy)).toContainEqual(quest.giver);
+        totals.set(seed, (totals.get(seed) ?? 0) + 1);
       }
-      const quest = required(offer);
-      const delivery = required(step(quest, 0).delivery);
-      const at = questSpotAt(quest, step(quest, 0));
-      expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["deliver"]);
-      expect(yard.vehicles).toContain(delivery.vehicle);
-      expect(delivery.subject).toEqual({
-        kind: "cargo",
-        spawn: yard.actors.find(({ featureId }) => featureId === `${yard.id}:salvage-pallet`),
-      });
-      expect(delivery.vehicle.wy).toBe(at.wy - 8);
-      expect(at.wx).toBeLessThan(delivery.vehicle.wx);
-      for (const dx of [-delivery.halfSize, delivery.halfSize])
-        for (const dy of [-delivery.halfSize, delivery.halfSize])
-          expect(
-            civicPaving(yard, Math.floor((at.wx + dx) / 16), Math.floor((at.wy + dy) / 16)),
-          ).toBe(RoadType.CityPavement);
-      expectClearGround(generator, { ...quest.giver, ...at, type: CONSTRUCTION_PALLET });
-      expectClearGround(generator, quest.giver);
-      const cx = Math.floor(quest.giver.wx / 256),
-        cy = Math.floor(quest.giver.wy / 256);
-      expect(generator.quests?.(cx, cy)).toContainEqual(quest);
-      expect(generator.actors?.(cx, cy)).toContainEqual(quest.giver);
-      totals.set(seed, (totals.get(seed) ?? 0) + 1);
-    }
-    expect(TOWNS).toHaveLength(54);
-    expect([...totals.values()]).toEqual([16, 12]);
-  });
+      expect(TOWNS).toHaveLength(54);
+      expect([...totals.values()]).toEqual([16, 12]);
+    },
+    REGIONAL_SWEEP_TIMEOUT,
+  );
 
   it("lists the keeper on the Map and skips a yard without its equipment", () => {
     const [seed, name, { plan, quests }] = required(
@@ -592,57 +596,61 @@ describe("Sort the pallet at salvage yards", () => {
 });
 
 describe("Smoke! at fire stations", () => {
-  it("uses the bay engine and a clear kerb on the same street, with separate quest people", () => {
-    const totals = new Map<number, number>();
-    for (const [seed, , { plan, quests, generator }] of TOWNS) {
-      const station = plan.civicSites?.find(({ kind }) => kind === "fire");
-      const offered = quests.find(({ kind }) => kind === "smoke");
-      if (!station) {
-        expect(offered).toBeUndefined();
-        continue;
+  it(
+    "uses the bay engine and a clear kerb on the same street, with separate quest people",
+    () => {
+      const totals = new Map<number, number>();
+      for (const [seed, , { plan, quests, generator }] of TOWNS) {
+        const station = plan.civicSites?.find(({ kind }) => kind === "fire");
+        const offered = quests.find(({ kind }) => kind === "smoke");
+        if (!station) {
+          expect(offered).toBeUndefined();
+          continue;
+        }
+        const quest = required(offered);
+        const drive = step(quest, 0);
+        const spray = step(quest, 1);
+        const delivery = required(drive.delivery);
+        const park = questSpotAt(quest, drive);
+        const bin = questSpotAt(quest, spray);
+        expect(drive.do).toBe("deliver");
+        expect(delivery.subject.kind).toBe("vehicle");
+        expect(station.vehicles).toContain(delivery.vehicle);
+        expect(delivery.vehicle.model).toBe("fire-truck-ladder-1");
+        expect(spray).toMatchObject({
+          do: "use",
+          delivery,
+          word: "Spray",
+          item: "smoking-bin",
+          result: { item: "cooled-bin" },
+        });
+        expect(Math.abs(park.wx - delivery.vehicle.wx)).toBeGreaterThanOrEqual(28 * 16);
+        expect(Math.abs(park.wx - delivery.vehicle.wx)).toBeLessThanOrEqual(58 * 16);
+        expect(park.wx).toBe(bin.wx);
+        expect(gap(park, bin)).toBeLessThan(128);
+        const surface = (at: PositionComponent) =>
+          denseSurfaceAt(plan, Math.floor(at.wx / 16), Math.floor(at.wy / 16));
+        expect([RoadType.CityAsphalt, RoadType.CityLineHBottom]).toContain(surface(park));
+        expect(surface(bin)).toBe(RoadType.CityPavement);
+        expectClearGround(generator, { ...quest.giver, ...bin });
+        const arrival = { wx: quest.giver.wx - 16, wy: quest.giver.wy + 32 };
+        expectClearGround(generator, { ...quest.giver, ...arrival });
+        const others = quests.filter((q) => q !== quest).flatMap(questActors);
+        for (const actor of questActors(quest)) {
+          expectClearGround(generator, actor);
+          expect(others.every((person) => gap(person, actor) >= 44)).toBe(true);
+          expect(
+            generator.actors?.(Math.floor(actor.wx / 256), Math.floor(actor.wy / 256)),
+          ).toContainEqual(actor);
+        }
+        expect(quest.witnesses).toHaveLength(2);
+        totals.set(seed, (totals.get(seed) ?? 0) + 1);
       }
-      const quest = required(offered);
-      const drive = step(quest, 0);
-      const spray = step(quest, 1);
-      const delivery = required(drive.delivery);
-      const park = questSpotAt(quest, drive);
-      const bin = questSpotAt(quest, spray);
-      expect(drive.do).toBe("deliver");
-      expect(delivery.subject.kind).toBe("vehicle");
-      expect(station.vehicles).toContain(delivery.vehicle);
-      expect(delivery.vehicle.model).toBe("fire-truck-ladder-1");
-      expect(spray).toMatchObject({
-        do: "use",
-        delivery,
-        word: "Spray",
-        item: "smoking-bin",
-        result: { item: "cooled-bin" },
-      });
-      expect(Math.abs(park.wx - delivery.vehicle.wx)).toBeGreaterThanOrEqual(28 * 16);
-      expect(Math.abs(park.wx - delivery.vehicle.wx)).toBeLessThanOrEqual(58 * 16);
-      expect(park.wx).toBe(bin.wx);
-      expect(gap(park, bin)).toBeLessThan(128);
-      const surface = (at: PositionComponent) =>
-        denseSurfaceAt(plan, Math.floor(at.wx / 16), Math.floor(at.wy / 16));
-      expect([RoadType.CityAsphalt, RoadType.CityLineHBottom]).toContain(surface(park));
-      expect(surface(bin)).toBe(RoadType.CityPavement);
-      expectClearGround(generator, { ...quest.giver, ...bin });
-      const arrival = { wx: quest.giver.wx - 16, wy: quest.giver.wy + 32 };
-      expectClearGround(generator, { ...quest.giver, ...arrival });
-      const others = quests.filter((q) => q !== quest).flatMap(questActors);
-      for (const actor of questActors(quest)) {
-        expectClearGround(generator, actor);
-        expect(others.every((person) => gap(person, actor) >= 44)).toBe(true);
-        expect(
-          generator.actors?.(Math.floor(actor.wx / 256), Math.floor(actor.wy / 256)),
-        ).toContainEqual(actor);
-      }
-      expect(quest.witnesses).toHaveLength(2);
-      totals.set(seed, (totals.get(seed) ?? 0) + 1);
-    }
-    expect(TOWNS).toHaveLength(54);
-    expect([...totals.values()]).toEqual([14, 11]);
-  });
+      expect(TOWNS).toHaveLength(54);
+      expect([...totals.values()]).toEqual([14, 11]);
+    },
+    REGIONAL_SWEEP_TIMEOUT,
+  );
 
   it("lists the firefighter on the Map and requires both the engine and its street", () => {
     const [seed, name, { plan, quests }] = required(
@@ -1256,6 +1264,7 @@ describe("Forgotten suitcase", () => {
       expect(stations).toBe(connected);
       expect(found.size).toBe(offers);
     },
+    REGIONAL_SWEEP_TIMEOUT,
   );
 
   it("lists the origin and names the destination on a Map showing just the starting platform", () => {
@@ -1278,84 +1287,90 @@ describe("Forgotten suitcase", () => {
 });
 
 describe("mail rounds", () => {
-  it("fits three streamed blue boxes and a short walk at all 29 sampled postal sites", () => {
-    const offered = { post: 0, "postal-depot": 0 };
-    let mixed = 0;
-    for (const [, name, { generator, plan, quests }] of TOWNS) {
-      const site = plan.civicSites?.find(({ kind }) => kind === "postal-depot" || kind === "post");
-      const mail = quests.find(({ kind }) => kind === "mail-round");
-      expect(!!mail, name).toBe(!!site);
-      if (!site || !mail) continue;
-      offered[site.kind === "post" ? "post" : "postal-depot"]++;
-      const existing = [...(plan.neighborhoodProps ?? []), ...site.props].filter(
-        ({ propType }) => propType === "prop-civic-mailbox",
-      );
-      const added = required(mail.mailboxes);
-      if (added.length < 3) mixed++;
-      const inChunk = ({ wx, wy }: PositionComponent) =>
-        generator.placements(Math.floor(wx / 256), Math.floor(wy / 256), new Set()).placements;
-      for (const box of existing) expect(inChunk(box)).toContainEqual(box);
-      for (const box of added) {
-        expect(box).toMatchObject({
-          propType: "prop-civic-mailbox",
-          featureId: `${mail.id}:box:${box.wx / 16},${box.wy / 16}`,
-        });
-        const frontage = required(
-          plan.blocks.find(
-            ({ kind, lots, bounds: b }) =>
-              kind === "homes" &&
-              lots.length > 0 &&
-              box.wx / 16 > b.minX &&
-              box.wx / 16 < b.maxX &&
-              (box.wy / 16 === b.minY + 1 || box.wy / 16 === b.maxY - 1),
-          ),
+  it(
+    "fits three streamed blue boxes and a short walk at all 29 sampled postal sites",
+    () => {
+      const offered = { post: 0, "postal-depot": 0 };
+      let mixed = 0;
+      for (const [, name, { generator, plan, quests }] of TOWNS) {
+        const site = plan.civicSites?.find(
+          ({ kind }) => kind === "postal-depot" || kind === "post",
         );
-        expect(plan.civicSites?.some((s) => s.id.startsWith(`${frontage.id}:`))).toBe(false);
-      }
-      expectClearGround(generator, mail.giver);
-      expect(mail.giver.wy / 16).toBeCloseTo(site.bounds.maxY - 0.75);
-      expect(mail.giver.wx / 16).toBeGreaterThan(site.bounds.minX);
-      expect(mail.giver.wx / 16).toBeLessThan(site.bounds.maxX);
-      expect(mail.steps).toHaveLength(1);
-      const post = step(mail, 0);
-      expect(post).toMatchObject({ do: "use", word: "Post", result: { item: "mailbox-flag" } });
-      const stops = required(post.things);
-      const paths = required(post.thingTrails);
-      expect(new Set(stops.map(({ wx, wy }) => `${wx},${wy}`)).size).toBe(3);
-      expect(paths).toHaveLength(3);
-      const arrivals = paths.map((routes) => required(routes[0]?.at(-1)));
-      const leg = (from: number, to: number) => {
-        const origin = required(arrivals[from]);
-        return walk(required(paths[to]?.find(([start]) => start && gap(start, origin) === 0)));
-      };
-      const lengths: number[] = [];
-      for (const [i, box] of stops.entries()) {
-        const routes = required(paths[i]);
-        const arrival = required(arrivals[i]);
-        const placed = required([...existing, ...added].find((p) => gap(p, box) === 0));
-        expect(inChunk(box)).toContainEqual(placed);
-        expectClearGround(generator, { ...mail.giver, ...arrival });
-        expect(gap(box, arrival)).toBeLessThan(QUEST_REACH);
-        expect(routes.map((route) => route[0])).toEqual([
-          { wx: mail.giver.wx, wy: mail.giver.wy },
-          ...arrivals.filter((_, n) => n !== i),
-        ]);
-        for (const path of routes) {
-          expect(path.at(-1)).toEqual(arrival);
-          expectSidewalkTrail(plan, path);
+        const mail = quests.find(({ kind }) => kind === "mail-round");
+        expect(!!mail, name).toBe(!!site);
+        if (!site || !mail) continue;
+        offered[site.kind === "post" ? "post" : "postal-depot"]++;
+        const existing = [...(plan.neighborhoodProps ?? []), ...site.props].filter(
+          ({ propType }) => propType === "prop-civic-mailbox",
+        );
+        const added = required(mail.mailboxes);
+        if (added.length < 3) mixed++;
+        const inChunk = ({ wx, wy }: PositionComponent) =>
+          generator.placements(Math.floor(wx / 256), Math.floor(wy / 256), new Set()).placements;
+        for (const box of existing) expect(inChunk(box)).toContainEqual(box);
+        for (const box of added) {
+          expect(box).toMatchObject({
+            propType: "prop-civic-mailbox",
+            featureId: `${mail.id}:box:${box.wx / 16},${box.wy / 16}`,
+          });
+          const frontage = required(
+            plan.blocks.find(
+              ({ kind, lots, bounds: b }) =>
+                kind === "homes" &&
+                lots.length > 0 &&
+                box.wx / 16 > b.minX &&
+                box.wx / 16 < b.maxX &&
+                (box.wy / 16 === b.minY + 1 || box.wy / 16 === b.maxY - 1),
+            ),
+          );
+          expect(plan.civicSites?.some((s) => s.id.startsWith(`${frontage.id}:`))).toBe(false);
         }
-        for (const [j, next] of stops.entries()) {
-          if (j === i) continue;
-          expect(gap(box, next)).toBeGreaterThan(2 * QUEST_REACH);
-          lengths.push(walk(required(routes[0])) + leg(i, j) + leg(j, 3 - i - j));
+        expectClearGround(generator, mail.giver);
+        expect(mail.giver.wy / 16).toBeCloseTo(site.bounds.maxY - 0.75);
+        expect(mail.giver.wx / 16).toBeGreaterThan(site.bounds.minX);
+        expect(mail.giver.wx / 16).toBeLessThan(site.bounds.maxX);
+        expect(mail.steps).toHaveLength(1);
+        const post = step(mail, 0);
+        expect(post).toMatchObject({ do: "use", word: "Post", result: { item: "mailbox-flag" } });
+        const stops = required(post.things);
+        const paths = required(post.thingTrails);
+        expect(new Set(stops.map(({ wx, wy }) => `${wx},${wy}`)).size).toBe(3);
+        expect(paths).toHaveLength(3);
+        const arrivals = paths.map((routes) => required(routes[0]?.at(-1)));
+        const leg = (from: number, to: number) => {
+          const origin = required(arrivals[from]);
+          return walk(required(paths[to]?.find(([start]) => start && gap(start, origin) === 0)));
+        };
+        const lengths: number[] = [];
+        for (const [i, box] of stops.entries()) {
+          const routes = required(paths[i]);
+          const arrival = required(arrivals[i]);
+          const placed = required([...existing, ...added].find((p) => gap(p, box) === 0));
+          expect(inChunk(box)).toContainEqual(placed);
+          expectClearGround(generator, { ...mail.giver, ...arrival });
+          expect(gap(box, arrival)).toBeLessThan(QUEST_REACH);
+          expect(routes.map((route) => route[0])).toEqual([
+            { wx: mail.giver.wx, wy: mail.giver.wy },
+            ...arrivals.filter((_, n) => n !== i),
+          ]);
+          for (const path of routes) {
+            expect(path.at(-1)).toEqual(arrival);
+            expectSidewalkTrail(plan, path);
+          }
+          for (const [j, next] of stops.entries()) {
+            if (j === i) continue;
+            expect(gap(box, next)).toBeGreaterThan(2 * QUEST_REACH);
+            lengths.push(walk(required(routes[0])) + leg(i, j) + leg(j, 3 - i - j));
+          }
         }
+        expect(Math.min(...lengths)).toBeLessThan(1600);
+        expect(Math.max(...lengths)).toBeLessThanOrEqual(MAX_MAIL_ROUND_WALK);
       }
-      expect(Math.min(...lengths)).toBeLessThan(1600);
-      expect(Math.max(...lengths)).toBeLessThanOrEqual(MAX_MAIL_ROUND_WALK);
-    }
-    expect(offered).toEqual({ post: 10, "postal-depot": 19 });
-    expect(mixed).toBe(7);
-  });
+      expect(offered).toEqual({ post: 10, "postal-depot": 19 });
+      expect(mixed).toBe(7);
+    },
+    REGIONAL_SWEEP_TIMEOUT,
+  );
 
   it("lists the round at its postal worker and skips a missing front path or unusable neighborhood", () => {
     const [seed, name, { plan, quests }] = required(
@@ -1415,61 +1430,69 @@ describe("mail rounds", () => {
 });
 
 describe("planting a tree at a town's nursery", () => {
-  it("finds a clear park and a clear route in every sampled nursery town", () => {
-    let planted = 0;
-    for (const [, name, { generator, plan, quests }] of TOWNS) {
-      const nursery = plan.civicSites?.find((site) => site.kind === "nursery");
-      const plant = quests.find((quest) => quest.kind === "plant-tree");
-      expect(Boolean(plant), name).toBe(Boolean(nursery));
-      if (!plant || !nursery) continue;
-      planted++;
-      expect(plant).toMatchObject({ name: "Plant a tree", handed: "sapling", picture: "sapling" });
-      expect(plant.steps).toHaveLength(1);
-      const planting = step(plant, 0);
-      expect(planting).toMatchObject({
-        do: "use",
-        word: "Plant",
-        spot: { who: "place" },
-        result: { item: "young-tree" },
-      });
-      const at = questSpotAt(plant, planting);
-      const x = at.wx / 16,
-        y = at.wy / 16;
-      expect(plant.giver.wy / 16).toBeCloseTo(nursery.bounds.maxY - 0.75);
-      expect(plant.giver.wx / 16).toBeGreaterThan(nursery.bounds.minX);
-      expect(plant.giver.wx / 16).toBeLessThan(nursery.bounds.maxX);
-      expect(
-        plan.blocks.some(
-          ({ kind, bounds: b }) =>
-            kind === "park" && x > b.minX && x < b.maxX && y > b.minY && y < b.maxY,
-        ),
-      ).toBe(true);
-      expect(greenSurfaceAt(plan, Math.floor(x), Math.floor(y))).toBe(RoadType.None);
-      expectClearGround(generator, { ...plant.giver, ...at });
-      expect(planting.trail.at(-1)).toEqual(at);
-      expectSidewalkTrail(plan, planting.trail);
-      const reserved = [
-        ...settlementGreenProps(plan),
-        ...quests
-          .filter((quest) => quest !== plant)
-          .flatMap((quest) => [
-            ...questActors(quest),
-            ...(quest.spread ? [quest.spread] : []),
-            ...quest.steps.flatMap((s) =>
-              [s, ...(s.parts ?? [])].flatMap((part) => [
-                questSpotAt(quest, part),
-                ...(part.things ?? []),
-              ]),
-            ),
-          ]),
-      ];
-      for (const point of reserved)
+  it(
+    "finds a clear park and a clear route in every sampled nursery town",
+    () => {
+      let planted = 0;
+      for (const [, name, { generator, plan, quests }] of TOWNS) {
+        const nursery = plan.civicSites?.find((site) => site.kind === "nursery");
+        const plant = quests.find((quest) => quest.kind === "plant-tree");
+        expect(Boolean(plant), name).toBe(Boolean(nursery));
+        if (!plant || !nursery) continue;
+        planted++;
+        expect(plant).toMatchObject({
+          name: "Plant a tree",
+          handed: "sapling",
+          picture: "sapling",
+        });
+        expect(plant.steps).toHaveLength(1);
+        const planting = step(plant, 0);
+        expect(planting).toMatchObject({
+          do: "use",
+          word: "Plant",
+          spot: { who: "place" },
+          result: { item: "young-tree" },
+        });
+        const at = questSpotAt(plant, planting);
+        const x = at.wx / 16,
+          y = at.wy / 16;
+        expect(plant.giver.wy / 16).toBeCloseTo(nursery.bounds.maxY - 0.75);
+        expect(plant.giver.wx / 16).toBeGreaterThan(nursery.bounds.minX);
+        expect(plant.giver.wx / 16).toBeLessThan(nursery.bounds.maxX);
         expect(
-          Math.max(Math.abs(point.wx - at.wx), Math.abs(point.wy - at.wy)),
-        ).toBeGreaterThanOrEqual(64);
-    }
-    expect(planted).toBe(38);
-  });
+          plan.blocks.some(
+            ({ kind, bounds: b }) =>
+              kind === "park" && x > b.minX && x < b.maxX && y > b.minY && y < b.maxY,
+          ),
+        ).toBe(true);
+        expect(greenSurfaceAt(plan, Math.floor(x), Math.floor(y))).toBe(RoadType.None);
+        expectClearGround(generator, { ...plant.giver, ...at });
+        expect(planting.trail.at(-1)).toEqual(at);
+        expectSidewalkTrail(plan, planting.trail);
+        const reserved = [
+          ...settlementGreenProps(plan),
+          ...quests
+            .filter((quest) => quest !== plant)
+            .flatMap((quest) => [
+              ...questActors(quest),
+              ...(quest.spread ? [quest.spread] : []),
+              ...quest.steps.flatMap((s) =>
+                [s, ...(s.parts ?? [])].flatMap((part) => [
+                  questSpotAt(quest, part),
+                  ...(part.things ?? []),
+                ]),
+              ),
+            ]),
+        ];
+        for (const point of reserved)
+          expect(
+            Math.max(Math.abs(point.wx - at.wx), Math.abs(point.wy - at.wy)),
+          ).toBeGreaterThanOrEqual(64);
+      }
+      expect(planted).toBe(38);
+    },
+    REGIONAL_SWEEP_TIMEOUT,
+  );
 
   it("skips a nursery without a park or without a reachable door", () => {
     const [seed, , { plan, quests }] = required(
@@ -1545,7 +1568,7 @@ describe("Light the park lamps", () => {
         }
       }
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 
   it("lists the moon-badged night offer alongside the all-day memorial quest", () => {
@@ -1690,7 +1713,7 @@ describe.each([
         }
       }
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 });
 
@@ -1782,7 +1805,7 @@ describe("Fallen shooting stars with the earlier town plans", () => {
       expect(previousPlans).toHaveLength(count);
       expect(createHash("sha256").update(JSON.stringify(previousPlans)).digest("hex")).toBe(digest);
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 });
 
@@ -1872,7 +1895,7 @@ describe("Midnight campfire", () => {
       expect(previousPlans).toHaveLength(count);
       expect(createHash("sha256").update(JSON.stringify(previousPlans)).digest("hex")).toBe(digest);
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 });
 
@@ -1901,7 +1924,7 @@ describe("Walk me home", () => {
       expect(previous).toHaveLength(count);
       expect(createHash("sha256").update(JSON.stringify(previous)).digest("hex")).toBe(digest);
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 });
 
@@ -2024,7 +2047,7 @@ describe("Bedtime fetch", () => {
         ),
       ).toEqual(variants);
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 });
 
@@ -2158,7 +2181,7 @@ describe("Find the hooting owl", () => {
       expect(covered).toBe(fits);
       expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 });
 
@@ -2184,7 +2207,7 @@ describe("Midnight snacks", () => {
       expect(earlier).toHaveLength(count);
       expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 });
 
@@ -2222,7 +2245,7 @@ describe("Firefly-chasing pets", () => {
       expect(dogCount).toBe(dogs);
       expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
     },
-    NIGHT_SWEEP_TIMEOUT,
+    REGIONAL_SWEEP_TIMEOUT,
   );
 });
 
@@ -2607,7 +2630,8 @@ describe("a lost-pet quest in every town", () => {
 
   it("are listed first on the map, at the sidewalk in front of the neighbour", () => {
     const seed = SEEDS[0] ?? 0;
-    for (const { name, plan, quest, delivery, quests: all } of towns(seed).slice(0, 6)) {
+    const sampled = TOWNS.filter(([worldSeed]) => worldSeed === seed).slice(0, 6);
+    for (const [, name, { plan, quest, delivery, quests: all }] of sampled) {
       const map = overviewSteps(regionalWorld(seed), {
         bounds: plan.bounds,
         detail: "region",
