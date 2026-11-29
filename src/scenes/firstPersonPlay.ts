@@ -115,7 +115,7 @@ export function turnGuestFrames(gc: GameContext, frames: SeatFrame[], dt: number
   const control = gc.firstPerson;
   if (!control) return frames;
   for (const frame of frames) {
-    const view = gc.session.views.find((v) => v.seat === frame.seat.seat);
+    const view = gc.session.viewForSeat(frame.seat.seat);
     if (!view?.drawn3d) continue;
     const { vehicle, steering, locked } = frame.situation;
     const stick = frame.seat.input?.look?.();
@@ -371,6 +371,7 @@ export function renderFirstPerson(
     grass: gc.spriteCatalog.has("grass-blades"),
     overlays: (items) => gc.doorPresentation?.appendOverlays(items, realm),
     meshSurfaceGeometry: gc.renderer?.meshSurfaceGeometry?.bind(gc.renderer),
+    // A party view uses the primary player's cutaway so a shared room has one roof state.
     observer: (view.seat ? seatEntity(gc.session, view.seat) : undefined) ?? stateView.playerEntity,
     // Building shows the world in plain daylight, so painted colours read true.
     sky: stateView.editorEnabled ? undefined : stateView.sky.now,

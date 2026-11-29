@@ -173,12 +173,15 @@ game since 5-ii).
     a dormant guest nothing at all. After the connection drops, the device's
     next realm entry asks to seat each guest again (`DeviceSeats.reseat`); a
     guest authority refuses leaves.
-  - Split screen: [LocalPlayers](../src/client/LocalPlayers.ts) joins guests
+  - Local layouts: [LocalPlayers](../src/client/LocalPlayers.ts) joins guests
     from a pad or the second keyboard scheme and leaves them from the world
-    menu. [SeatViews](../src/session/SeatViews.ts) gives each seat a view, and a
-    guest's camera follows its controlled body
-    ([SeatFocus](../src/session/SeatFocus.ts)). Each guest view's visible
-    range goes in its envelope. A guest's place controls
+    menu. [SeatViews](../src/session/SeatViews.ts) retains each seat's personal
+    camera and selects the party camera for shared play. The play loop advances
+    each active view once and sends its range to the seats using it. The
+    connection uses the same range reporter for play, the editor and realm
+    arrival, with seat envelopes applied at delivery. The server combines those
+    view ranges with separate residency tickets near each simulated player.
+    A guest's place controls
     ([GuestPlaces](../src/client/GuestPlaces.ts)) read the same vehicle and
     door choices as seat 0's ([PlacePrompts](../src/ui/PlacePrompts.ts)) for
     its own body and send its requests in its envelope

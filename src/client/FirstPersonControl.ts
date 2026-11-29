@@ -118,7 +118,7 @@ export class FirstPersonControl {
   private readonly lastManualLook = new WeakMap<View, number>();
   /** The device's views as last laid out. */
   private views: View[] = [];
-  /** Seat 0's view, once the device has laid its views out. */
+  /** The display used by the primary controls, personal or shared. */
   private host: View | undefined;
   /** Returned as seat 0's look while its view is not in first person. */
   private readonly idle: FirstPersonLook = { yaw: NORTH_YAW, pitch: 0 };
@@ -246,8 +246,11 @@ export class FirstPersonControl {
    * interest to the chosen view distance.
    */
   sync(views: readonly View[], seats: ReadonlySet<number>): void {
+    const previous = this.host;
     this.views = [...views];
-    this.host = views.find((view) => view.seat === 0) ?? this.host;
+    const next = views.find((view) => view.seat === 0 || view.subject.kind === "party");
+    if (previous?.look && next?.subject.kind === "party") this.hide(previous);
+    this.host = next;
     for (const seat of [...this.chosen.keys()])
       if (seat !== 0 && !seats.has(seat)) this.setSeat(seat, false);
     for (const view of [...this.scenes.keys()]) if (!views.includes(view)) this.release(view);
@@ -255,19 +258,21 @@ export class FirstPersonControl {
   }
 
   private apply(view: View): void {
-    const heading = view.sharedScreen ? undefined : this.heading(view.seat);
-    if (heading === undefined) {
-      if (view.sharedScreen && view.look && document.pointerLockElement === this.canvas())
-        document.exitPointerLock();
+    const seat = view.seat;
+    const heading = seat === undefined ? undefined : this.heading(seat);
+    if (seat === undefined || heading === undefined) {
       view.look = null;
       // A top-down view may keep drawing in the same scene.
       view.drawn3d = false;
     } else if (!view.look) view.look = { yaw: heading, pitch: 0 };
     // A guest's view is made again after leaving play: it resumes this heading.
-    else if (this.chosen.has(view.seat)) this.chosen.set(view.seat, view.look.yaw);
+    else if (this.chosen.has(seat)) this.chosen.set(seat, view.look.yaw);
     // A headset's hold shows the seat's own eyes, whatever the seat chose.
     const third =
-      !!view.look && this.behind.has(view.seat) && !(view.seat === 0 && this.held !== undefined);
+      seat !== undefined &&
+      !!view.look &&
+      this.behind.has(seat) &&
+      !(seat === 0 && this.held !== undefined);
     if (third !== view.thirdPerson) {
       view.thirdPerson = third;
       if (view.look) view.look.pitch = this.pitch(view, view.look.pitch);

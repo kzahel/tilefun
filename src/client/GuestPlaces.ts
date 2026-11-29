@@ -25,7 +25,10 @@ import type { SleepPresentation } from "./SleepPresentation.js";
 
 /** Client state guests' place controls read (seat 0's place controls host). */
 export interface GuestPlacesHost {
-  readonly session: Pick<DeviceSession, "seats" | "replica" | "prediction" | "views">;
+  readonly session: Pick<
+    DeviceSession,
+    "seats" | "replica" | "prediction" | "views" | "viewForSeat"
+  >;
   readonly canvas: HTMLCanvasElement;
   readonly doorPresentation: Pick<DoorPresentation, "busy" | "begin" | "cancel">;
   readonly sleepPresentation?: Pick<SleepPresentation, "busy">;
@@ -319,13 +322,15 @@ export class GuestPlaces {
   }
 
   update(dt: number, ready: boolean): void {
-    const { seats, views } = this.host.session;
-    const shared = views[0]?.sharedScreen ? views[0].region : undefined;
+    const { session } = this.host;
+    const { seats } = session;
     const guests = seats.list().filter(({ seat }) => seat !== 0);
     for (const [index, { seat }] of guests.entries()) {
-      const region = shared
-        ? sharedGuestRegion(shared, index, guests.length)
-        : views.find((view) => view.seat === seat)?.region;
+      const view = session.viewForSeat(seat);
+      const region =
+        view?.subject.kind === "party"
+          ? sharedGuestRegion(view.region, index, guests.length)
+          : view?.region;
       this.places.get(seat)?.update(dt, ready, region);
     }
   }

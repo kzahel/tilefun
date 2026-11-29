@@ -9,6 +9,10 @@ type Session = Pick<DeviceSession, "replica" | "prediction">;
  * it controls (its vehicle or mount, else itself), as the predictor does.
  */
 function controlledBodyId(session: Session, seat: number): number | undefined {
+  if (seat === 0) {
+    const player = session.replica.playerEntity;
+    return player.id === -1 ? undefined : (player.parentId ?? player.id);
+  }
   const id = session.replica.seats.entities.get(seat);
   if (id === undefined) return undefined;
   const own = session.replica.serverEntities.find((e) => e.id === id);
@@ -23,19 +27,26 @@ export function seatEntity(session: Session, seat: number): Entity | undefined {
   return id === undefined ? undefined : replica.entities.find((e) => e.id === id);
 }
 
-/** A guest's controlled body at the latest predicted tick (fixed-step camera follow),
+/** A seat's controlled body at the latest predicted tick (fixed-step camera follow),
  * or its replica pose where the predictor does not publish it. */
 export function seatBody(session: Session, seat: number): Entity | undefined {
   const id = controlledBodyId(session, seat);
   if (id === undefined) return undefined;
   return (
-    session.prediction?.publishedBody(id).body ?? session.replica.entities.find((e) => e.id === id)
+    session.prediction?.publishedBody(id).body ??
+    (seat === 0 && session.replica.playerEntity.id === id
+      ? session.replica.playerEntity
+      : undefined) ??
+    session.replica.entities.find((e) => e.id === id)
   );
 }
 
-/** A guest's controlled body as presented this display frame (inside the replica's
+/** A seat's controlled body as presented this display frame (inside the replica's
  * presentation, the predicted and eased pose). */
 export function presentedSeatBody(session: Session, seat: number): Entity | undefined {
   const id = controlledBodyId(session, seat);
-  return id === undefined ? undefined : session.replica.entities.find((e) => e.id === id);
+  if (id === undefined) return undefined;
+  const { replica } = session;
+  if (seat === 0 && replica.playerEntity.id === id) return replica.presentedPlayerEntity;
+  return replica.entities.find((e) => e.id === id);
 }

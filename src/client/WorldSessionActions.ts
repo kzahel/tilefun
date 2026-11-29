@@ -3,6 +3,7 @@ import type { SceneManager } from "../core/SceneManager.js";
 import type { GenerationRequest } from "../generation/GenerationDescriptor.js";
 import type { WorldType } from "../persistence/WorldRegistry.js";
 import { MenuScene } from "../scenes/MenuScene.js";
+import type { ClientSeat } from "../session/ClientSeat.js";
 import type { View } from "../session/View.js";
 import type { Arrival, ClientMessage } from "../shared/protocol.js";
 import type { RequestMessage, RequestResponse } from "../shared/requests.js";
@@ -11,6 +12,7 @@ import type { IClientTransport } from "../transport/Transport.js";
 import type { MainMenu } from "../ui/MainMenu.js";
 import { ProfilePicker } from "../ui/ProfilePicker.js";
 import { requestSessionNavigation } from "../ui/sessionNavigation.js";
+import type { ChunkRange } from "../world/ChunkManager.js";
 import type { RemoteStateView } from "./ClientStateView.js";
 import type { GameClientOptions } from "./GameClient.js";
 
@@ -19,8 +21,9 @@ type ProfileStore = NonNullable<GameClientOptions["profileStore"]>;
 /** Client state that world and session operations read lazily. */
 export interface WorldSessionHost {
   readonly transport: IClientTransport;
-  /** Seat 0's view: what it needs streamed (its rectangle, or a 3D view's radius). */
+  /** View and recipient for bootstrap and the editor. Play supplies its layout ranges. */
   readonly view: Pick<View, "interestRange">;
+  readonly seat: ClientSeat;
   readonly scenes: SceneManager;
   readonly mainMenu: MainMenu;
   readonly stateView: RemoteStateView;
@@ -41,7 +44,7 @@ export interface WorldSessionHost {
 export class WorldSessionActions {
   /** Guard to prevent concurrent toggleMenu() calls from pushing duplicate MenuScenes. */
   private menuOpening = false;
-  private lastVisibleRangeKey: string | null = null;
+  private visibleRangeKeys = new WeakMap<ClientSeat, string>();
   /** Last debug flag key sent to server. */
   private lastDebugStateKey: string | null = null;
   /** Explorer handoff target from the page URL, read when the menu is bound. */
@@ -84,19 +87,17 @@ export class WorldSessionActions {
     this.host.transport.send({ type: "flush" });
   }
 
-  /** Send current visible chunk range to server when changed. */
-  sendVisibleRange(force = false): void {
-    const range = this.host.view.interestRange();
+  /** Send a seat's latest visible range. Realm entry invalidates the prior deliveries. */
+  sendVisibleRange(force = false, delivery?: { seat: ClientSeat; range: ChunkRange }): void {
+    if (force) this.visibleRangeKeys = new WeakMap();
+    const { seat, range } = delivery ?? {
+      seat: this.host.seat,
+      range: this.host.view.interestRange(),
+    };
     const key = `${range.minCx},${range.minCy},${range.maxCx},${range.maxCy}`;
-    if (!force && key === this.lastVisibleRangeKey) return;
-    this.lastVisibleRangeKey = key;
-    this.host.transport.send({
-      type: "visible-range",
-      minCx: range.minCx,
-      minCy: range.minCy,
-      maxCx: range.maxCx,
-      maxCy: range.maxCy,
-    });
+    if (key === this.visibleRangeKeys.get(seat)) return;
+    this.visibleRangeKeys.set(seat, key);
+    this.host.transport.send(seat.address({ type: "visible-range", ...range }));
   }
 
   /** Send debug flags to server when changed. */

@@ -25,6 +25,7 @@ import type { OverlayDraw } from "../rendering/OverlayFrame.js";
 import type { RenderResources } from "../rendering/RenderFrame.js";
 import type { SceneFrame } from "../rendering/SceneFrame.js";
 import type { View3dHost } from "../rendering/View3dHost.js";
+import type { ClientSeat } from "../session/ClientSeat.js";
 import type { DeviceSession } from "../session/DeviceSession.js";
 import type { View } from "../session/View.js";
 import type { Movement } from "../shared/Movement.js";
@@ -33,6 +34,7 @@ import type { CarDrivingStyle } from "../traffic/CarControls.js";
 import type { IClientTransport } from "../transport/Transport.js";
 import type { ChatHUD } from "../ui/ChatHUD.js";
 import type { MainMenu } from "../ui/MainMenu.js";
+import type { ChunkRange } from "../world/ChunkManager.js";
 import type { SceneManager } from "./SceneManager.js";
 import type { Time } from "./Time.js";
 
@@ -65,8 +67,8 @@ export interface GameContext {
   readonly renderer: RenderResources;
   /** Overlay items on the UI canvas above every view (see RenderHost.drawUiOverlay). */
   drawUiOverlay?(items: readonly OverlayDraw[]): void;
-  /** The device session (replica, prediction, shared presentation) and seat 0's
-   * view; `camera`, `stateView` and `sceneFrame` are seat-0 shortcuts onto them. */
+  /** Device replica, prediction and presentation. `view` is the display used by
+   * the page's touch, mouse and debug controls. */
   readonly session: DeviceSession;
   readonly view: View;
   readonly sceneFrame: SceneFrame;
@@ -113,7 +115,7 @@ export interface GameContext {
   sendRequest<R extends RequestMessage>(msg: R): Promise<RequestResponse<R>>;
   /** A fresh request id for `sendRequest`. */
   takeRequestId(): number;
-  sendVisibleRange(force?: boolean): void;
+  sendVisibleRange(force?: boolean, delivery?: { seat: ClientSeat; range: ChunkRange }): void;
   sendDebugState(paused: boolean, force?: boolean): void;
 }
 

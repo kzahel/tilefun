@@ -136,7 +136,9 @@ or credentials in this repository.
     for one top-down view. Players can spread out across the playable area,
     leaving a small border and room for the HUD. Wider windows give the party
     more room side to side. Walkers and drivers can move along the edge or
-    back toward the group.
+    back toward the group. Small moves and ordinary jumps leave the camera
+    steady when both players fit comfortably. It pulls back to fit the party
+    and eases in as players come together.
     **Use split screen** restores independent views. [Shared screen](../tactical/262-leashed-shared-screen.md).
     A shared-screen player who touches nothing for a minute follows the nearest
     active player like an NPC companion (`IdleFollow`), tagged

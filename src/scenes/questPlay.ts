@@ -347,12 +347,9 @@ class QuestPlay {
 
   private nearSeat(gc: GameContext, at: PositionComponent): boolean {
     const near = (p: PositionComponent | undefined) => !!p && gap(p, at) <= RETRY_HEARING_RANGE;
-    return (
-      near(gc.stateView.playerEntity.position) ||
-      gc.session.views.some(
-        ({ seat }) => seat !== 0 && near(presentedSeatBody(gc.session, seat)?.position),
-      )
-    );
+    return gc.session.seats
+      .list()
+      .some(({ seat }) => near(presentedSeatBody(gc.session, seat)?.position));
   }
 
   private stepStarted(gc: GameContext, quest: QuestView, before: number): void {
@@ -473,12 +470,9 @@ class QuestPlay {
     // toward what is out of view are placed through the view's own camera.
     const screen = markerScreen(view);
     if (screen) {
-      const body =
-        view.seat === 0 ? stateView.presentedPlayerEntity : presentedSeatBody(session, view.seat);
-      const viewer =
-        body && body.id !== -1 && !view.sharedScreen
-          ? body.position
-          : { wx: view.camera.x, wy: view.camera.y };
+      const seat = view.seat;
+      const body = seat === undefined ? undefined : presentedSeatBody(session, seat);
+      const viewer = body?.position ?? { wx: view.camera.x, wy: view.camera.y };
       drawQuestEdgeMarkers(
         ctx,
         collectQuestMarkers(screen, quests, stateView.entities, viewer, alpha, thanked),

@@ -20,6 +20,7 @@ import type { SeatSample } from "../input/SeatComposer.js";
 import { neutralSample, type SeatInput } from "../input/SeatInput.js";
 import { Camera } from "../rendering/Camera.js";
 import { ZOOM_PRESETS } from "../rendering/PresentationSettings.js";
+import type { ClientSeat } from "../session/ClientSeat.js";
 import type { Requester } from "../session/DeviceSeats.js";
 import { DeviceSession } from "../session/DeviceSession.js";
 import { followSeat, View } from "../session/View.js";
@@ -27,6 +28,7 @@ import { quantizeAxis } from "../shared/binaryCodec.js";
 import type { ClientMessage } from "../shared/protocol.js";
 import { createVehicle } from "../traffic/Vehicle.js";
 import type { IClientTransport } from "../transport/Transport.js";
+import type { ChunkRange } from "../world/ChunkManager.js";
 import { PlayScene } from "./PlayScene.js";
 
 const DT = 1 / 60;
@@ -166,7 +168,10 @@ function playHarness(options: HarnessOptions = {}) {
     profile: null,
     debugEnabled: false,
     editorButton: null,
-    sendVisibleRange: () => visibleRanges.push(1),
+    sendVisibleRange: (_: boolean, delivery: { seat: ClientSeat; range: ChunkRange }) => {
+      if (delivery.seat === session.seats.host) visibleRanges.push(1);
+      else transport.send(delivery.seat.address({ type: "visible-range", ...delivery.range }));
+    },
     sendDebugState: (paused: boolean) => debugStates.push(paused),
   } as unknown as GameContext;
 
@@ -955,7 +960,7 @@ describe("split screen on the play path (226 slice 5-ii-a)", () => {
     await seatGuest(h);
     const guest = (h.view.serverEntities as Entity[])[1] as Entity;
     h.view.entities = [h.player, guest];
-    const guestView = new View(followSeat({ seat: 1 }), undefined, 1);
+    const guestView = new View(followSeat({ seat: 1 }), undefined, { kind: "seat", seat: 1 });
     guestView.setRegion({ x: 400, y: 0, width: 400, height: 600 });
     h.gc.session.views.push(guestView);
     return { ...h, guestView };

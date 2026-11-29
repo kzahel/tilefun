@@ -67,5 +67,7 @@ export function questWorldFrame(
 /** Where a view's player stands, for which way trails and marks lead; a shared
  * screen has none of its own, so its centre stands in. */
 function questViewer({ observer }: Play3dSource, view: View) {
-  return (!view.sharedScreen && observer?.position) || { wx: view.camera.x, wy: view.camera.y };
+  return (
+    (view.subject.kind === "seat" && observer?.position) || { wx: view.camera.x, wy: view.camera.y }
+  );
 }

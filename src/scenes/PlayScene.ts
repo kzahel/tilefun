@@ -26,7 +26,7 @@ import {
   drawTapDestination,
   drawViewOverlays,
   endViewTick,
-  followGuestViews,
+  followPlayViews,
   GuestFeedback,
   presentViews,
   restoreViews,
@@ -203,9 +203,10 @@ export class PlayScene implements GameScene {
       this.particles.clear();
       this.effectsRealmId = gc.realmId;
     }
-    // One view per seat (226); each camera saves its pose for render interpolation.
-    beginViewTick(gc);
-    this.sharedScreen = gc.view.sharedScreen ? sharedScreenSpan(gc.camera) : undefined;
+    // Layout chooses the cameras and whether this device applies shared-play rules.
+    const views = beginViewTick(gc);
+    const party = views.find((view) => view.subject.kind === "party");
+    this.sharedScreen = party && sharedScreenSpan(party.camera);
     if (gc.debugPanel.consumeBaseModeChange() || gc.debugPanel.consumeConvexChange()) {
       gc.transport.send({ type: "invalidate-all-chunks" });
     }
@@ -288,7 +289,7 @@ export class PlayScene implements GameScene {
       },
       ...turnGuestFrames(gc, seats.guestFrames(gc.stateView, inputLocked), dt),
     ];
-    gc.session.steerIdleSeats(frames, gc.view.sharedScreen, dt);
+    gc.session.steerIdleSeats(frames, !!party, dt);
     const tick = composeDeviceTick(frames, seq, dt, excavatorMovement);
     for (const message of tick.before) gc.transport.send(message);
     if (inputLocked) gc.audioManager.stopHorns();
@@ -324,18 +325,7 @@ export class PlayScene implements GameScene {
     // Store the tick (locked seats still) and predict it; a held device stays put.
     if (!held) gc.session.predict(seq, tick.host.movement, 1 / 60, tick.coSeats, this.sharedScreen);
 
-    // Camera follows the predicted player (placeholder id -1 is skipped, so a
-    // pending camera.requestSnap() waits for the first real position).
-    gc.view.policy.tick(gc.camera, gc.session);
-    followGuestViews(gc);
-    if (!gc.view.sharedScreen && gc.debugPanel.observer && gc.camera.zoom !== 1) {
-      const savedZoom = gc.camera.zoom;
-      gc.camera.zoom = 1;
-      gc.sendVisibleRange();
-      gc.camera.zoom = savedZoom;
-    } else {
-      gc.sendVisibleRange();
-    }
+    followPlayViews(gc);
 
     // Gem pickup sound; guests' hits and gems sound too (heard at seat 0).
     const gems = gc.stateView.gemsCollected;

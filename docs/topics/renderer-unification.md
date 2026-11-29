@@ -46,10 +46,15 @@ scorecard and decision gates. [Rendering architecture](rendering-architecture.md
 still owns backend boundaries and resource lifetimes. The plan and its slices are
 in [248](../tactical/248-renderer-unification.md).
 
-[262](../tactical/262-leashed-shared-screen.md) adds a shared top-down camera
-policy to the existing host view. It frames the projected poses of two to four
-local seats using the same scene as solo play, and reports its visible chunk
-range for the party. Split screen retains one view per seat.
+[262](../tactical/262-leashed-shared-screen.md) introduced the shared top-down
+camera. `SeatViews` now gives it a party view with its own camera and observer
+state. Personal views and their look preferences survive switches between
+split and shared play. The party camera follows the players' ground motion
+with a central area where small movements leave the camera still. It uses the
+displayed bounds of jumping players and large vehicles to keep them in frame,
+pulls back promptly, and eases in again as room allows. Beyond the zoom limit,
+the primary player is the regrouping anchor and edge markers show where to go.
+All layouts draw through the same scene.
 
 Gameplay uses the available 3D model by default for each asset. New standing
 appearances are registered once by sprite identity for NPCs and player skins.

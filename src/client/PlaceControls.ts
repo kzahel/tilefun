@@ -6,7 +6,6 @@ import { NO_INSET, pageInset } from "../input/ViewRect.js";
 import type { InventoryRequest } from "../inventory/Inventory.js";
 import type { QuestRequest } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
-import type { DeviceSession } from "../session/DeviceSession.js";
 import type { SleepRequest } from "../sky/BedSleep.js";
 import type { CarDrivingStyle } from "../traffic/CarControls.js";
 import { DoorControl } from "../ui/DoorControl.js";
@@ -16,7 +15,7 @@ import { type DoorRequest, type VehicleRequest, worldInteraction } from "../ui/P
 import { VehicleControl } from "../ui/VehicleControl.js";
 import type { RemoteStateView } from "./ClientStateView.js";
 import type { DoorPresentation } from "./DoorPresentation.js";
-import { GuestPlaces } from "./GuestPlaces.js";
+import { GuestPlaces, type GuestPlacesHost } from "./GuestPlaces.js";
 import type { SleepPresentation } from "./SleepPresentation.js";
 
 /** Client state the place controls read lazily (getters on the client). */
@@ -25,7 +24,7 @@ export interface PlaceControlsHost {
   readonly doorPresentation: DoorPresentation;
   readonly sleepPresentation?: Pick<SleepPresentation, "busy">;
   /** The device's seats and views (226): guests' controls, seat 0's region. */
-  readonly session: Pick<DeviceSession, "seats" | "views" | "replica" | "prediction">;
+  readonly session: GuestPlacesHost["session"];
   readonly canvas: HTMLCanvasElement;
   /** The play scene is on top; E/F and vehicle prompts act only in play. */
   readonly playing: boolean;
@@ -191,8 +190,8 @@ export class PlaceControls {
 
   /** In split screen seat 0's page controls move inside its view's region. */
   private placeInHostView(): void {
-    const { views } = this.host.session;
-    const own = views.length > 1 ? views.find((view) => view.seat === 0) : undefined;
+    const { session } = this.host;
+    const own = session.views.length > 1 ? session.viewForSeat(session.seats.host.seat) : undefined;
     const page = () => document.documentElement;
     const inset = own
       ? pageInset(this.host.canvas, own.region, {

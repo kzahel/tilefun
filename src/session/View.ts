@@ -13,8 +13,7 @@ import type { DeviceSession } from "./DeviceSession.js";
 import { presentedSeatBody, seatBody, seatEntity } from "./SeatFocus.js";
 import { seatEye, seatFocus, type ViewEye } from "./ViewEye.js";
 
-/** How a view frames its device's world (226): follow one seat, frame a group
- * (later), or a fixed camera for labs. */
+/** How a view frames its device's world: follow a seat or party, or hold a fixed lab frame. */
 export interface CameraPolicy {
   /** Placed before the step's input (a fixed frame) rather than after the seat's
    * predicted step (following). */
@@ -23,6 +22,8 @@ export interface CameraPolicy {
   tick(camera: Camera, session: DeviceSession): void;
   /** Display frame: place the interpolated camera until `restoreActual()`. */
   present(camera: Camera, session: DeviceSession, alpha: number): void;
+  /** Forget framing history when a view is activated or changes realms. */
+  reset?(): void;
   /** The same framing for another seat's view (split screen). */
   forSeat?(seat: number): CameraPolicy;
   /** A 3D eye for this framing (249), inside the replica's presentation: the seat's
@@ -149,22 +150,20 @@ export function fixedCamera(
   };
 }
 
+export type ViewSubject = { kind: "seat"; seat: number } | { kind: "party" };
+
 /**
  * One screen region of a device session (226): its camera and camera policy,
- * its region of the render host's canvas, the seat it frames and observer-local
+ * its region of the render host's canvas, its subject, and observer-local
  * presentation (slab fades).
  */
 export class View {
   readonly pedestrianGait = new PedestrianGait();
-  /** One top-down view for the entire local party. */
-  sharedScreen = false;
   region: RenderRegion = { x: 0, y: 0, width: 1, height: 1 };
   /** Observer-local slab fades (used by the unified deck presentation). */
   readonly fades: SurfaceFades = new Map();
   /** Zoom relative to the page's chosen zoom (split layouts zoom out). */
   zoomScale = 1;
-  /** The visible range last sent for a guest's view (cleared on a world change). */
-  rangeKey: string | undefined;
   /** First person (249): the seat's look while this view shows its player's eye in
    * the 3D scene; null for the fixed top-down view. */
   look: FirstPersonLook | null = null;
@@ -189,11 +188,19 @@ export class View {
   interestRadius: number | undefined;
 
   constructor(
-    public policy: CameraPolicy,
+    readonly policy: CameraPolicy,
     readonly camera = new Camera(),
-    /** The seat whose player this view frames: cutaways, markers and HUD. */
-    readonly seat = 0,
+    readonly subject: ViewSubject = { kind: "seat", seat: 0 },
   ) {}
+
+  get seat(): number | undefined {
+    return this.subject.kind === "seat" ? this.subject.seat : undefined;
+  }
+
+  resetCamera(): void {
+    this.policy.reset?.();
+    this.camera.requestSnap();
+  }
 
   /** The chunks this view needs streamed: what it can show. */
   interestRange(): { minCx: number; minCy: number; maxCx: number; maxCy: number } {

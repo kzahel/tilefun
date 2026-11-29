@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RemoteStateView } from "../client/ClientStateView.js";
+import { WorldSessionActions, type WorldSessionHost } from "../client/WorldSessionActions.js";
 import type { GameContext } from "../core/GameScene.js";
 import { createPlayer } from "../entities/Player.js";
 import { Camera } from "../rendering/Camera.js";
@@ -12,7 +13,7 @@ import {
   drawTapDestination,
   drawViewOverlays,
   endViewTick,
-  followGuestViews,
+  followPlayViews,
   GuestFeedback,
   inHostView,
   JOIN_HINT,
@@ -85,22 +86,33 @@ async function playing() {
   const session = new DeviceSession(replica as unknown as RemoteStateView, { view });
   await session.seats.join(requester, 1, 1, noInput);
   const sent: ClientMessage[] = [];
+  const transport = { send: (message: ClientMessage) => sent.push(message) };
+  const rangeReporter = new WorldSessionActions({
+    view,
+    seat: session.seats.host,
+    transport,
+  } as unknown as WorldSessionHost);
   const recording = recordingContext();
   const gc = {
     canvas: { width: 1280, height: 800 },
     ctx: recording.ctx,
-    camera,
-    view,
+    get camera() {
+      return (session.viewForSeat(0) ?? view).camera;
+    },
+    get view() {
+      return session.viewForSeat(0) ?? view;
+    },
     session,
     stateView: replica,
     debugPanel: { zoom: 1 },
-    transport: { send: (message: ClientMessage) => sent.push(message) },
+    transport,
+    sendVisibleRange: rangeReporter.sendVisibleRange.bind(rangeReporter),
     gemSpriteCanvas: null,
     touchJoystick: { region: null },
     touchButtons: { region: null },
     touchPinch: { region: null },
   } as unknown as GameContext;
-  return { gc, session, sent, syncs, recording, replica };
+  return { gc, session, sent, syncs, recording, replica, rangeReporter };
 }
 
 describe("play's split-screen views (226)", () => {
@@ -158,36 +170,73 @@ describe("play's split-screen views (226)", () => {
     );
   });
 
-  it("guests' cameras follow their seat and send its range in their envelope when it changes", async () => {
-    const { gc, session, sent, replica } = await playing();
-    beginViewTick(gc);
-    followGuestViews(gc);
-    const guest = session.views[1] as View;
+  it("publishes each personal range, and replaces both with the party view's range", async () => {
+    const { gc, session, sent, replica, rangeReporter } = await playing();
+    const [host, guest] = beginViewTick(gc) as [View, View];
+    followPlayViews(gc);
     expect([guest.camera.x, guest.camera.y]).toEqual([400, 100]);
-    const range = guest.camera.getVisibleChunkRange();
-    expect(sent).toEqual([{ type: "seat", seat: 1, message: { type: "visible-range", ...range } }]);
-    followGuestViews(gc);
-    expect(sent).toHaveLength(1);
-    session.clearPresentation(); // a world change: the range goes again
-    followGuestViews(gc);
-    expect(sent).toHaveLength(2);
-    // After a party trip the guest's view lands on its body in one tick (no sweep
-    // across the map) and sends one range.
+    const hostRange = { type: "visible-range", ...host.interestRange() };
+    const guestRange = { type: "visible-range", ...guest.interestRange() };
+    expect(sent.splice(0)).toEqual([hostRange, { type: "seat", seat: 1, message: guestRange }]);
+    followPlayViews(gc);
+    expect(sent).toHaveLength(0);
+
+    session.sharedScreen = true;
+    const [party] = beginViewTick(gc) as [View];
+    followPlayViews(gc);
+    const sharedRange = { type: "visible-range", ...party.interestRange() };
+    expect(sent.splice(0)).toEqual([sharedRange, { type: "seat", seat: 1, message: sharedRange }]);
+    session.sharedScreen = false;
+    expect(beginViewTick(gc)).toEqual([host, guest]);
+    followPlayViews(gc);
+    expect(sent.splice(0)).toEqual([hostRange, { type: "seat", seat: 1, message: guestRange }]);
+
+    // A realm entry bootstraps the primary range, then sends the guest range again.
     session.clearPresentation();
+    rangeReporter.sendVisibleRange(true);
+    followPlayViews(gc);
+    expect(sent.splice(0)).toEqual([hostRange, { type: "seat", seat: 1, message: guestRange }]);
+
+    // A guest snaps to the new body after travel, but never publishes an unplaced camera.
     const guestEntity = replica.serverEntities[1] as { position: { wx: number; wy: number } };
-    guestEntity.position = { wx: 9_000, wy: 7_000 };
-    followGuestViews(gc);
-    expect([guest.camera.x, guest.camera.y]).toEqual([9_000, 7_000]);
-    expect(sent).toHaveLength(3);
-    followGuestViews(gc);
-    expect(sent).toHaveLength(3);
-    guestEntity.position = { wx: 400, wy: 100 };
-    // A guest not yet streamed (or in no frame) sends no range around the origin.
     session.clearPresentation();
+    guestEntity.position = { wx: 9_000, wy: 7_000 };
+    followPlayViews(gc);
+    expect([guest.camera.x, guest.camera.y]).toEqual([9_000, 7_000]);
+    expect(sent.splice(0)).toHaveLength(1);
     replica.seats.entities.delete(1);
-    followGuestViews(gc);
-    expect(sent).toHaveLength(3);
-    expect(session.views[0]?.camera.x).toBe(0); // seat 0's camera is the play scene's
+    followPlayViews(gc);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("keeps the party camera steady through either player's jump when both fit", async () => {
+    const { gc, session, replica } = await playing();
+    session.sharedScreen = true;
+    const [first, second] = replica.entities;
+    if (!first || !second) throw new Error("Missing party");
+    second.position = { wx: 200, wy: 100 };
+    const [party] = beginViewTick(gc) as [View];
+    followPlayViews(gc);
+    const framing = [party.camera.x, party.camera.y, party.camera.zoom];
+
+    for (const jumper of [first, second]) {
+      jumper.wz = jumper.jumpZ = 24;
+      jumper.prevWz = jumper.prevJumpZ = 0;
+      beginViewTick(gc);
+      followPlayViews(gc);
+      for (const alpha of [0, 0.5, 1]) {
+        presentViews(gc, alpha);
+        expect([party.camera.x, party.camera.y, party.camera.zoom]).toEqual(framing);
+        restoreViews(gc);
+      }
+      jumper.wz = jumper.jumpZ = 0;
+      beginViewTick(gc);
+      followPlayViews(gc);
+    }
+    second.position = { wx: 205, wy: 100 };
+    beginViewTick(gc);
+    followPlayViews(gc);
+    expect([party.camera.x, party.camera.y, party.camera.zoom]).toEqual(framing);
   });
 
   it("a guest's hit shakes its own view and sounds, as its gems do", async () => {
@@ -214,13 +263,13 @@ describe("play's split-screen views (226)", () => {
   it("every view saves its pose each tick and is presented, then restored, each frame", async () => {
     const { gc, session, replica } = await playing();
     beginViewTick(gc);
-    followGuestViews(gc);
+    followPlayViews(gc);
     const guest = session.views[1] as View;
     guest.camera.snapTo(380, 100);
     guest.camera.x = 384; // moved since the last saved pose
     beginViewTick(gc);
     expect([guest.camera.prevX, guest.camera.prevY]).toEqual([384, 100]);
-    followGuestViews(gc); // eases toward the guest at (400, 100)
+    followPlayViews(gc); // eases toward the guest at (400, 100)
     const ticked = guest.camera.x;
     expect(ticked).toBeGreaterThan(380);
     // Presentation moves toward the presented pose; every view is restored after.
@@ -240,7 +289,7 @@ describe("play's split-screen views (226)", () => {
     syncs.set(1, { gemsCollected: 7, invincibilityTimer: 0 });
     beginViewTick(gc);
     gc.camera.snapTo(100, 100);
-    followGuestViews(gc);
+    followPlayViews(gc);
     drawViewOverlays(gc, 1);
     const names = recording.texts.map((t) => t.text);
     expect(names.filter((n) => n === "Host")).toHaveLength(1); // in the guest's view
@@ -325,7 +374,7 @@ describe("play's split-screen views (226)", () => {
     const { gc, session, recording } = await playing();
     beginViewTick(gc);
     gc.camera.snapTo(100, 100);
-    followGuestViews(gc);
+    followPlayViews(gc);
     const guest = session.views[1];
     if (!guest) throw Error("Missing guest view");
     guest.drawn3d = true;

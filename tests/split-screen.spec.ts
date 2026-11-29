@@ -8,7 +8,11 @@ const FLAT = { type: "flat", version: "flat-v1", seed: 42, preset: "grass" };
 const GAME = `/tilefun/?generation=${encodeURIComponent(JSON.stringify(FLAT))}`;
 
 type Game = import("../src/client/GameTestHooks.js").GameTestHooks;
-type Snapshot = { views: number[][]; seats: number[]; positions: Record<number, number[]> };
+type Snapshot = {
+  views: (number | null)[][];
+  seats: number[];
+  positions: Record<number, number[]>;
+};
 
 /** Each view's region and seat, and every seat's authoritative position. */
 function snapshot(page: Page): Promise<Snapshot> {
@@ -21,7 +25,7 @@ function snapshot(page: Page): Promise<Snapshot> {
       if (entity) positions[seat] = [entity.position.wx, entity.position.wy];
     }
     return {
-      views: game.device.views.map((v) => [v.seat, v.region.x, v.region.width]),
+      views: game.device.views.map((v) => [v.seat ?? null, v.region.x, v.region.width]),
       seats: game.device.seats.list().map((s) => s.seat),
       positions,
     };
@@ -160,7 +164,7 @@ test("shared screen uses the viewport width and each player can click their hotb
   await menu.getByRole("button", { name: "Use shared screen", exact: true }).click();
   await menu.getByRole("button", { name: "Add Player 2 (keyboard)", exact: true }).click();
   await expect.poll(async () => (await snapshot(page)).positions[1]).toBeTruthy();
-  await expect.poll(async () => (await snapshot(page)).views).toEqual([[0, 0, 1280]]);
+  await expect.poll(async () => (await snapshot(page)).views).toEqual([[null, 0, 1280]]);
   const apart = await moved(
     page,
     async () => {
@@ -186,7 +190,7 @@ test("shared screen uses the viewport width and each player can click their hotb
     const narrowLimit = await gap();
     expect(narrowLimit).toBeLessThan(383);
     await page.setViewportSize({ width: 2160, height: 800 });
-    await expect.poll(async () => (await snapshot(page)).views).toEqual([[0, 0, 2160]]);
+    await expect.poll(async () => (await snapshot(page)).views).toEqual([[null, 0, 2160]]);
     await expect.poll(gap).toBeGreaterThan(narrowLimit + 290);
     await page.waitForTimeout(350);
     expect(await gap()).toBeLessThan(676);
@@ -199,7 +203,7 @@ test("shared screen uses the viewport width and each player can click their hotb
       page.evaluate(() => {
         const game = (document.querySelector("#game") as unknown as { __game: Game }).__game;
         const view = game.device.views[0];
-        if (!view?.sharedScreen || !view.topDown3d) return undefined;
+        if (view?.subject.kind !== "party" || !view.topDown3d) return undefined;
         const replica = game.device.replica;
         const bodies = [...replica.seats.entities.values()].map((id) =>
           replica.serverEntityMap.get(id),
@@ -243,7 +247,7 @@ test("shared screen uses the viewport width and each player can click their hotb
   await page.keyboard.press("Minus");
   await expect(guestWood).toHaveAttribute("aria-pressed", "true");
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect.poll(async () => (await snapshot(page)).views).toEqual([[0, 0, 1280]]);
+  await expect.poll(async () => (await snapshot(page)).views).toEqual([[null, 0, 1280]]);
   expect(await gap()).toBeGreaterThan(660); // resizing does not move either player
   await page.keyboard.press("Escape");
   await menu.getByRole("button", { name: "Multiplayer", exact: true }).click();

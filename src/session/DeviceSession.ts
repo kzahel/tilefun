@@ -53,6 +53,12 @@ export class DeviceSession {
     return views;
   }
 
+  /** The displayed view a local player uses, including the party view in shared play. */
+  viewForSeat(seat: number): View | undefined {
+    if (!this.seats.get(seat)) return undefined;
+    return this.views.find((view) => view.seat === seat || view.subject.kind === "party");
+  }
+
   /** Give idle seats a movement sample from the current predicted bodies in shared screen. */
   steerIdleSeats(frames: SeatFrame[], sharedScreen: boolean, dt: number): void {
     if (sharedScreen)
@@ -153,17 +159,12 @@ export class DeviceSession {
     );
   }
 
-  /** Forget presentation state on a world or realm change: the shared frame,
-   * every view's observer-local slab fades, and guests' sent visible ranges and
-   * camera easing (they snap to their seat in the new world; seat 0's camera is
-   * placed by the message router). */
+  /** Forget world-local presentation and camera easing. The router places the
+   * primary personal camera on arrival. */
   clearPresentation(): void {
     this.frame.clear();
-    for (const view of this.views) {
-      view.fades.clear();
-      view.rangeKey = undefined;
-      if (view.seat !== 0) view.camera.requestSnap();
-    }
+    if (this.seatViews) this.seatViews.clearPresentation();
+    else for (const view of this.views) view.fades.clear();
   }
 
   /** Release presentation, prediction and the guests' input sets (session teardown). */

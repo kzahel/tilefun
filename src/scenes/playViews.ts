@@ -13,13 +13,6 @@ import { drawQuestPromptPicture } from "../ui/QuestMarkerArt.js";
 import { drawCrosshair } from "./firstPersonPlay.js";
 import { drawQuestOverlays } from "./questPlay.js";
 
-/**
- * Play's split-screen views (226): one view per seat, laid out each tick. Seat 0's
- * view keeps the play scene's own paths (its visible range, tap destination, touch
- * controls and first person); guests' views get their range in their envelope, their
- * own hit feedback and a badge.
- */
-
 const GUEST_HIT_SHAKE = 6;
 
 /** Lay the views out for this tick and start each camera's step. */
@@ -38,38 +31,29 @@ export function beginViewTick(gc: GameContext): readonly View[] {
   return views;
 }
 
-/** After the predicted step: guests' cameras follow and send their ranges (none
- * until the guest's body is streamed, so no range goes around the world origin). */
-export function followGuestViews(gc: GameContext): void {
-  if (gc.view.sharedScreen) {
-    const guests = gc.session.seats.list().filter(({ seat }) => seat !== 0);
-    const range = gc.view.interestRange();
-    const key = `${range.minCx},${range.minCy},${range.maxCx},${range.maxCy}:${guests.map(({ seat }) => seat)}`;
-    if (key !== gc.view.rangeKey) {
-      gc.view.rangeKey = key;
-      for (const { seat } of guests)
-        gc.transport.send({ type: "seat", seat, message: { type: "visible-range", ...range } });
-    }
-    return;
-  }
-  for (const view of gc.session.views) {
-    if (view.seat === 0 || !seatBody(gc.session, view.seat)) continue;
-    view.policy.tick(view.camera, gc.session);
+/** Advance each camera once. A party view supplies one range to all its seats. */
+export function followPlayViews(gc: GameContext): void {
+  const { session } = gc;
+  const seats = session.seats.list();
+  for (const view of session.views) {
+    const seat = view.seat;
+    const recipient = seat === undefined ? undefined : session.seats.get(seat);
+    if (
+      seat !== undefined &&
+      (!recipient || (recipient !== session.seats.host && !seatBody(session, seat)))
+    )
+      continue;
+    if (seat === undefined && !seats.some(({ seat }) => seatBody(session, seat))) continue;
+    view.policy.tick(view.camera, session);
+
+    // The editor/debug observer for the primary view requests its unzoomed footprint.
+    const zoom = view.camera.zoom;
+    if (recipient === session.seats.host && gc.debugPanel.observer) view.camera.zoom = 1;
     const range = view.interestRange();
-    const key = `${range.minCx},${range.minCy},${range.maxCx},${range.maxCy}`;
-    if (key === view.rangeKey) continue;
-    view.rangeKey = key;
-    gc.transport.send({
-      type: "seat",
-      seat: view.seat,
-      message: {
-        type: "visible-range",
-        minCx: range.minCx,
-        minCy: range.minCy,
-        maxCx: range.maxCx,
-        maxCy: range.maxCy,
-      },
-    });
+    view.camera.zoom = zoom;
+    for (const seat of recipient ? [recipient] : seats) {
+      gc.sendVisibleRange(false, { seat, range });
+    }
   }
 }
 
@@ -87,7 +71,7 @@ export class GuestFeedback {
       seen.add(seat);
       const last = this.last.get(seat);
       if (last && sync.invincibilityTimer > 0 && last.hit === 0) {
-        const view = gc.session.views.find((view) => view.seat === seat) ?? gc.view;
+        const view = gc.session.viewForSeat(seat) ?? gc.view;
         view.camera.shake(GUEST_HIT_SHAKE);
         sound("hit");
       }
@@ -129,28 +113,26 @@ export function drawViewOverlays(gc: GameContext, alpha: number): void {
         ctx.clip();
         ctx.translate(x, y);
       }
+      const seat = view.seat;
       // Markers are placed through the fixed camera. First person gets its aiming
       // mark and hand; third person shows the player, who aims where it faces.
-      if (view.drawn3d) {
-        if (!view.thirdPerson) {
-          drawCrosshair(ctx, width, height);
-          drawHeldItem(gc, view);
-        }
-      } else {
-        const own = view.sharedScreen ? -1 : seatEntityId(gc, view.seat);
+      if (view.drawn3d) drawAiming(gc, view);
+      else {
+        const own = seat === undefined ? -1 : (seatEntity(session, seat)?.id ?? -1);
         drawPlayerMarkers({ ctx, camera: view.camera, stateView: gc.stateView }, alpha, own);
       }
       drawQuestOverlays(gc, view, alpha);
-      if (split) drawSeatBadge(gc, view);
-      if (view.sharedScreen) {
+      if (seat === undefined) {
         drawSharedGuests(gc, view, alpha);
         drawFollowers(gc, view, alpha);
-      }
-      if (view.seat !== 0) {
-        const hotbar =
-          !!gc.stateView.seats.session(view.seat, gc.stateView.serverTick) &&
-          seatBody(gc.session, view.seat)?.parentId === undefined;
-        drawSeatPrompts(gc, view, hotbar);
+      } else {
+        if (split) drawSeatBadge(gc, view, seat);
+        if (seat !== session.seats.host.seat) {
+          const hotbar =
+            !!gc.stateView.seats.session(seat, gc.stateView.serverTick) &&
+            seatBody(session, seat)?.parentId === undefined;
+          drawSeatPrompts(gc, view, hotbar, seat);
+        }
       }
     } finally {
       ctx.restore();
@@ -173,19 +155,15 @@ function drawJoinHint(gc: GameContext): void {
   ctx.restore();
 }
 
-function seatEntityId(gc: GameContext, seat: number): number {
-  return seat === 0 ? gc.stateView.playerEntity.id : (gc.stateView.seats.entities.get(seat) ?? -1);
-}
-
 /** A seat's name and gems at the top right of its view (below the page's map button
  * when the view touches the page's top right corner). */
-function drawSeatBadge(gc: GameContext, view: View): void {
+function drawSeatBadge(gc: GameContext, view: View, seat: number): void {
   const { ctx } = gc;
   const gems =
-    view.seat === 0
+    seat === gc.session.seats.host.seat
       ? gc.stateView.gemsCollected
-      : (gc.stateView.seats.session(view.seat, gc.stateView.serverTick)?.gemsCollected ?? 0);
-  const label = `Player ${view.seat + 1}`;
+      : (gc.stateView.seats.session(seat, gc.stateView.serverTick)?.gemsCollected ?? 0);
+  const label = playerLabel(seat);
   const count = gems.toLocaleString();
   ctx.font = "bold 16px system-ui, sans-serif";
   ctx.textBaseline = "middle";
@@ -212,9 +190,12 @@ function drawSeatBadge(gc: GameContext, view: View): void {
   ctx.fillText(count, iconX + 24, top + 16);
 }
 
-/** First person: the held item (or a waving glove) at the lower right, posed like the avatar's. */
-function drawHeldItem(gc: GameContext, view: View): void {
-  const body = seatBody(gc.session, view.seat);
+/** First person: crosshair and the held item (or glove) posed like the avatar's. */
+function drawAiming(gc: GameContext, view: View): void {
+  const seat = view.seat;
+  if (seat === undefined || view.thirdPerson) return;
+  drawCrosshair(gc.ctx, view.region.width, view.region.height);
+  const body = seatEntity(gc.session, seat);
   if (!body || body.parentId !== undefined) return;
   const hand = handFrame(body, Direction.Down);
   if (!hand) return;
@@ -298,7 +279,7 @@ function drawSeatPrompts(
   gc: GameContext,
   view: View,
   hotbar: boolean,
-  id = view.seat,
+  id: number,
   centre = view.region.width / 2,
   anchorY?: number,
   maxWidth = view.region.width - 24,

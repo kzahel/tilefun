@@ -40,7 +40,7 @@ function setup(carDriving: GameContext["carDriving"] = "steering") {
     () => new Map(),
   );
   const view = new View(followSeat());
-  const guest = new View(followSeat({ seat: 1 }), undefined, 1);
+  const guest = new View(followSeat({ seat: 1 }), undefined, { kind: "seat", seat: 1 });
   const views = [view, guest];
   const cancelled = { tap: 0, hold: 0 };
   const actions = new ActionManager();
@@ -51,7 +51,7 @@ function setup(carDriving: GameContext["carDriving"] = "steering") {
     carDriving,
     view,
     camera: view.camera,
-    session: { views },
+    session: { views, viewForSeat: (seat: number) => views.find((view) => view.seat === seat) },
     tapMovement: { cancel: () => cancelled.tap++ },
     touchHold: { reset: () => cancelled.hold++ },
   } as unknown as GameContext;
@@ -380,9 +380,26 @@ describe("first person per seat", () => {
     control.markDrawn(guest);
     control.turn(guest, 1, 0);
     control.sync([view, guest], new Set([0, 1]));
-    const again = new View(followSeat({ seat: 1 }), undefined, 1);
+    const again = new View(followSeat({ seat: 1 }), undefined, { kind: "seat", seat: 1 });
     control.sync([view, again], new Set([0, 1]));
     expect(again.look?.yaw).toBeCloseTo(1, 9);
+  });
+
+  it("restores each personal look when switching back from a top-down party view", () => {
+    const { control, view, guest, sync } = setup();
+    control.setSeatView(0, "first", 0.5);
+    control.setSeatView(1, "third", 1);
+    sync();
+    control.turn(guest, 0.25, 0.1);
+    const look = { ...guest.look };
+    const party = new View(view.policy, undefined, { kind: "party" });
+    control.sync([party], new Set([0, 1]));
+    expect(party.look).toBeNull();
+    expect(control.drawing).toBe(false);
+    sync();
+    expect(view.look?.yaw).toBe(0.5);
+    expect(guest.look).toEqual(look);
+    expect(guest.thirdPerson).toBe(true);
   });
 
   it("a headset holds seat 0 in 3D whatever the seat chooses, then gives its choice back (252)", async () => {
@@ -727,10 +744,7 @@ describe("top-down play in the 3D scene", () => {
     expect(frames[0]?.questSpreads).toMatchObject([{ wx: 440, wy: 280, laid: false }]);
 
     // First-person eye view excludes the viewer's own body (own=9) while keeping other players' items and ground props.
-    view.policy = {
-      ...view.policy,
-      eye: () => ({ x: 400, y: 260, z: 16, yaw: 0, pitch: 0, own: 9 }),
-    };
+    view.policy.eye = () => ({ x: 400, y: 260, z: 16, yaw: 0, pitch: 0, own: 9 });
     control.setActive(true, 0);
     sync();
     expect(renderFirstPerson(gc, view, 1)).toBe(true);

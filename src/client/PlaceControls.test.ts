@@ -82,6 +82,9 @@ function harness() {
   const session = {
     seats: new DeviceSeats(),
     views: [] as View[],
+    viewForSeat(seat: number) {
+      return this.views.find((view) => view.seat === seat);
+    },
     replica: view,
     prediction: null,
   };

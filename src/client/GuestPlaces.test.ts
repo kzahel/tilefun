@@ -76,7 +76,7 @@ async function harness() {
       seats,
       replica,
       prediction: null,
-      views: [],
+      viewForSeat: () => undefined,
     } as unknown as GuestPlacesHost["session"],
     canvas: {} as HTMLCanvasElement,
     doorPresentation: presentation,

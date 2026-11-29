@@ -123,9 +123,12 @@ export class GameClient implements GameTestHooks {
   get renderer(): RenderResources {
     return this.renderHost.renderer;
   }
-  /** The device session and seat 0's view (226); `camera` is the view's camera. */
+  /** The device session and primary personal view, also used for building and arrival. */
   readonly device: DeviceSession;
   readonly view: View;
+  private get inputView(): View {
+    return this.device?.viewForSeat(0) ?? this.view;
+  }
   private localPlayers: LocalPlayers | null = null;
   private actions: ActionManager;
   private readonly playInput: PlayInputController;
@@ -683,8 +686,6 @@ export class GameClient implements GameTestHooks {
     this.canvas.dataset.generation = JSON.stringify(generation);
   }
 
-  // ---- Collaborator hosts (getters read the client lazily) ----
-
   private playInputHost(): PlayInputHost {
     const client = this;
     return {
@@ -694,7 +695,9 @@ export class GameClient implements GameTestHooks {
       get stateView() {
         return client.stateView;
       },
-      view: this.view,
+      get view() {
+        return client.inputView;
+      },
       firstPerson: this.firstPerson,
       transport: this.transport,
       get audioManager() {
@@ -781,6 +784,7 @@ export class GameClient implements GameTestHooks {
     return {
       transport: this.transport,
       view: this.view,
+      seat: this.device.seats.host,
       scenes: this.scenes,
       mainMenu: this.mainMenu,
       stateView: this.stateView,
@@ -881,11 +885,7 @@ export class GameClient implements GameTestHooks {
     };
   }
 
-  // ---- GameContext construction ----
-
   private buildGameContext(): GameContext {
-    // Use a proxy-like object so mutable fields (debugEnabled, gemSpriteCanvas, editorButton)
-    // always reflect the latest value from GameClient.
     const client = this;
     const input = this.playInput;
     return {
@@ -915,7 +915,9 @@ export class GameClient implements GameTestHooks {
       touchHold: input.touchHold,
       canvas: this.canvas,
       ctx: this.ctx,
-      camera: this.camera,
+      get camera() {
+        return client.inputView.camera;
+      },
       actions: this.actions,
       stateView: this.stateView,
       transport: this.transport,
@@ -934,7 +936,9 @@ export class GameClient implements GameTestHooks {
       drawUiOverlay: (items) => client.renderHost.drawUiOverlay(items),
       view3d: client.renderHost.view3d,
       session: this.device,
-      view: this.view,
+      get view() {
+        return client.inputView;
+      },
       sceneFrame: this.device.frame,
       audioManager: this.audioManager,
       editorMode: this.editorMode,
@@ -975,16 +979,13 @@ export class GameClient implements GameTestHooks {
       flushServer: () => this.session.flushServer(),
       sendRequest: <R extends RequestMessage>(msg: R) => this.gcSendRequest(msg),
       takeRequestId: () => this.nextRequestId++,
-      sendVisibleRange: (force?: boolean) => this.session.sendVisibleRange(force),
+      sendVisibleRange: (force, delivery) => this.session.sendVisibleRange(force, delivery),
       sendDebugState: (paused: boolean, force?: boolean) =>
         this.session.sendDebugState(paused, force),
     };
   }
 
-  // ---- UI ----
-
   private resize(): void {
-    // Use the canvas's actual displayed size (respects split-screen CSS when 3D view is active)
     const rect = this.canvas.getBoundingClientRect();
     this.renderHost.resize(Math.round(rect.width), Math.round(rect.height));
     this.device.layoutViews(
