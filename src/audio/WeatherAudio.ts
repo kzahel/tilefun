@@ -65,12 +65,13 @@ export class WeatherAudio {
       this.stop();
       return;
     }
-    const sky = skyAt(clock.seed, clock.time, clock.held);
+    const sky = skyAt(clock.seed, clock.time, clock.held, clock.weatherOffset);
     const heard = indoors ? INDOOR_RAIN : 1;
     this.setRain(sky.rain * heard, sky.hail * heard, sky.gust, indoors);
-    const from = this.heard ?? clock.time;
-    this.heard = clock.time;
-    for (const strike of strikesBetween(clock.seed, from, clock.time, clock.held))
+    const weatherTime = clock.time + (clock.weatherOffset ?? 0);
+    const from = this.heard ?? weatherTime;
+    this.heard = weatherTime;
+    for (const strike of strikesBetween(clock.seed, from, weatherTime, clock.held))
       this.thunder(strike.distance, indoors);
   }
 

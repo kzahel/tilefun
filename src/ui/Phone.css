@@ -184,12 +184,20 @@
 }
 /* A short screen (a phone held sideways) keeps the clock and two rows. */
 @media (max-height: 460px) {
-  .phone-later li:nth-child(n + 3),
+  .phone-later li:nth-child(n + 3 of :not(.phone-tomorrow)),
   .phone-later li.phone-tomorrow {
     display: none;
   }
   .phone-time {
     font-size: 20px;
     line-height: 24px;
+  }
+}
+@media (max-height: 350px) {
+  .phone-now {
+    padding-block: 6px 4px;
+  }
+  .phone-later li:nth-child(n + 2 of :not(.phone-tomorrow)) {
+    display: none;
   }
 }

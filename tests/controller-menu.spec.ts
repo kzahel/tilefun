@@ -96,7 +96,7 @@ test.beforeEach(async ({ page }) => {
     };
   });
 });
-test("the Phone skips time with keyboard, standard controller, mouse and touch", async ({
+test("the Phone skips weather and time with keyboard, standard controller, mouse and touch", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -114,12 +114,28 @@ test("the Phone skips time with keyboard, standard controller, mouse and touch",
 
   const phone = page.getByTestId("phone");
   const skip = page.getByTestId("phone-skip");
+  const skipWeather = page.getByRole("button", { name: "Skip weather", exact: true });
+  const weather = page.getByTestId("phone-weather");
   const time = page.getByTestId("phone-time");
   await page.keyboard.press("p");
   await expect(skip).toHaveAccessibleName("Skip to night");
   await expect(skip).toContainText("N");
   await expect(phone).toHaveCSS("pointer-events", "none");
   await expect(skip).toHaveCSS("pointer-events", "auto");
+
+  await page.setViewportSize({ width: 568, height: 320 });
+  const initialWeather = (await weather.textContent()) ?? "";
+  await skipWeather.tap();
+  await expect(weather).not.toHaveText(initialWeather);
+  await expect(time).toHaveText(/^8:\d\d AM$/);
+  const weatherAfterTap = (await weather.textContent()) ?? "";
+  await page.keyboard.press("j");
+  await expect(weather).not.toHaveText(weatherAfterTap);
+  const weatherAfterKey = (await weather.textContent()) ?? "";
+  await press(page, 13);
+  await expect(skipWeather).toContainText("D↓");
+  await expect(weather).not.toHaveText(weatherAfterKey);
+  await expect(time).toHaveText(/^8:\d\d AM$/);
 
   await page.keyboard.press("n");
   await expect(skip).toHaveAccessibleName("Skip to morning");

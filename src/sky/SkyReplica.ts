@@ -27,6 +27,11 @@ export class SkyReplica {
     // Until a frame follows, the replica's tick may still be another realm's.
     const tick = this.serverTick();
     const elapsed = tick === this.arrivedAt ? 0 : (tick - sky.tick) / TICK_RATE;
-    return { seed: sky.seed, time: sky.time + elapsed, held: sky.weather };
+    return {
+      seed: sky.seed,
+      time: sky.time + elapsed,
+      held: sky.weather,
+      ...(sky.weatherOffset ? { weatherOffset: sky.weatherOffset } : {}),
+    };
   }
 }

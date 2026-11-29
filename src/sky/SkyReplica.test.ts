@@ -14,9 +14,16 @@ describe("a replica's world clock", () => {
   it("follows the realm's frame ticks from the tick it was given at", () => {
     let tick = 100;
     const sky = new SkyReplica(() => tick);
-    sky.apply({ type: "sync-sky", seed: 7, time: 500, tick: 100, weather: "rain" });
+    sky.apply({
+      type: "sync-sky",
+      seed: 7,
+      time: 500,
+      tick: 100,
+      weather: "rain",
+      weatherOffset: 250,
+    });
     tick = 160;
-    expect(sky.now).toEqual({ seed: 7, time: 501, held: "rain" });
+    expect(sky.now).toEqual({ seed: 7, time: 501, held: "rain", weatherOffset: 250 });
   });
 
   it("keeps the given time while its tick is still the realm it came from", () => {

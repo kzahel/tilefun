@@ -61,6 +61,17 @@ describe("world clocks", () => {
     clocks.forget("world");
     expect(clocks.adopt("world", 7, undefined).time).toBe(START_SECONDS);
   });
+
+  it("restores the furthest weather offset across a world's saves", () => {
+    const clocks = new SkyClocks();
+    const clock = clocks.adopt("world", 7, 900, 200);
+    expect(clock.weatherOffset).toBe(200);
+    clocks.adopt("world", 7, 1200);
+    clocks.adopt("world", 7, 900, 150);
+    expect(clock.weatherOffset).toBe(200);
+    expect(clocks.adopt("world", 7, 900, 250).weatherOffset).toBe(250);
+    expect(clocks.adopt("other", 7, undefined).weatherOffset).toBe(0);
+  });
 });
 
 describe("the world's clock on a server", () => {
@@ -108,6 +119,21 @@ describe("the world's clock on a server", () => {
     server.tick(1 / 60);
     expect(synced()).toHaveLength(3);
     expect(synced().at(-1)?.weather).toBeUndefined();
+  });
+
+  it("lets the phone skip out of held weather", async () => {
+    const { server, synced, rcon, transport, output } = await start();
+    rcon("weather storm");
+    transport.clientSide.send({ type: "skip-time", to: "weather", requestId: 2 });
+    server.tick(1 / 60);
+    rcon("weather");
+    expect(synced().at(-1)?.weather).toBeUndefined();
+    expect(synced().at(-1)?.weatherOffset).toBeGreaterThan(0);
+    expect(
+      output()
+        .filter((line) => line.startsWith("Weather: "))
+        .at(-1),
+    ).not.toContain("storm");
   });
 
   it("saves the clock with the world", async () => {

@@ -69,6 +69,7 @@ function weather(kind: WeatherKind, night: boolean, names = NOW): PhoneWeather {
 function hourName(hour: number): string {
   if (hour === 0) return "Midnight";
   if (hour === 12) return "Noon";
+  if (!Number.isInteger(hour)) return clockLabel(hour);
   return `${hour % 12} ${hour < 12 ? "AM" : "PM"}`;
 }
 
@@ -82,8 +83,8 @@ function later(entry: ForecastEntry, today: number, previous: ForecastEntry | un
 
 /** What the phone shows for a world's clock. */
 export function phoneScreen(clock: SkyClockView): PhoneScreen {
-  const sky = skyAt(clock.seed, clock.time, clock.held);
-  const periods = forecast(clock.seed, clock.time, LATER + 1);
+  const sky = skyAt(clock.seed, clock.time, clock.held, clock.weatherOffset);
+  const periods = forecast(clock.seed, clock.time, LATER + 1, clock.weatherOffset);
   return {
     time: clockLabel(sky.hour),
     day: `Day ${sky.day}`,

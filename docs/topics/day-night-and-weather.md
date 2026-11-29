@@ -69,9 +69,12 @@ snow, hail and lightning), how replicas show and sound it, and the player's phon
   time, the day, the weather now and the forecast for the next four periods.
   The same button, key or stick click puts it away. Tap **Night** to skip
   forward to 8 PM, or **Morning** after dark to skip to 8 AM. **N** and **L3**
-  (left stick click) activate the same button while the phone is open. The
-  display passes touches through to the game outside the time-skip button.
-  Any co-op player can use their phone to change their world's shared clock.
+  (left stick click) activate that button while the phone is open. Tap **Skip
+  weather**, press **J**, or press **D-pad Down** with the phone open to move to
+  the next different kind of weather. The day, time and gameplay schedules
+  keep running normally. The forecast updates to show when the new weather
+  periods will arrive. Touches outside the buttons pass through to the game.
+  Phone skips affect the shared world for co-op players.
 - **Sleeping in beds.** Standing beside or on any bed (indoor single beds, bunk
   beds, hospital stretchers or outdoor sleeping bags) offers **Sleep until
   morning** via the normal Interact prompt (keyboard, controller, touch and
@@ -84,8 +87,9 @@ snow, hail and lightning), how replicas show and sound it, and the player's phon
 - **Commands.** `time` shows the clock; `time night` or `time 14` moves it forward
   to the next such hour (words: dawn, morning, noon, evening, night, midnight).
   `weather` shows the weather and forecast; `weather storm` (or `clear`, `cloudy`,
-  `rain`, `snow`, `hail`) holds one kind until `weather auto`. Held weather is
-  not saved. Held snow lies at once, and a view lays it over five seconds.
+  `rain`, `snow`, `hail`) holds one kind until `weather auto` or **Skip weather**.
+  Held weather is not saved. Held snow lies at once, and a view lays it over
+  five seconds.
 
 ## Contracts
 
@@ -95,6 +99,10 @@ snow, hail and lightning), how replicas show and sound it, and the player's phon
   strikes. Authority, every replica and the forecast evaluate the same function,
   so the forecast is the weather that happens and every player sees a strike at
   the same moment. Changing a constant there changes every world's weather.
+  **Skip weather** advances a weather offset to land just past the blend into
+  the next different period. Daylight and game schedules read the world clock.
+  Weather levels, snow cover, gusts and lightning read that clock plus the
+  offset. Forecast start times are converted back to the world clock.
 - **Lying snow needs no history.** It settles over the first 40% of a snowy
   period, stays through snowy periods that follow and melts within the first
   period without snow, so it is a function of the current period's weather and
@@ -108,14 +116,16 @@ snow, hail and lightning), how replicas show and sound it, and the player's phon
   every 20 seconds while it has players. On load a clock takes the latest time
   any of the world's realms saved. A reload can lose up to 20 seconds. Worlds
   saved before this start at 8 AM on day 1. Clock jumps mark the world's loaded
-  realms for saving immediately.
+  realms for saving immediately. Weather skips save the separate
+  `weatherOffset` the same way. Older saves start with a zero offset. The
+  world takes the greatest offset saved by any of its realms.
 - **Replication.** One `sync-sky` message per stream gives the seed, the clock
-  time at a realm tick and any held weather. Frames already carry the realm's
-  tick, which keeps the replica's clock current
+  time at a realm tick, weather offset and any held weather. Frames already
+  carry the realm's tick, which keeps the replica's clock current
   ([`SkyReplica`](../../src/sky/SkyReplica.ts)). It is sent again when a command
-  moves the clock or holds weather, a phone skip or bed moves the clock, or the
-  two drift by a quarter second. Night-window changes trigger quest sync on the
-  next realm tick.
+  moves the clock or holds weather, a phone skip moves the clock or weather
+  offset, a bed moves the clock, or the clocks drift by a quarter second.
+  Night-window changes trigger quest sync on the next realm tick.
 - **Presentation.** The 3D scene draws the sky last
   ([`FirstPersonAtmosphere`](../../src/rendering/firstperson/FirstPersonAtmosphere.ts)):
   what falls in the world, one full-view multiply by the tint, lifted around
@@ -235,7 +245,6 @@ snow, hail and lightning), how replicas show and sound it, and the player's phon
 - Snow that changes play: footprints, snowballs, sliding, animals in the cold.
 - What falls for a headset, from the same squares through each eye's camera.
 - Ripples on roofs and decks, which needs their heights per square.
-- Phone weather controls for a creative world.
 - Lights at night: street lamps, windows and headlights as more lanterns.
 - Expand the bird schedules to pigeons, crows and bats after play review.
 - Rain watering crops and animals sheltering during storms.

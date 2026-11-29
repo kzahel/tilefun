@@ -244,7 +244,7 @@ export function registerServerCommands(engine: ConsoleEngine, server: GameServer
         // Forward to the next such hour: a world's clock never runs back.
         server.advanceTime(clock, hour);
       }
-      const sky = skyAt(clock.seed, clock.time, clock.held);
+      const sky = skyAt(clock.seed, clock.time, clock.held, clock.weatherOffset);
       out(`Day ${sky.day}, ${clockLabel(sky.hour)}, ${sky.kind}`);
     },
   });
@@ -258,10 +258,9 @@ export function registerServerCommands(engine: ConsoleEngine, server: GameServer
       if (kind === "auto") clock.held = undefined;
       else if (WEATHER_KINDS.includes(kind as WeatherKind)) clock.held = kind as WeatherKind;
       else if (kind !== undefined) return out(`Usage: weather [${WEATHER_WORDS.join("|")}]`);
-      out(
-        `Weather: ${skyAt(clock.seed, clock.time, clock.held).kind}${clock.held ? " (held)" : ""}`,
-      );
-      for (const entry of forecast(clock.seed, clock.time, 5).slice(1))
+      const sky = skyAt(clock.seed, clock.time, clock.held, clock.weatherOffset);
+      out(`Weather: ${sky.kind}${clock.held ? " (held)" : ""}`);
+      for (const entry of forecast(clock.seed, clock.time, 5, clock.weatherOffset).slice(1))
         out(`  Day ${entry.day}, ${clockLabel(entry.hour)}: ${entry.kind}`);
     },
   });

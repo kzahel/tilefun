@@ -54,7 +54,7 @@ import { ResidentTraffic } from "./ResidentTraffic.js";
 import type { Arrival } from "./SafeArrival.js";
 import { ServerLoop } from "./ServerLoop.js";
 import { SessionRegistry } from "./SessionRegistry.js";
-import { advanceWorldTime, type SkyClock } from "./SkyClocks.js";
+import { advanceWorldTime, advanceWorldWeather, type SkyClock } from "./SkyClocks.js";
 import type { WorldAPIImpl } from "./WorldAPI.js";
 import { worldMapSnapshot } from "./WorldMapSnapshot.js";
 
@@ -142,7 +142,11 @@ export class GameServer {
       this.bedSleep.isSleeping(realm)
     )
       throw new Error("Time skip is unavailable right now.");
-    if (to !== "morning" && to !== "night") throw new Error("Choose Night or Morning.");
+    if (to === "weather") {
+      advanceWorldWeather(clock, this.realms.values());
+      return;
+    }
+    if (to !== "morning" && to !== "night") throw new Error("Choose Night, Morning or Weather.");
     // Another player may already have skipped to the requested period.
     if (isNightTime(clock.time) !== (to === "night"))
       this.advanceTime(clock, to === "night" ? NIGHT_HOUR : MORNING_HOUR);

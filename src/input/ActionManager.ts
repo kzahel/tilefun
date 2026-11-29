@@ -20,6 +20,8 @@ export interface ActionManagerOptions {
   /** An embedded lab's root: keys and pads count only while focus is inside it,
    * never on its form controls (see KeyFocus). The game page passes none. */
   root?: HTMLElement;
+  /** Page-specific bindings that take precedence in context. */
+  controllerAction?: (command: ControllerCommand) => ActionName | undefined;
 }
 
 export class ActionManager {
@@ -40,7 +42,10 @@ export class ActionManager {
   private gamepad = true;
   private readonly root: HTMLElement | null;
 
-  constructor(config?: ActionMapConfig, options: ActionManagerOptions = {}) {
+  constructor(
+    config?: ActionMapConfig,
+    private readonly options: ActionManagerOptions = {},
+  ) {
     this.config = config ?? DEFAULT_ACTION_MAP;
     this.root = options.root ?? null;
     this.rebuildIndex();
@@ -251,7 +256,8 @@ export class ActionManager {
 
   private onController = (event: Event): void => {
     if (!this.padActive || event.defaultPrevented) return;
-    const action = CONTROLLER_ACTIONS[(event as CustomEvent<ControllerCommand>).detail];
+    const command = (event as CustomEvent<ControllerCommand>).detail;
+    const action = this.options.controllerAction?.(command) ?? CONTROLLER_ACTIONS[command];
     if (action) for (const callback of this.listeners.get(action) ?? []) callback();
   };
 

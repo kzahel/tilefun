@@ -1,4 +1,4 @@
-// Day, night and weather as pure functions of a world's seed and its clock.
+// Day, night and weather as pure functions of a world's seed and its clocks.
 // Authority owns the clock; every replica evaluates the same sky from it, so a
 // forecast is the weather that will happen and lightning strikes for everyone at
 // the same moment. Changing a constant here changes every world's weather.
@@ -33,6 +33,8 @@ const FIRST_WEATHER_PERIOD = 12 / WEATHER_HOURS;
 const TURN = 0.08;
 /** At most one lightning strike per window of this many seconds. */
 const STRIKE_WINDOW = 5;
+/** Land past the previous weather's blend and the thunder replay window. */
+const SKIP_INTO_PERIOD = 30;
 
 export const WEATHER_KINDS = ["clear", "cloudy", "rain", "storm", "snow", "hail"] as const;
 export type WeatherKind = (typeof WEATHER_KINDS)[number];
@@ -66,6 +68,8 @@ export interface SkyClockView {
   readonly seed: number;
   /** Seconds on the world's clock. */
   readonly time: number;
+  /** Seconds skipped on the weather timeline. */
+  readonly weatherOffset?: number;
   /** Weather kept by a command instead of the seed's own. */
   readonly held: WeatherKind | undefined;
 }
@@ -121,6 +125,17 @@ export function periodWeather(seed: number, period: number): WeatherKind {
 
 function weatherPeriod(time: number): number {
   return Math.floor(Math.max(0, time) / PERIOD_SECONDS);
+}
+
+/** Jump into the next period with different weather, skipping repeats of the current kind. */
+export function nextWeatherOffset({ seed, time, held, weatherOffset = 0 }: SkyClockView): number {
+  const current = weatherPeriod(time + weatherOffset);
+  const kind = held ?? periodWeather(seed, current);
+  for (let period = current + 1; period <= current + 32; period++) {
+    if (periodWeather(seed, period) !== kind)
+      return period * PERIOD_SECONDS + SKIP_INTO_PERIOD - Math.floor(time);
+  }
+  return weatherOffset;
 }
 
 function levelsAt(seed: number, time: number, held: WeatherKind | undefined): Levels {
@@ -249,10 +264,11 @@ function gustAt(seed: number, time: number): number {
 }
 
 /** The sky at `time` seconds on a world's clock. `held` is weather kept by a command. */
-export function skyAt(seed: number, time: number, held?: WeatherKind): SkyState {
+export function skyAt(seed: number, time: number, held?: WeatherKind, weatherOffset = 0): SkyState {
   const clock = Math.max(0, time);
+  const weatherTime = clock + weatherOffset;
   const hour = hourOfDay(clock);
-  const { cloud, rain, snow, hail } = levelsAt(seed, clock, held);
+  const { cloud, rain, snow, hail } = levelsAt(seed, weatherTime, held);
   const sun = sunlight(hour);
   // Cloud dims the day more than the night, which is already dark. Rain and
   // hail darken it further; snow is as bright as its cloud.
@@ -268,20 +284,20 @@ export function skyAt(seed: number, time: number, held?: WeatherKind): SkyState 
     day: Math.floor(clock / DAY_SECONDS) + 1,
     hour,
     daylight: sun.daylight,
-    kind: held ?? periodWeather(seed, weatherPeriod(clock)),
+    kind: held ?? periodWeather(seed, weatherPeriod(weatherTime)),
     cloud,
     rain,
     snow,
     hail,
-    snowCover: snowCoverAt(seed, clock, held),
-    gust: gustAt(seed, clock),
-    flash: flashAt(seed, clock, held),
+    snowCover: snowCoverAt(seed, weatherTime, held),
+    gust: gustAt(seed, weatherTime),
+    flash: flashAt(seed, weatherTime, held),
     tint,
   };
 }
 
 export interface ForecastEntry {
-  /** Day and whole hour the period starts at. */
+  /** Day and hour on the world clock when the period starts. */
   readonly day: number;
   readonly hour: number;
   readonly kind: WeatherKind;
@@ -290,11 +306,16 @@ export interface ForecastEntry {
 }
 
 /** The current weather period and the `count - 1` after it. */
-export function forecast(seed: number, time: number, count: number): ForecastEntry[] {
-  const first = weatherPeriod(time);
+export function forecast(
+  seed: number,
+  time: number,
+  count: number,
+  weatherOffset = 0,
+): ForecastEntry[] {
+  const first = weatherPeriod(time + weatherOffset);
   return Array.from({ length: count }, (_, index) => {
     const period = first + index;
-    const start = period * PERIOD_SECONDS;
+    const start = period * PERIOD_SECONDS - weatherOffset;
     const hour = (start % DAY_SECONDS) / HOUR_SECONDS;
     return {
       day: Math.floor(start / DAY_SECONDS) + 1,
@@ -314,7 +335,8 @@ export function nextHour(time: number, hour: number): number {
 
 /** "8:05 AM". */
 export function clockLabel(hour: number): string {
-  const minutes = Math.floor(hour * 60) % (24 * 60);
+  // Whole minutes can round slightly down when converted through fractional hours.
+  const minutes = Math.floor(hour * 60 + 1e-9) % (24 * 60);
   const h = Math.floor(minutes / 60);
   return `${h % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }

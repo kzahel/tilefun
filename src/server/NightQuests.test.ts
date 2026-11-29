@@ -122,6 +122,25 @@ it("replicates phone skips to co-op players and saves the shared clock", async (
   const { server, transport, stores, clock, offered, tick } = device;
   await remote(device, "guest");
   tick(30);
+  const before = clock.time;
+  transport.send("guest", { type: "skip-time", requestId: 19, to: "weather" });
+  expect(clock.time).toBe(before);
+  expect(clock.weatherOffset).toBeGreaterThan(0);
+  expect(transport.messages("guest", "time-skipped").at(-1)?.requestId).toBe(19);
+  tick();
+  for (const client of ["local", "guest"]) {
+    expect(transport.messages(client, "sync-sky").at(-1)).toMatchObject({
+      time: clock.time,
+      weatherOffset: clock.weatherOffset,
+    });
+    expect(offered(client)).toEqual(["any-hour"]);
+  }
+  await server.flushAsync();
+  expect(await stores.get("test")?.get("meta", "state")).toMatchObject({
+    skyTime: clock.time,
+    weatherOffset: clock.weatherOffset,
+  });
+
   transport.send("guest", { type: "skip-time", requestId: 20, to: "night" });
   expect(clock.time).toBe(20 * HOUR);
   expect(transport.messages("guest", "time-skipped").at(-1)?.requestId).toBe(20);

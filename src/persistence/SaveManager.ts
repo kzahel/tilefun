@@ -27,6 +27,8 @@ export interface SavedMeta {
   gemsCollected?: number;
   /** The world's clock when this realm last saved (`SkyClocks.adopt`). */
   skyTime?: number;
+  /** Seconds skipped on the world's weather timeline. */
+  weatherOffset?: number;
   /** Quests accepted or finished in this world (`RealmQuests`); absent ones are on offer. */
   quests?: Record<string, import("../quests/Quest.js").SavedQuest>;
 }

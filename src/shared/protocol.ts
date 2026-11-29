@@ -68,7 +68,7 @@ export type ClientMessage =
       | import("../quests/Quest.js").QuestRequest
     ) & { requestId: number })
   | (import("../sky/BedSleep.js").SleepRequest & { requestId: number })
-  | { type: "skip-time"; to: "night" | "morning"; requestId: number }
+  | { type: "skip-time"; to: "night" | "morning" | "weather"; requestId: number }
   | (import("../inventory/Inventory.js").InventoryRequest & { requestId: number })
   | { type: "call-train"; requestId: number; benchId: number }
   | { type: "vehicle-horn"; active: boolean }
@@ -420,6 +420,8 @@ export interface SyncSkyMessage {
   seed: number;
   time: number;
   tick: number;
+  /** Seconds skipped on the weather timeline. Absent until a weather skip. */
+  weatherOffset?: number;
   /** Weather held by a command instead of the seed's own. */
   weather?: import("../sky/Sky.js").WeatherKind;
 }

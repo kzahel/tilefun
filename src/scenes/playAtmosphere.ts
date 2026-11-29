@@ -42,7 +42,7 @@ export interface AtmosphereView {
  * A headset has neither lanterns nor rain: both are placed on a flat screen.
  */
 export function playAtmosphere(clock: SkyClockView, view: AtmosphereView): Atmosphere {
-  const sky = skyAt(clock.seed, clock.time, clock.held);
+  const sky = skyAt(clock.seed, clock.time, clock.held, clock.weatherOffset);
   const atmosphere = atmosphereOf(sky, view.indoors, !view.headset);
   const lights = atmosphere.glow > 0 && !view.headset ? lanterns(view) : undefined;
   if (lights && lights.length < MAX_VIEW_LIGHTS && view.worldLights && isNightHour(sky.hour))

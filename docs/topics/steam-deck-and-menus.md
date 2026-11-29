@@ -103,8 +103,8 @@ or credentials in this repository.
 - A jump/confirm; B contextual actions/back; X use held item; Y interact; RT sprint; RB horn; LB build/play;
   View map; Menu pause; R3 (right stick click) or P brings up or puts away the
   [phone](day-night-and-weather.md), which takes no focus. With the phone open,
-  L3 (left stick click) or N chooses its **Night** or **Morning** button. In
-  editing, Y opens controller tools, left stick pans,
+  L3 (left stick click) or N chooses its **Night** or **Morning** button, and
+  D-pad Down or J chooses **Skip weather**. In editing, Y opens controller tools, left stick pans,
   right stick positions the cursor, RT places/paints and LT erases.
   The same screen cursor reaches DOM tools and map controls: A/RT selects, with
   UI holds consumed until release. Cars default to forward/reverse throttle and

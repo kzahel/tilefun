@@ -48,7 +48,7 @@ it("routes keyboard, controller and the Phone button to the same time-skip actio
       return element;
     },
   });
-  const skip = vi.fn(async (_to: "night" | "morning") => {});
+  const skip = vi.fn<ConstructorParameters<typeof Phone>[0]>(async () => {});
   const phone = new Phone(skip);
   const actions = new ActionManager();
   actions.attach();
@@ -56,7 +56,7 @@ it("routes keyboard, controller and the Phone button to the same time-skip actio
   const key = (type: string, code: string) =>
     win.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, key: "" }));
   const present = (time: number) =>
-    phone.present({ seed: 42, time, held: "clear" }, "P", controllerActionHint("skip_time"));
+    phone.present({ seed: 42, time, held: "clear" }, "P", controllerActionHint("skip_time"), "D↓");
   try {
     key("keydown", "KeyN");
     key("keyup", "KeyN");

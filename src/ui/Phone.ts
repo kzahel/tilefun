@@ -1,3 +1,4 @@
+import type { RequestOf } from "../shared/requests.js";
 import type { SkyClockView } from "../sky/Sky.js";
 import { type PhoneIcon, type PhoneScreen, phoneScreen } from "./phoneScreen.js";
 import "./Phone.css";
@@ -31,8 +32,8 @@ const HANDSET = SVG(
 );
 
 /**
- * The player's phone: the world's clock, forecast and time skip. Play
- * continues under it, and only the skip button receives pointer input.
+ * The player's phone: the world's clock, forecast and skips. Play
+ * continues under it, and only the buttons receive pointer input.
  */
 export class Phone {
   readonly button = document.createElement("button");
@@ -46,14 +47,14 @@ export class Phone {
   private readonly skip = document.createElement("button");
   private readonly skipLabel = document.createElement("span");
   private readonly skipHint = document.createElement("kbd");
+  private readonly skipWeatherButton = document.createElement("button");
+  private readonly weatherHint = document.createElement("kbd");
   private destination: NonNullable<PhoneScreen["skip"]>["to"] | undefined;
   private pending = false;
   /** What the screen last showed. */
   private shown = "";
 
-  constructor(
-    private readonly onSkip: (to: NonNullable<PhoneScreen["skip"]>["to"]) => Promise<void>,
-  ) {
+  constructor(private readonly onSkip: (to: RequestOf<"skip-time">["to"]) => Promise<void>) {
     this.button.type = "button";
     this.button.className = "phone-button";
     this.button.dataset.testid = "phone-button";
@@ -89,8 +90,18 @@ export class Phone {
       this.skip.blur();
       void this.skipTime();
     };
+    this.skipWeatherButton.type = "button";
+    this.skipWeatherButton.className = "phone-skip";
+    this.skipWeatherButton.hidden = true;
+    this.skipWeatherButton.textContent = "Skip weather";
+    this.skipWeatherButton.setAttribute("aria-label", "Skip weather");
+    this.skipWeatherButton.append(this.weatherHint);
+    this.skipWeatherButton.onclick = () => {
+      this.skipWeatherButton.blur();
+      void this.skipWeather();
+    };
     now.append(this.time, this.day, this.weather);
-    this.screen.append(now, this.later, this.skip);
+    this.screen.append(now, this.skipWeatherButton, this.skip, this.later);
     this.element.append(this.screen);
     document.body.append(this.button, this.element);
   }
@@ -104,25 +115,47 @@ export class Phone {
     this.button.setAttribute("aria-pressed", String(this.open));
   }
 
-  /** The button and gameplay shortcuts dispatch the same action. */
-  async skipTime(): Promise<void> {
-    if (!this.open || !this.destination || this.pending) return;
+  get canSkipWeather(): boolean {
+    return this.open && !this.skipWeatherButton.hidden;
+  }
+
+  /** The buttons and gameplay shortcuts use the same request. */
+  skipTime(): Promise<void> {
+    return this.requestSkip(this.destination);
+  }
+
+  skipWeather(): Promise<void> {
+    return this.requestSkip(this.canSkipWeather ? "weather" : undefined);
+  }
+
+  private async requestSkip(to: RequestOf<"skip-time">["to"] | undefined): Promise<void> {
+    if (!this.open || !to || this.pending) return;
     this.pending = true;
     this.skip.disabled = true;
+    this.skipWeatherButton.disabled = true;
     try {
-      await this.onSkip(this.destination);
+      await this.onSkip(to);
     } finally {
       this.pending = false;
       this.skip.disabled = false;
+      this.skipWeatherButton.disabled = false;
     }
   }
 
   /** Keep the screen and the button's key or pad hint current. */
-  present(clock: SkyClockView | undefined, hint: string, skipHint: string): void {
+  present(
+    clock: SkyClockView | undefined,
+    hint: string,
+    skipHint: string,
+    weatherHint: string,
+  ): void {
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
     if (!this.open) return;
     if (this.skipHint.textContent !== skipHint) this.skipHint.textContent = skipHint;
     this.skipHint.hidden = !skipHint;
+    if (this.weatherHint.textContent !== weatherHint) this.weatherHint.textContent = weatherHint;
+    this.weatherHint.hidden = !weatherHint;
+    this.skipWeatherButton.hidden = !clock;
     const screen = clock ? phoneScreen(clock) : NO_SIGNAL;
     const key = JSON.stringify(screen);
     if (key === this.shown) return;

@@ -322,6 +322,7 @@ function skySync(
     sent &&
     sent.seed === clock.seed &&
     sent.weather === clock.held &&
+    (sent.weatherOffset ?? 0) === clock.weatherOffset &&
     Math.abs(sent.time + (tick - sent.tick) / tickRate - clock.time) < SKY_DRIFT_SECONDS
   )
     return undefined;
@@ -330,6 +331,7 @@ function skySync(
     seed: clock.seed,
     time: clock.time,
     tick,
+    ...(clock.weatherOffset ? { weatherOffset: clock.weatherOffset } : {}),
     ...(clock.held ? { weather: clock.held } : {}),
   };
 }

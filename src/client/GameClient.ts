@@ -215,7 +215,10 @@ export class GameClient implements GameTestHooks {
     this.camera.pixelSnap = cameraPixelSnap(new URLSearchParams(window.location.search));
     const verticalFollow = () => this.consoleEngine.cvars.get("cl_verticalfollow")?.get() === true;
     this.view = new View(followSeat({ verticalFollow }), this.camera);
-    this.actions = new ActionManager();
+    this.actions = new ActionManager(undefined, {
+      controllerAction: (command) =>
+        command === "down" && this.chrome?.sky.phone.canSkipWeather ? "skip_weather" : undefined,
+    });
     if (new URLSearchParams(window.location.search).has("nogamepad")) {
       this.actions.disableGamepad();
     }
@@ -583,6 +586,7 @@ export class GameClient implements GameTestHooks {
     this.actions.on("toggle_world_map", () => this.toggleWorldMap());
     this.actions.on("toggle_phone", () => this.chrome.sky.phone.toggle());
     this.actions.on("skip_time", () => void this.chrome.sky.phone.skipTime());
+    this.actions.on("skip_weather", () => void this.chrome.sky.phone.skipWeather());
     this.actions.on("toggle_menu", () => {
       // The map, a catalog or the menu closes; otherwise the menu opens.
       const { scenes } = this;
@@ -836,11 +840,7 @@ export class GameClient implements GameTestHooks {
           isTransitionBusy(this)
         )
           return;
-        try {
-          await this.gcSendRequest({ type: "skip-time", to, requestId: this.nextRequestId++ });
-        } catch (error) {
-          this.consoleEngine.output.printError(String(error));
-        }
+        await this.gcSendRequest({ type: "skip-time", to, requestId: this.nextRequestId++ });
       },
       toggleWorldMap: () => this.toggleWorldMap(),
       toggleEditor: () => this.toggleEditor(),

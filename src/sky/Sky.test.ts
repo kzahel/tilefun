@@ -5,6 +5,7 @@ import {
   forecast,
   isNightHour,
   nextHour,
+  nextWeatherOffset,
   periodWeather,
   START_SECONDS,
   skyAt,
@@ -74,6 +75,23 @@ describe("the sky from a world's seed and clock", () => {
         expect(sky.hail > 0).toBe(entry.kind === "hail");
         expect(sky.cloud > 0).toBe(entry.kind !== "clear");
       }
+    }
+  });
+
+  it("skips repeated weather, keeps daylight, and forecasts on the world clock", () => {
+    // The first forecast row after 8 AM is still clear.
+    const seed = 42;
+    const time = START_SECONDS + 0.5;
+    const forecastBefore = forecast(seed, time, 12);
+    expect(forecastBefore[1]?.kind).toBe("clear");
+    const next = forecastBefore.find((entry) => entry.kind !== "clear")?.kind;
+    expect(next).toBeDefined();
+    const offset = nextWeatherOffset({ seed, time, held: undefined });
+    const after = skyAt(seed, time, undefined, offset);
+    expect(after).toMatchObject({ kind: next, day: 1, hour: time / HOUR, daylight: 1 });
+    for (const entry of forecast(seed, time, 8, offset)) {
+      const middle = ((entry.day - 1) * 24 + entry.hour + WEATHER_HOURS / 2) * HOUR;
+      expect(skyAt(seed, middle, undefined, offset).kind).toBe(entry.kind);
     }
   });
 
