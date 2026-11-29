@@ -47,6 +47,42 @@ export function cameraRight(yaw: number): { x: number; y: number } {
   return { x: -Math.sin(yaw), y: Math.cos(yaw) };
 }
 
+/**
+ * Where an eye's camera (`ViewCameras`: vertical field of view `FIRST_PERSON_FOV`)
+ * shows a world point in a `width`×`height` view. A point behind the eye has no
+ * screen position: it is pushed far off the bottom edge, toward the side to turn.
+ */
+export function projectFromEye(
+  eye: FirstPersonEye,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  z: number,
+): { sx: number; sy: number; behind: boolean } {
+  const dx = x - eye.x,
+    dy = y - eye.y,
+    dz = z - eye.z;
+  const cy = Math.cos(eye.yaw),
+    sy = Math.sin(eye.yaw),
+    cp = Math.cos(eye.pitch),
+    sp = Math.sin(eye.pitch);
+  const depth = dx * cp * cy + dy * cp * sy + dz * sp;
+  const across = -dx * sy + dy * cy;
+  const up = -dx * sp * cy - dy * sp * sy + dz * cp;
+  if (depth <= FIRST_PERSON_NEAR) {
+    const far = (width + height) * 100;
+    const side = across / Math.max(1e-6, Math.hypot(across, up));
+    return { sx: width / 2 + side * far, sy: height / 2 + far, behind: true };
+  }
+  const focal = height / 2 / Math.tan(((FIRST_PERSON_FOV / 2) * Math.PI) / 180);
+  return {
+    sx: width / 2 + (across / depth) * focal,
+    sy: height / 2 - (up / depth) * focal,
+    behind: false,
+  };
+}
+
 export function clampPitch(pitch: number): number {
   return Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch));
 }

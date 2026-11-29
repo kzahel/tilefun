@@ -51,16 +51,35 @@ function head(entity: Entity, height: number, alpha: number) {
 }
 
 export type Anchor = { wx: number; wy: number; z: number };
+
+/**
+ * Where a view shows a world point: a 3D eye's projection (first and third
+ * person), or the fixed top-down projection when a `RenderView` is given. A
+ * point behind the eye has `behind` set and a direction from the centre only.
+ */
+export interface MarkerScreen {
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  project(wx: number, wy: number, z: number): { sx: number; sy: number; behind?: boolean };
+}
+
+function onScreen(view: RenderView | MarkerScreen, { wx, wy, z }: Anchor) {
+  return "project" in view ? view.project(wx, wy, z) : projectWorld(view, wx, wy, z);
+}
 type Mark = Pick<QuestMarker, "glyph" | "tone" | "picture" | "bubble" | "timeWindow">;
 /** A mark, its anchor, whether it can show offscreen, and whether it only shows there. */
 export type Placed = readonly [Anchor, Mark, boolean, boolean?];
 
 /** The mark at its anchor, or on the view's inset edge toward an off-screen one. */
-function place(view: RenderView, [target, mark, edge, away]: Placed): QuestMarker | undefined {
+function place(
+  view: RenderView | MarkerScreen,
+  [target, mark, edge, away]: Placed,
+): QuestMarker | undefined {
   const { viewportWidth: width, viewportHeight: height } = view;
-  const screen = projectWorld(view, target.wx, target.wy, target.z);
+  const screen: { sx: number; sy: number; behind?: boolean } = onScreen(view, target);
   const margin = INSET.side / 2;
   const offscreen =
+    !!screen.behind ||
     screen.sx < margin ||
     screen.sx > width - margin ||
     screen.sy < margin ||
@@ -293,10 +312,36 @@ function stepMarks(
   }
 }
 
-/** Markers for one view. `viewer` is the view's own player; top-down projection only.
- * `thanked` is a quest finished moments ago: hearts over its giver and its pet or friend. */
+/** A mark drawn in the world itself (the 3D scene): an `!`, `?`, heart or
+ * offer bubble over its anchor. */
+export type WorldQuestMark = Anchor & Mark;
+
+/**
+ * The marks every 3D camera draws in the world for one view's player
+ * (`viewer`): those over people, pets and places, wherever they are. Marks that
+ * only point the way to something off screen are left to `collectQuestMarkers`.
+ */
+export function collectWorldQuestMarks(
+  quests: readonly QuestView[],
+  entities: readonly Entity[],
+  viewer: PositionComponent,
+  alpha: number,
+  thanked?: string,
+): WorldQuestMark[] {
+  const find = finder(entities);
+  const marks: WorldQuestMark[] = [];
+  for (const quest of quests) {
+    if (questDone(quest) && quest.id !== thanked) continue;
+    for (const [at, mark, , away] of questMarks(quest, find, viewer, alpha))
+      if (!away) marks.push({ ...at, ...mark });
+  }
+  return marks;
+}
+
+/** Markers for one view's screen. `viewer` is the view's own player. `thanked` is
+ * a quest finished moments ago: hearts over its giver and its pet or friend. */
 export function collectQuestMarkers(
-  view: RenderView,
+  view: RenderView | MarkerScreen,
   quests: readonly QuestView[],
   entities: readonly Entity[],
   viewer: PositionComponent,

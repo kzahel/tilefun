@@ -16,6 +16,7 @@ import {
   angleDelta,
   cameraRelativeMovement,
   clampPitch,
+  type FirstPersonEye,
   type FirstPersonLook,
   lookDirection,
   NORTH_YAW,
@@ -294,10 +295,12 @@ export class FirstPersonControl {
     view.topDown3d = true;
   }
 
-  /** Called by the play view after drawing a view's frame in first person. */
-  markDrawn(view: View): void {
+  /** Called by the play view after drawing a view's frame in first or third
+   * person from `eye`. */
+  markDrawn(view: View, eye?: FirstPersonEye): void {
     view.topDown3d = false;
     view.drawn3d = true;
+    view.presentedEye = eye;
     // Now, not at the next tick: a menu over play draws frames without ticking,
     // and the frame's terrain preparation reads the view's interest range.
     view.interestRadius = this.drawRadius;

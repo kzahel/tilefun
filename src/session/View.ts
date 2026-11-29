@@ -1,7 +1,10 @@
 import { CHUNK_SIZE_PX } from "../config/constants.js";
 import type { Entity } from "../entities/Entity.js";
 import { Camera } from "../rendering/Camera.js";
-import type { FirstPersonLook } from "../rendering/firstperson/FirstPersonCamera.js";
+import type {
+  FirstPersonEye,
+  FirstPersonLook,
+} from "../rendering/firstperson/FirstPersonCamera.js";
 import { PedestrianGait } from "../rendering/PedestrianGait.js";
 import { beginPlayerPresentation, followPlayer } from "../rendering/PlayerPresentation.js";
 import type { SurfaceFades } from "../rendering/SceneFrame.js";
@@ -177,6 +180,9 @@ export class View {
    * (251). Everything else about the view stays as for the fixed view: the same
    * camera, controls, markers and streaming interest. */
   topDown3d = false;
+  /** The eye the latest display frame drew this view from while `drawn3d`, for
+   * marks placed on its screen. */
+  presentedEye: FirstPersonEye | undefined;
   /** A 3D view's streaming interest while it is drawn in 3D: world pixels around
    * the camera's centre (the seat it follows). Whenever the fixed view draws (the
    * editor, a fallback), the interest is its visible rectangle. */

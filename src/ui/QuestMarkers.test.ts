@@ -5,8 +5,9 @@ import type { QuestView } from "../quests/Quest.js";
 import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { questTrails, trailMarks } from "../quests/QuestTrail.js";
 import { collectWorldQuestSpreads, collectWorldQuestThings } from "../quests/QuestWorldItems.js";
+import { projectFromEye } from "../rendering/firstperson/FirstPersonCamera.js";
 import { createFauna } from "../wildlife/Fauna.js";
-import { collectQuestMarkers, questTrackers } from "./QuestMarkers.js";
+import { collectQuestMarkers, collectWorldQuestMarks, questTrackers } from "./QuestMarkers.js";
 
 const marks = (quests: readonly QuestView[]) => questTrails(quests).flatMap(trailMarks);
 
@@ -150,6 +151,39 @@ describe("quest markers", () => {
       expect.objectContaining({ glyph: "?", tone: "gold", offscreen: true }),
       expect.objectContaining({ glyph: "heart", offscreen: false }),
     ]);
+  });
+
+  it("draws marks in the world wherever they are, leaving edge-only marks to the screen", () => {
+    const { giver, pet, quest } = scene(SEARCH);
+    // Far from both: the grey ? over the giver and the ! over the pet stand in the world.
+    expect(collectWorldQuestMarks([quest], [giver, pet], { wx: 400, wy: 0 }, 1)).toEqual([
+      expect.objectContaining({ glyph: "?", tone: "grey", wx: 0, z: 36 }),
+      expect.objectContaining({ glyph: "!", tone: "gold", wx: 900, z: 24 }),
+    ]);
+    // A collect step's mark only points the way, so the world has none.
+    const apple: QuestView = {
+      ...quest,
+      steps: [{ ...quest.steps[0], do: "collect", spot: "place", things: [{ wx: 50, wy: 0 }] }],
+    } as QuestView;
+    expect(collectWorldQuestMarks([apple], [], { wx: 0, wy: 0 }, 1)).toEqual([]);
+  });
+
+  it("places edge marks through a first-person eye, toward something behind it", () => {
+    const { giver, pet, quest } = scene(SEARCH);
+    // Standing by the giver and facing west, away from the pet in the east.
+    const eye = { x: 0, y: 20, z: 30, yaw: Math.PI, pitch: 0 };
+    const screen = {
+      viewportWidth: 800,
+      viewportHeight: 600,
+      project: (wx: number, wy: number, z: number) => projectFromEye(eye, 800, 600, wx, wy, z),
+    };
+    const marks = collectQuestMarkers(screen, [quest], [giver, pet], { wx: 0, wy: 20 }, 1);
+    expect(marks).toContainEqual(
+      expect.objectContaining({ glyph: "!", picture: pet.type, offscreen: true }),
+    );
+    const edge = marks.find((mark) => mark.offscreen);
+    // Behind: on the bottom edge, to the right (the pet is north-east of west-facing).
+    expect(edge?.y).toBeGreaterThan(300);
   });
 
   it("a finished quest draws nothing and leaves the tracker", () => {

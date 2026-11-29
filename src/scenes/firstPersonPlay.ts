@@ -9,9 +9,7 @@ import { controllerInput } from "../input/ControllerInput.js";
 import { furnitureDefinition } from "../interiors/FurnitureCatalog.js";
 import { furnitureAsset, INTERIOR_WALL_TYPE } from "../interiors/GameplayInterior.js";
 import { compileGameplayRoom, initialRoom } from "../interiors/GameplayRoom.js";
-import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { questNightLights } from "../quests/QuestLights.js";
-import { collectWorldQuestSpreads, collectWorldQuestThings } from "../quests/QuestWorldItems.js";
 import { collectWorldSprites, SURFACE_RECEIVER_MIN_ZOOM } from "../rendering/collectScene.js";
 import { entityHeading } from "../rendering/EntityMeshPose.js";
 import { BOOM_HIDES_BODY, CameraBoom, orbitEye } from "../rendering/firstperson/CameraBoom.js";
@@ -40,6 +38,7 @@ import type { View } from "../session/View.js";
 import type { ViewEye } from "../session/ViewEye.js";
 import type { SkyClockView } from "../sky/Sky.js";
 import { playAtmosphere } from "./playAtmosphere.js";
+import { questWorldFrame } from "./playQuestWorld.js";
 import { questWobbleAge, thankedQuestId } from "./questPlay.js";
 
 /**
@@ -463,8 +462,12 @@ function drawSeen(
       groundNearest: control.groundNearest || !!grid,
       grass,
       effects,
-      questTrails: outdoorQuestTrails(source, view, topDown, interior),
-      ...worldQuestProps(source, entities, alpha, grid, from.cull, from.own),
+      ...questWorldFrame(source, view, entities, alpha, {
+        pixelGrid: grid,
+        cull: from.cull,
+        own: from.own,
+        interior,
+      }),
       presentationTime: source.presentationTime,
       // The fixed view's cutaway: the view's body and its own slab fades, so
       // switching renderers keeps a fade where it was.
@@ -502,52 +505,8 @@ function drawSeen(
   }
   if (!drawn && !headset) control.hide(view);
   else if (topDown) control.markTopDown(view);
-  else if (drawn) control.markDrawn(view);
+  else if (drawn) control.markDrawn(view, eye);
   return drawn || !!headset;
-}
-
-function worldQuestProps(
-  { state, thankedQuestId: thanked, questWobbleAge: wobbleAge }: Play3dSource,
-  entities: readonly Entity[],
-  alpha: number,
-  pixelGrid: number | undefined,
-  cull: Seen["cull"],
-  excludeEntityId: number | undefined,
-) {
-  if (state.editorEnabled || !state.quests?.length) return {};
-  return {
-    questHeld: collectWorldQuestHeld(state.quests, entities, alpha, {
-      thanked,
-      world: state.world,
-      pixelGrid,
-      excludeEntityId,
-    }),
-    questThings: collectWorldQuestThings(state.quests, {
-      wobbleAge,
-      world: state.world,
-      cull,
-      pixelGrid,
-    }),
-    questSpreads: collectWorldQuestSpreads(state.quests, {
-      world: state.world,
-      cull,
-      pixelGrid,
-    }),
-  };
-}
-
-function outdoorQuestTrails(
-  { state, observer }: Play3dSource,
-  view: View,
-  topDown: Seen["topDown"],
-  interior: FirstPersonInterior | undefined,
-) {
-  if (!topDown || interior || state.editorEnabled) return undefined;
-  const viewer = (!view.sharedScreen && observer?.position) || {
-    wx: view.camera.x,
-    wy: view.camera.y,
-  };
-  return { quests: state.quests, viewer };
 }
 
 /**

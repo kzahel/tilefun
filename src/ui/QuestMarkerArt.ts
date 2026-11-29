@@ -1,3 +1,4 @@
+import { Direction } from "../entities/Entity.js";
 import {
   isQuestItem,
   type QuestPromptPicture,
@@ -10,6 +11,7 @@ import {
   questWants,
 } from "../quests/Quest.js";
 import { nextQuestGate } from "../quests/QuestGates.js";
+import { faunaProfile } from "../wildlife/Fauna.js";
 import { drawQuestItem, GOLD, GREY, INK } from "./QuestItemArt.js";
 import type { QuestMarker } from "./QuestMarkers.js";
 import { drawQuestSpray } from "./QuestSprayArt.js";
@@ -24,6 +26,23 @@ import { drawStarlightShower } from "./QuestStarArt.js";
 type Ctx = CanvasRenderingContext2D;
 /** A pet picture's height over its width: a standing animal seen from the side. */
 export const PET_ASPECT = 0.6;
+/** The standing animal within a fauna frame, as fractions of it: the side view
+ * reads as the animal, and it stands low between wide margins. */
+const PET_CROP = { x: 0.19, y: 0.4, width: 0.62, height: 0.62 * PET_ASPECT };
+
+/** The pet picture's rectangle in its own sheet (`petType` is the sheet key). */
+export function petPictureSource(
+  petType: string,
+): { srcX: number; srcY: number; srcWidth: number; srcHeight: number } | undefined {
+  const size = faunaProfile(petType)?.size;
+  if (!size) return undefined;
+  return {
+    srcX: size * PET_CROP.x,
+    srcY: size * (Direction.Right + PET_CROP.y),
+    srcWidth: size * PET_CROP.width,
+    srcHeight: size * PET_CROP.height,
+  };
+}
 /** Draws the pet's picture on the UI canvas (nothing until its sheet has loaded). */
 export type DrawPet = (
   petType: string,
@@ -206,44 +225,81 @@ function edgeMark(ctx: Ctx, marker: QuestMarker, color: string, drawPet: DrawPet
 }
 
 /** A nearby offer: a speech bubble with what is lost and a question mark. */
-function bubble(ctx: Ctx, marker: QuestMarker, picture: string, color: string, drawPet: DrawPet) {
-  const y = marker.y - 30;
-  badge(ctx, marker.x, y, 132, 62, color);
+function bubble(
+  ctx: Ctx,
+  x: number,
+  anchorY: number,
+  marker: QuestMarkPicture,
+  picture: string,
+  color: string,
+  drawPet: DrawPet,
+) {
+  const y = anchorY - 30;
+  badge(ctx, x, y, 132, 62, color);
   ctx.beginPath();
-  ctx.moveTo(marker.x - 8, y + 30);
-  ctx.lineTo(marker.x, y + 42);
-  ctx.lineTo(marker.x + 8, y + 30);
+  ctx.moveTo(x - 8, y + 30);
+  ctx.lineTo(x, y + 42);
+  ctx.lineTo(x + 8, y + 30);
   ctx.fillStyle = "#14251eee";
   ctx.fill();
-  icon(ctx, drawPet, picture, marker.x - 20, y, 80);
-  glyph(ctx, marker.glyph, marker.x + 44, y + 1, 38, color);
+  icon(ctx, drawPet, picture, x - 20, y, 80);
+  glyph(ctx, marker.glyph, x + 44, y + 1, 38, color);
 }
 
-/** `time` (seconds) drives the bounce. */
-export function drawQuestMarkers(
+/** A world mark's picture: what `drawQuestMark` draws over its anchor. */
+export type QuestMarkPicture = Pick<
+  QuestMarker,
+  "glyph" | "tone" | "picture" | "bubble" | "timeWindow"
+>;
+
+/** The box every world mark's picture fits, in screen pixels at the size the
+ * top-down view shows it, with its anchor (the point over a head or place). */
+export const QUEST_MARK_BOX = { width: 144, height: 88, anchorX: 72, anchorY: 72 } as const;
+
+/** Glyphs and hearts bob by this much (screen pixels) at `time` seconds. */
+export function questMarkBounce(time: number): number {
+  return Math.sin(time * 5) * 3;
+}
+
+/** One mark over its anchor (x, y): an `!`, `?` or heart lifted by `bounce`, or a
+ * nearby offer's bubble, with a moon for a quest that is only offered at night. */
+export function drawQuestMark(
+  ctx: Ctx,
+  marker: QuestMarkPicture,
+  x: number,
+  y: number,
+  drawPet: DrawPet,
+  bounce = 0,
+): void {
+  const color = marker.tone === "gold" ? GOLD : GREY;
+  if (marker.glyph === "heart") heart(ctx, x, y - 8 + bounce, 22);
+  else if (marker.bubble && marker.picture)
+    bubble(ctx, x, y, marker, marker.picture, color, drawPet);
+  else glyph(ctx, marker.glyph, x, y - 12 + bounce, 34, color);
+  if (marker.timeWindow === "night") moon(ctx, marker, x, y);
+}
+
+function moon(ctx: Ctx, marker: Pick<QuestMarker, "picture" | "bubble">, x: number, y: number) {
+  ctx.font = "14px system-ui";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("🌙", x + (marker.picture ? 24 : 14), y - (marker.bubble ? 51 : 19));
+}
+
+/**
+ * Edge marks toward off-screen targets, on the UI canvas. Marks in view are
+ * drawn in the world (`FirstPersonQuestMarkers`), where nearer things hide them.
+ */
+export function drawQuestEdgeMarkers(
   ctx: Ctx,
   markers: readonly QuestMarker[],
   drawPet: DrawPet,
-  time: number,
 ): void {
   ctx.save();
-  const bounce = Math.sin(time * 5) * 3;
   for (const marker of markers) {
-    const color = marker.tone === "gold" ? GOLD : GREY;
-    if (marker.glyph === "heart") heart(ctx, marker.x, marker.y - 8 + bounce, 22);
-    else if (marker.offscreen) edgeMark(ctx, marker, color, drawPet);
-    else if (marker.bubble && marker.picture) bubble(ctx, marker, marker.picture, color, drawPet);
-    else glyph(ctx, marker.glyph, marker.x, marker.y - 12 + bounce, 34, color);
-    if (marker.timeWindow === "night") {
-      ctx.font = "14px system-ui";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(
-        "🌙",
-        marker.x + (marker.picture ? 24 : 14),
-        marker.y - (marker.bubble ? 51 : 19),
-      );
-    }
+    if (!marker.offscreen) continue;
+    edgeMark(ctx, marker, marker.tone === "gold" ? GOLD : GREY, drawPet);
+    if (marker.timeWindow === "night") moon(ctx, marker, marker.x, marker.y);
   }
   ctx.restore();
 }

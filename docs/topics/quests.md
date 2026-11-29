@@ -75,9 +75,21 @@ subsequent nights. Clockless worlds keep night offers hidden. The Phone's
 **Night** button jumps to the start of the window.
 [Night Quests](../tactical/278-night-quests.md) records the series.
 
-In outdoor top-down play, paw prints and gold dots sit on the terrain. People,
+Outdoors, in every camera, paw prints and gold dots sit on the terrain. People,
 vehicles, trees and roofs can cover them. The trail follows the height of each
 ground tile, while the arrow at the edge of the screen stays visible.
+
+**World marks.** The `!`, `?` and hearts over people, pets and places, and a
+nearby offer's picture bubble, stand in the unified 3D scene for every camera:
+top-down, first and third person and headsets. Top-down they keep the size the
+screen overlay drew them at; an eye sees them at that size in the world close
+by and no smaller than 60% of it on screen far away. They are signals, so they
+stay self-lit: drawn after the night tint, without fog. Nearer things hide
+them, and a faint ghost (32%) shows where a hidden mark is. Edge marks toward
+things out of view stay on the screen and are placed through the view's own
+camera, so first and third person point the way too; a target behind the eye
+points from the bottom edge toward the side to turn. Headsets have no screen
+overlay, so they show world marks only.
 
 Carried, handed, standing and ground-placed quest items — including apples,
 flowers, branches, lamps, campfires, dig marks, pulsing pickup rings and picnic
@@ -1310,9 +1322,12 @@ have two people with different quests.
   `server/PlaceActions.ts` routes quest requests.
 - `wildlife/PetLead.ts`: following, waiting, the calm sought pet and going home.
   `wildlife/TreedPet.ts`: waiting in the crown and climbing down.
-- `ui/QuestMarkers.ts` (what to mark, pure),
-  `ui/QuestMarkerArt.ts` (drawing) and `ui/QuestItemArt.ts` (each item's picture); `scenes/questPlay.ts` (sounds, speech,
-  per-view overlays). `FarmControl.ts` and the guest prompt renderer in
+- `ui/QuestMarkers.ts` (what to mark, pure: `collectWorldQuestMarks` for the
+  world, `collectQuestMarkers` for a screen through any `MarkerScreen`),
+  `ui/QuestMarkerArt.ts` (drawing) and `ui/QuestItemArt.ts` (each item's picture);
+  `rendering/firstperson/FirstPersonQuestMarkers.ts` stands world marks in the
+  3D scene, and `projectFromEye` places edge marks for first and third person;
+  `scenes/questPlay.ts` (sounds, speech, per-view overlays). `FarmControl.ts` and the guest prompt renderer in
   `scenes/playViews.ts` can draw the quest's item beside its action and input hint.
 - `quests/QuestHeld.ts` and `quests/QuestWorldItems.ts` place carried, handed,
   standing and ground-placed quest items and picnic blankets in world space;
@@ -1341,6 +1356,13 @@ have two people with different quests.
   anchors, head/roof clearance, flat ground ordering, depth-tested 3D
   billboards, sun-shadow vs emissive lighting, animation caching and
   first-person own-body exclusion.
+- `rendering/firstperson/FirstPersonQuestMarkers.test.ts` covers world mark
+  placement and sizing, occlusion with its ghost, self-lit materials and
+  repainting a pet's bubble once its sheet loads. `ui/QuestMarkers.test.ts`
+  covers which marks stand in the world and edge marks through an eye, and
+  `FirstPersonCamera.test.ts` checks `projectFromEye` against Three's camera.
+  `scripts/quests/world-marks.mjs` photographs a giver's marks top-down, in
+  first person facing it and away, and in third person.
 - `rendering/firstperson/FirstPersonQuestTrails.test.ts` covers tile heights,
   chunk eviction, progress and geometry reuse. A Chromium pixel check confirmed
   that the trail sits beneath an actor and roof, with one extra draw call while

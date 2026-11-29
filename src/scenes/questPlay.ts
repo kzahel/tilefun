@@ -3,7 +3,7 @@ import { speakQuestLine } from "../audio/QuestSpeech.js";
 import { playQuestSpray } from "../audio/QuestSprayAudio.js";
 import { PIXEL_SCALE } from "../config/constants.js";
 import type { GameContext } from "../core/GameScene.js";
-import { Direction, type PositionComponent } from "../entities/Entity.js";
+import type { PositionComponent } from "../entities/Entity.js";
 import {
   QUEST_THANKS,
   type QuestView,
@@ -14,7 +14,9 @@ import {
   questStepNow,
 } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
+import { projectFromEye } from "../rendering/firstperson/FirstPersonCamera.js";
 import { projectWorld } from "../rendering/Projection.js";
+import type { RenderView } from "../rendering/RenderFrame.js";
 import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import { gap } from "../shared/gap.js";
@@ -26,16 +28,15 @@ import { QuestGlowPetEffects } from "../ui/QuestGlowPetArt.js";
 import {
   type DrawPet,
   drawQuestBursts,
-  drawQuestMarkers,
+  drawQuestEdgeMarkers,
   drawQuestTracker,
-  PET_ASPECT,
+  petPictureSource,
   type QuestBurst,
   TRACKER_WIDTH,
 } from "../ui/QuestMarkerArt.js";
-import { collectQuestMarkers, questTrackers } from "../ui/QuestMarkers.js";
+import { collectQuestMarkers, type MarkerScreen, questTrackers } from "../ui/QuestMarkers.js";
 import { drawOwlRipples } from "../ui/QuestOwlArt.js";
 import { drawQuestTowSteam } from "../ui/QuestTowArt.js";
-import { faunaProfile } from "../wildlife/Fauna.js";
 
 const THANKS_SECONDS = 5;
 const TRACKER_CANCEL_SIZE = 44;
@@ -47,15 +48,12 @@ const burstSeconds = (effect: QuestBurst["effect"]) => {
 };
 const WOBBLE_SECONDS = 0.6;
 const RETRY_HEARING_RANGE = 192;
-/** The standing animal within a fauna frame, as fractions of it: the side view
- * reads as the animal, and it stands low between wide margins. */
-const PET_CROP = { x: 0.19, y: 0.4, width: 0.62, height: 0.62 * PET_ASPECT };
 
 /** The pet's own sprite on the UI canvas. A sheet that has not loaded yet is asked
  * for and draws nothing this frame. */
 function petPicture(gc: GameContext, petType: string, to: Parameters<DrawPet>[1]): void {
-  const size = faunaProfile(petType)?.size;
-  if (!size) return;
+  const source = petPictureSource(petType);
+  if (!source) return;
   gc.drawUiOverlay?.([
     {
       kind: "sprite",
@@ -67,10 +65,7 @@ function petPicture(gc: GameContext, petType: string, to: Parameters<DrawPet>[1]
       font: "",
       centered: false,
       sheetKey: petType,
-      srcX: size * PET_CROP.x,
-      srcY: size * (Direction.Right + PET_CROP.y),
-      srcWidth: size * PET_CROP.width,
-      srcHeight: size * PET_CROP.height,
+      ...source,
       alpha: 1,
     },
   ]);
@@ -458,8 +453,9 @@ class QuestPlay {
     return age < 1 ? age : undefined;
   }
 
-  /** One view's quest overlays, drawn inside its region: world markers in a
-   * top-down view, and the tracker chip in every view. */
+  /** One view's quest overlays, drawn inside its region: edge marks toward
+   * what is out of view, the effects the world does not draw yet, and the
+   * tracker chip in every view. */
   draw(gc: GameContext, view: View, alpha: number): void {
     const { ctx, session, stateView } = gc;
     const quests = stateView.quests;
@@ -467,9 +463,24 @@ class QuestPlay {
     const drawPet: DrawPet = (petType, to) => petPicture(gc, petType, to);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    // Markers are placed through the fixed camera, as player markers are.
+    const thanked = this.thanks?.quest.id;
+    // Marks in view are drawn in the world by every 3D camera; the edge marks
+    // toward what is out of view are placed through the view's own camera.
+    const screen = markerScreen(view);
+    if (screen) {
+      const body =
+        view.seat === 0 ? stateView.presentedPlayerEntity : presentedSeatBody(session, view.seat);
+      const viewer =
+        body && body.id !== -1 && !view.sharedScreen
+          ? body.position
+          : { wx: view.camera.x, wy: view.camera.y };
+      drawQuestEdgeMarkers(
+        ctx,
+        collectQuestMarkers(screen, quests, stateView.entities, viewer, alpha, thanked),
+        drawPet,
+      );
+    }
     if (!view.drawn3d) {
-      const thanked = this.thanks?.quest.id;
       if (!stateView.editorEnabled && isNightTime(stateView.sky.now?.time))
         this.glowPets.draw(ctx, view.camera, quests, stateView.entities, gc.time.elapsed, alpha);
       drawQuestGates(ctx, view.camera, quests, gc.time.elapsed, thanked);
@@ -477,18 +488,6 @@ class QuestPlay {
       drawQuestTowSteam(ctx, view.camera, quests, stateView.entities, alpha, gc.time.elapsed);
       drawOwlRipples(ctx, view.camera, quests, stateView.entities, gc.time.elapsed, alpha);
       drawQuestDirtLoads(ctx, view.camera, quests, stateView.entities, alpha);
-      const body =
-        view.seat === 0 ? stateView.presentedPlayerEntity : presentedSeatBody(session, view.seat);
-      const viewer =
-        body && body.id !== -1 && !view.sharedScreen
-          ? body.position
-          : { wx: view.camera.x, wy: view.camera.y };
-      drawQuestMarkers(
-        ctx,
-        collectQuestMarkers(view.camera, quests, stateView.entities, viewer, alpha, thanked),
-        drawPet,
-        gc.time.elapsed,
-      );
       drawQuestBursts(
         ctx,
         this.bursts.map(({ at, from, effect, origin, height }) => {
@@ -561,6 +560,20 @@ export function thankedQuestId(gc: GameContext): string | undefined {
 /** Age (0..1) of a match quest's friendly retry wobble, or undefined once settled. */
 export function questWobbleAge(gc: GameContext, questId: string): number | undefined {
   return plays.get(gc)?.wobbleAge(questId, gc.time.elapsed);
+}
+
+/** How a view's screen shows the world: through its eye in first or third
+ * person, else through its top-down camera. A headset has no screen of its own. */
+function markerScreen(view: View): MarkerScreen | RenderView | undefined {
+  if (!view.drawn3d) return view.camera;
+  const eye = view.presentedEye;
+  if (!eye) return undefined;
+  const { width, height } = view.region;
+  return {
+    viewportWidth: width,
+    viewportHeight: height,
+    project: (wx, wy, z) => projectFromEye(eye, width, height, wx, wy, z),
+  };
 }
 
 /** A view's quest overlays, inside `drawViewOverlays`' region for it. */

@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { Direction } from "../../entities/Entity.js";
 import {
@@ -6,8 +7,10 @@ import {
   cameraRelativeMovement,
   cameraRight,
   chaseEye,
+  FIRST_PERSON_FOV,
   lookDirection,
   NORTH_YAW,
+  projectFromEye,
 } from "./FirstPersonCamera.js";
 
 const close = (actual: { dx: number; dy: number }, dx: number, dy: number) => {
@@ -82,5 +85,38 @@ describe("Doom-style sprite rows", () => {
     expect(apparentDirection(Direction.Down, 0)).toBe(Direction.Right);
     // Looking south at an actor facing north: its front.
     expect(apparentDirection(Direction.Up, Math.PI / 2)).toBe(Direction.Down);
+  });
+});
+
+describe("projectFromEye", () => {
+  it("matches the eye camera ViewCameras draws through, including pitch", () => {
+    const eye = { x: 100, y: 40, z: 30, yaw: 0.9, pitch: -0.35 };
+    const [width, height] = [800, 500];
+    const camera = new THREE.PerspectiveCamera(FIRST_PERSON_FOV, width / height, 2, 4000);
+    camera.up.set(0, 0, 1);
+    const dir = lookDirection(eye.yaw, eye.pitch);
+    camera.position.set(eye.x, -eye.y, eye.z);
+    camera.lookAt(eye.x + dir.x, -(eye.y + dir.y), eye.z + dir.z);
+    camera.updateMatrixWorld();
+    for (const [x, y, z] of [
+      [180, 120, 0],
+      [160, 70, 50],
+      [130, 140, 12],
+    ] as const) {
+      const ndc = new THREE.Vector3(x, -y, z).project(camera);
+      const got = projectFromEye(eye, width, height, x, y, z);
+      expect(got.behind).toBe(false);
+      expect(got.sx).toBeCloseTo(((ndc.x + 1) / 2) * width, 6);
+      expect(got.sy).toBeCloseTo(((1 - ndc.y) / 2) * height, 6);
+    }
+  });
+
+  it("sends a point behind the eye off the bottom, toward the side to turn", () => {
+    const eye = { x: 0, y: 0, z: 20, yaw: NORTH_YAW, pitch: 0 };
+    const right = projectFromEye(eye, 800, 600, 30, 100, 20);
+    expect(right.behind).toBe(true);
+    expect(right.sy).toBeGreaterThan(600);
+    expect(right.sx).toBeGreaterThan(400);
+    expect(projectFromEye(eye, 800, 600, -30, 100, 20).sx).toBeLessThan(400);
   });
 });
