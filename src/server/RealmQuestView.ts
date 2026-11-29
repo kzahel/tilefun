@@ -43,11 +43,12 @@ export function saveQuestProgress(quests: Iterable<TrackedQuest>): {
   quests?: Record<string, SavedQuest>;
 } {
   const saved: Record<string, SavedQuest> = {};
-  for (const { plan, progress, got, thingOrder, called } of quests)
+  for (const { plan, progress, got, led, thingOrder, called } of quests)
     if (progress > 0)
       saved[plan.id] = {
         progress,
         ...(got ? { got } : {}),
+        ...(led ? { led } : {}),
         ...(thingOrder ? { thingOrder } : {}),
         ...(called.length && progress <= plan.steps.length ? { called } : {}),
         cx: Math.floor(plan.giver.wx / CHUNK_SIZE_PX),

@@ -9,7 +9,8 @@ export function shootingStarsQuest(
   others: readonly QuestPlan[],
 ): QuestPlan | undefined {
   // Crowded parks can still have clear grass closer to the sidewalk.
-  const site = nightCollectSite(plan, seed, others) ?? nightCollectSite(plan, seed, others, 1);
+  const site =
+    nightCollectSite(plan, seed, others) ?? nightCollectSite(plan, seed, others, { inset: 1 });
   if (!site) return undefined;
   const id = `quest:shooting-stars:${plan.settlementId}`;
   return {

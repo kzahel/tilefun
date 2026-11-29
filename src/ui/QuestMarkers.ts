@@ -4,6 +4,7 @@ import {
   type QuestItem,
   type QuestStepView,
   type QuestView,
+  questActorItems,
   questDone,
   questGot,
   questHolding,
@@ -189,7 +190,7 @@ function finishedQuestMarks(
 }
 
 /** A list's marks: one for each part still to do, wherever it is, each with
- * its own picture; a friend walking along has a heart, and the blanket a ?. */
+ * its own picture; a friend walking along has a heart, and the spread a ?. */
 function partMarks(
   quest: QuestView,
   step: QuestStepView,
@@ -372,21 +373,6 @@ export interface QuestHeld {
   standing?: true;
 }
 
-/** Things a person is holding out, or keeps after a handoff. */
-function actorItems(quest: QuestView) {
-  const items = quest.steps.flatMap((step, i) =>
-    step.do === "give" && step.result && !step.result.at && quest.progress > i + 1
-      ? [{ actorId: step.actorId, ...step.result }]
-      : [],
-  );
-  const now = questStepNow(quest);
-  if (quest.showHandoffs && questOffered(quest) && quest.handed)
-    items.push({ actorId: quest.giverId, item: quest.handed, size: 16 });
-  if (quest.showHandoffs && now?.do === "take" && now.item)
-    items.push({ actorId: now.actorId, item: now.item, size: 16 });
-  return items;
-}
-
 /**
  * What is seen of the things quests carry: each one over the head of the player
  * who holds it, held out by an actor, or standing at its place (a ladder against
@@ -403,7 +389,7 @@ export function collectQuestHeld(
   const scale = PIXEL_SCALE * view.zoom;
   const held: QuestHeld[] = [];
   for (const quest of quests) {
-    for (const { actorId, item, size } of actorItems(quest)) {
+    for (const { actorId, item, size } of questActorItems(quest)) {
       const actor = find(actorId);
       if (!actor) continue;
       const { wx, wy, z } = head(actor, 14, alpha);
@@ -573,7 +559,7 @@ export interface QuestSpread {
 export function collectQuestSpreads(view: RenderView, quests: readonly QuestView[]): QuestSpread[] {
   const scale = PIXEL_SCALE * view.zoom;
   return quests.flatMap((quest) => {
-    if (!quest.spread) return [];
+    if (quest.kind !== "picnic" || !quest.spread) return [];
     const { sx: x, sy: y } = projectWorld(view, quest.spread.wx, quest.spread.wy, 0);
     const far = 40 * scale;
     if (x < -far || x > view.viewportWidth + far || y < -far || y > view.viewportHeight + far)

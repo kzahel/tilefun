@@ -169,7 +169,11 @@ function chimePops(
   count: number,
   added: number,
 ) {
-  if (step?.do === "collect" && (!moved || questStepNow(quest)?.do === "give")) {
+  const next = questStepNow(quest)?.do;
+  if (
+    (step?.do === "collect" && (!moved || next === "give")) ||
+    (step?.do === "gather" && (!moved || next === "use"))
+  ) {
     const pitches = Array.from({ length: added }, (_, i) => CHIMES.one[count + i] ?? 2);
     chime(gc, pitches);
   } else if (!moved && (quest.got ?? 0) !== had) chime(gc, [CHIMES.one[count] ?? 1.5]);
@@ -344,7 +348,10 @@ class QuestPlay {
     const looking =
       step?.do === "take" || step?.do === "call" || step?.do === "collect" || step?.do === "match";
     const finishedGateRun = !step && quest.steps.at(-1)?.gateRun;
-    const finishedCollect = quest.steps[before - 1]?.do === "collect" && step?.do === "give";
+    const previous = quest.steps[before - 1];
+    const finishedCollect =
+      (previous?.do === "collect" && step?.do === "give") ||
+      (previous?.parts && step?.do === "use");
     if (!quest.feedback?.quiet && !finishedGateRun && !finishedCollect)
       chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
     // A found pet has just been called; every other step says its line.
@@ -376,7 +383,7 @@ class QuestPlay {
     const picked = moved && step?.match?.options.find(({ item }) => item === step.item);
     if (picked) this.bursts.push({ at: picked.at, from: gc.time.elapsed });
     // A picnic that has just been laid pops on its blanket.
-    if (moved && questDone(quest) && quest.spread)
+    if (moved && questDone(quest) && quest.kind === "picnic" && quest.spread)
       this.bursts.push({ at: quest.spread, from: gc.time.elapsed });
     // A quest with no steps is done on the spot: the pop is beside its giver.
     if (moved && !quest.steps.length)

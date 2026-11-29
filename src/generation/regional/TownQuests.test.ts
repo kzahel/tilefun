@@ -15,6 +15,7 @@ import {
   type QuestStepPlan,
   questBitCount,
   questPeople,
+  questSeat,
   questSpotAt,
 } from "../../quests/Quest.js";
 import { trailMarks } from "../../quests/QuestTrail.js";
@@ -1532,7 +1533,7 @@ describe("Light the park lamps", () => {
 describe.each([
   { title: "Catch fireflies", kind: "fireflies" },
   { title: "Fallen shooting stars", kind: "shooting-stars" },
-] as const)("$title", ({ title, kind }) => {
+] as const)("$title", ({ kind }) => {
   it.each([
     [2026, 38],
     [42, 16],
@@ -1541,7 +1542,11 @@ describe.each([
     expect(sampled).toHaveLength(count);
     for (const [, name, { generator, plan, quests }] of sampled) {
       const quest = required(quests.find((candidate) => candidate.kind === kind));
-      expect(quests.at(kind === "fireflies" ? -2 : -1)).toBe(quest);
+      expect(
+        quests
+          .filter(({ kind }) => kind !== "midnight-campfire")
+          .at(kind === "fireflies" ? -2 : -1),
+      ).toBe(quest);
       const { giver } = quest;
       const pickups = required(step(quest, 0).things);
       const keepsake = required(step(quest, 1).result?.at);
@@ -1616,8 +1621,15 @@ describe.each([
       }
     }
   });
+});
 
-  it("shows the moon-badged Map entry only at night and hides it once finished", () => {
+it.each([
+  { title: "Catch fireflies", kind: "fireflies" },
+  { title: "Fallen shooting stars", kind: "shooting-stars" },
+  { title: "Midnight campfire", kind: "midnight-campfire" },
+] as const)(
+  "$title shows a moon-badged Map entry during its offer and progress",
+  ({ title, kind }) => {
     const [seed, name, { plan, quests }] = required(TOWNS[0]);
     const quest = required(quests.find((candidate) => candidate.kind === kind));
     const overview = overviewSteps(regionalWorld(seed), {
@@ -1651,8 +1663,8 @@ describe.each([
       testid: "world-map-outing",
       outingId: quest.id,
     });
-  });
-});
+  },
+);
 
 describe("Fallen shooting stars with the earlier town plans", () => {
   // Recorded against Slice 3 (353dad19), before adding the stargazer.
@@ -1669,13 +1681,103 @@ describe("Fallen shooting stars with the earlier town plans", () => {
       for (let ox = -5; ox <= 5; ox++) {
         const town = districts.owner(ox, oy);
         if (!town) continue;
-        const quests = planQuests(town, seed);
+        const quests = planQuests(town, seed).filter(({ kind }) => kind !== "midnight-campfire");
         expect(quests.at(-1)?.kind, town.settlementId).toBe("shooting-stars");
         previousPlans.push(quests.slice(0, -1));
       }
     expect(previousPlans).toHaveLength(count);
     expect(createHash("sha256").update(JSON.stringify(previousPlans)).digest("hex")).toBe(digest);
   });
+});
+
+describe("Midnight campfire", () => {
+  // Recorded against Slice 4 (a68a6af4), including Shooting Stars.
+  it.each([
+    [7, 54, "8aa9bf1b84d8b4e20fd78e6cbe3611713e0a1756535866b8f3dd4927da0738b2"],
+    [42, 52, "fa8142196e73968932dc8d4f66003e319330adaf47950045b70a75f33a2a1208"],
+    [2026, 78, "7f9e35c2e9fe3497750ed5d359ab95193f2c904f2a66142efc5687695e19b3d9"],
+    [9001, 62, "4cf03f2db1ee824b81c97208d879bac2d7e375dfabff3d84b40c8e62e0d0f113"],
+  ])(
+    "seed %i fits clear sites in all %i towns without moving earlier quests",
+    (seed, count, digest) => {
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { districts } = generator.terrain as NaturalStrategy;
+      const previousPlans: QuestPlan[][] = [];
+      for (let oy = -5; oy <= 5; oy++)
+        for (let ox = -5; ox <= 5; ox++) {
+          const town = districts.owner(ox, oy);
+          if (!town) continue;
+          const quests = planQuests(town, seed);
+          const quest = required(quests.pop());
+          expect(quest.kind, town.settlementId).toBe("midnight-campfire");
+          previousPlans.push(quests);
+          const { giver } = quest;
+          const fire = required(quest.spread);
+          const arrival = { wx: giver.wx - 16, wy: giver.wy + 32 };
+          const seat = questSeat(fire, 0);
+          const parts = required(step(quest, 0).parts);
+          const pickups = required(parts[0]?.things);
+          const helpers = questPeople(quest);
+          expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["gather", "use"]);
+          expect(parts.map(({ do: verb, item }) => [verb, item])).toEqual([
+            ["collect", "firewood-bundle"],
+            ["take", "hot-cocoa"],
+            ["bring", "friend"],
+          ]);
+          expect(pickups).toHaveLength(3);
+          expect(step(quest, 1).spot).toEqual({ who: "place", at: fire });
+          expect(helpers).toHaveLength(2);
+          const parkTargets = [giver, fire, seat, ...pickups];
+          const park = town.blocks.find(
+            ({ kind, bounds }) =>
+              kind === "park" &&
+              parkTargets.every(
+                ({ wx, wy }) =>
+                  wx > bounds.minX * 16 &&
+                  wx < bounds.maxX * 16 &&
+                  wy > bounds.minY * 16 &&
+                  wy < bounds.maxY * 16 &&
+                  greenSurfaceAt(town, Math.floor(wx / 16), Math.floor(wy / 16)) === RoadType.None,
+              ),
+          );
+          expect(park, town.settlementId).toBeDefined();
+          const reserved = quests.flatMap(questLocations);
+          const planting = quests.find(({ kind }) => kind === "plant-tree")?.steps[0]?.spot;
+          for (const at of [...parkTargets, arrival, ...helpers]) {
+            expectClearGround(generator, { ...giver, ...at });
+            const cx = Math.floor(at.wx / 256),
+              cy = Math.floor(at.wy / 256);
+            const chunk = new Chunk();
+            generator.terrain.generate(chunk, cx, cy);
+            const lx = Math.floor(at.wx / 16) - cx * 16;
+            const ly = Math.floor(at.wy / 16) - cy * 16;
+            expect(chunk.getCollision(lx, ly) & (CollisionFlag.Water | CollisionFlag.Solid)).toBe(
+              0,
+            );
+            const spacing = helpers.some((helper) => helper === at) ? 16 : at === arrival ? 24 : 48;
+            expect(
+              reserved.every((other) => gap(at, other) >= spacing),
+              town.settlementId,
+            ).toBe(true);
+            if (planting?.who === "place")
+              expect(
+                Math.max(Math.abs(at.wx - planting.at.wx), Math.abs(at.wy - planting.at.wy)),
+              ).toBeGreaterThanOrEqual(PLANT_TREE_CLEARANCE);
+          }
+          const gx = Math.floor(giver.wx / 256),
+            gy = Math.floor(giver.wy / 256);
+          expect(generator.quests?.(gx, gy)).toContainEqual(quest);
+          for (const actor of [giver, ...helpers]) {
+            const cx = Math.floor(actor.wx / 256),
+              cy = Math.floor(actor.wy / 256);
+            expect(generator.actors?.(cx, cy)).toContainEqual(actor);
+            expect(generator.actorAdditions?.(cx, cy)).toContainEqual(actor);
+          }
+        }
+      expect(previousPlans).toHaveLength(count);
+      expect(createHash("sha256").update(JSON.stringify(previousPlans)).digest("hex")).toBe(digest);
+    },
+  );
 });
 
 describe("lighting a memorial garden's lanterns", () => {
@@ -2006,6 +2108,7 @@ describe("a town's whole set of quests", () => {
               "light-park-lamps",
               "fireflies",
               "shooting-stars",
+              "midnight-campfire",
               "teddy-clinic",
               "mail-round",
               "sort-pallet",

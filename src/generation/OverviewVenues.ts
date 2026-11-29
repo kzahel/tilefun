@@ -13,6 +13,7 @@ import { type MotocrossPark, MotocrossSource } from "./regional/MotocrossPlanner
 import type { NaturalLandscape } from "./regional/NaturalLandscape.js";
 import { oneLapQuest } from "./regional/OneLapQuest.js";
 import { planOutingQuest } from "./regional/OutingRealization.js";
+import { questMapArrival } from "./regional/QuestPeople.js";
 import { RacetrackSource } from "./regional/RacetrackPlanner.js";
 import {
   intersects,
@@ -164,8 +165,7 @@ function questPlaces(
     request.limits.maxOwners,
     venueQuests,
   )) {
-    const x = quest.giver.wx / 16 - 1;
-    const y = quest.giver.wy / 16 + 2;
+    const { x, y } = questMapArrival(quest.giver);
     if (!intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y })) continue;
     places.push({
       id: quest.id,

@@ -7,7 +7,7 @@ import { questResident, type TrackedQuest } from "./RealmQuestView.js";
 
 /** A friend who has been called keeps this close behind, a little faster than
  * a walking player, and goes home if they are left this far behind. They have
- * arrived this close to the blanket: behind whoever stands at its edge. */
+ * arrived this close to the spread: behind whoever stands at its edge. */
 const FRIEND = { gap: 26, leash: 320, speed: 76, arrive: 84 } as const;
 
 /** A brought friend found away from their place is put back while a player is
@@ -60,7 +60,7 @@ export function seatFriend(friend: Entity, at: PositionComponent, arrived: boole
   };
 }
 
-/** A finished quest's friends are still beside its spread whenever someone is near. */
+/** Restore friends from finished gather steps whenever someone is near the spread. */
 export function keepFriends(
   entities: EntityManager,
   quest: TrackedQuest,
@@ -71,7 +71,7 @@ export function keepFriends(
   const { spread } = plan;
   if (!spread || !players.some((p) => gap(p.position, plan.giver) < watchRange)) return;
   const nearSpread = players.some((p) => gap(p.position, spread) < SEAT_RANGE);
-  for (const step of plan.steps) {
+  for (const step of plan.steps.slice(0, quest.progress - 1)) {
     const friends = (step.parts ?? []).filter((part) => part.do === "bring");
     for (const [index, { spot }] of friends.entries()) {
       if (spot.who !== "person") continue;

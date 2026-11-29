@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -38,7 +38,8 @@ const lanterns = wanted === "light-lanterns";
 const parkLamps = wanted === "light-park-lamps";
 const fireflies = wanted === "fireflies";
 const stars = wanted === "shooting-stars";
-const nightQuest = parkLamps || fireflies || stars;
+const midnight = wanted === "midnight-campfire";
+const nightQuest = parkLamps || fireflies || stars || midnight;
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -355,6 +356,7 @@ try {
     "light-park-lamps": "Light the park lamps",
     fireflies: "Catch fireflies",
     "shooting-stars": "Fallen shooting stars",
+    "midnight-campfire": "Midnight campfire",
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -1115,6 +1117,116 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (midnight) {
+    const [wood, keeper, friend] = quest.parts;
+    const fire = quest.spread;
+    const arrival = { wx: quest.giver.wx - 16, wy: quest.giver.wy + 32 };
+    const readCamp = () =>
+      page.evaluate(async (id) => {
+        const { questHolding, questSeat } = await import("/tilefun/src/quests/Quest.ts");
+        const { questNightLights } = await import("/tilefun/src/quests/QuestLights.ts");
+        const game = document.querySelector("#game").__game;
+        const q = game.stateView.quests.find((candidate) => candidate.id === id);
+        const friend = game.stateView.entities.find((e) => e.id === q.steps[0].parts[2].actorId);
+        const seat = questSeat(q.spread, 0);
+        return {
+          held: questHolding(q),
+          lights: questNightLights([q]),
+          friendGap:
+            friend && Math.hypot(friend.position.wx - seat.wx, friend.position.wy - seat.wy),
+        };
+      }, questId);
+    const prompt = async (word) => {
+      const current = await state();
+      if (!current.prompt.includes(word))
+        throw new Error(`Missing the ${word} prompt: ${JSON.stringify(current)}`);
+    };
+
+    await stage(1);
+    await shoot("3-firewood-cocoa-and-friend");
+    for (const [i, at] of wood.things.entries()) {
+      await walkTo(arrival);
+      await walkTo(at, 9);
+      await got((1 << (i + 1)) - 1);
+      await shoot(`4-firewood-${i + 1}`, 100);
+    }
+
+    // Mapleford's two helpers wait on the park's southeast lawn. Pass them
+    // on the east so the friend can follow back without crossing the keeper.
+    const beside = ({ at }) => ({ wx: at.wx + 25, wy: at.wy });
+    await walkTo(arrival);
+    await walkTo(beside(keeper));
+    await prompt("Take");
+    await shoot("5-hot-cocoa-and-take");
+    await page.keyboard.press("KeyE");
+    await got(15);
+    await walkTo(beside(friend));
+    await prompt("Come");
+    await shoot("6-friend-and-come");
+    await page.keyboard.press("KeyE");
+    await page.waitForFunction(
+      (id) =>
+        document.querySelector("#game").__game.stateView.quests.find((q) => q.id === id)?.led === 4,
+      questId,
+    );
+    await shoot("7-friend-follows-with-heart");
+    await walkTo(beside(keeper));
+    await walkTo({ wx: fire.wx + 32, wy: fire.wy + 16 });
+    await stage(2);
+    await prompt("Light");
+    const gathered = await readCamp();
+    if (gathered.lights.length || gathered.held.join() !== "firewood-bundle,hot-cocoa")
+      throw new Error(`Expected gathered supplies and an unlit fire: ${JSON.stringify(gathered)}`);
+    await shoot("8-friend-at-the-circle-and-light");
+    await page.evaluate(() => {
+      const audio = document.querySelector("#game").__game.audioManager;
+      const crackles = new Set(
+        ["crackle_00", "crackle_01", "crackle_02"]
+          .map((key) => audio.getBuffer(key))
+          .filter(Boolean),
+      );
+      const play = audio.playOneShot.bind(audio);
+      window.midnightCrackles = 0;
+      audio.playOneShot = (options) => {
+        if (crackles.has(options.buffer)) window.midnightCrackles++;
+        return play(options);
+      };
+    });
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("9-thanks-hearts-and-gems", 180);
+    await walkTo({ wx: fire.wx + 76, wy: (await state()).player.wy });
+    await shoot("10-midnight-fire-mugs-and-warm-glow", 5600);
+    await shoot("11-fire-flicker", 450);
+    const lit = await readCamp();
+    report.campfire = lit;
+    report.campfire.crackles = await page.evaluate(() => window.midnightCrackles);
+    if (!report.campfire.crackles) throw new Error("No campfire crackle played");
+    if (
+      lit.held.length ||
+      lit.friendGap === undefined ||
+      lit.friendGap > 12 ||
+      lit.lights.length !== 1 ||
+      lit.lights[0].wx !== fire.wx ||
+      lit.lights[0].wy !== fire.wy ||
+      lit.lights[0].radius !== 104 ||
+      lit.lights[0].strength !== 1
+    )
+      throw new Error(`Expected the friend and the lasting warm light: ${JSON.stringify(lit)}`);
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of [
+      "Let's make a midnight campfire!",
+      "Get firewood, hot cocoa and a friend!",
+      "I'm coming!",
+      "Light the midnight campfire!",
+      "Cozy and warm! Thank you!",
+    ])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    throw "finished";
+  }
   if (fireflies || stars) {
     const carriedItem = stars ? "gathered-stars" : "firefly-jar";
     const initialRadius = stars ? 36 : 32;

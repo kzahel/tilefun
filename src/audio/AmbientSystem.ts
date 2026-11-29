@@ -46,7 +46,8 @@ export class AmbientSystem {
       for (const [index, step] of quest.steps.entries()) {
         if (index + 1 >= quest.progress) break;
         if (
-          step.result?.item === "lit-fire-circle" &&
+          (step.result?.item === "lit-fire-circle" ||
+            step.result?.item === "lit-midnight-fire-circle") &&
           gap(listener, step.at) < MAX_AUDIBLE_DISTANCE
         )
           tick(`${quest.id}:${index}`, step.at);

@@ -26,6 +26,7 @@ Light the park lamps is planned in all 54 sampled towns, including those
 with memorial gardens, and is offered after dark.
 Catch fireflies is planned on clear park grass in all 54 sampled towns.
 Fallen shooting stars fits in all 246 towns sampled across four seeds.
+Midnight campfire fits in all 246 towns in the same sample.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -332,6 +333,35 @@ Accepted progress, including individual shards, survives dawn and reloads.
 The planner fits the stargazer and shards on clear park grass after the
 lamps, fireflies and every other town quest. It checks routes between
 the shards, from the Map arrival and to the sidewalk.
+
+## Midnight campfire
+
+From 8 PM to 4:30 AM, look for **❗🌙 Town · Midnight campfire** on the Map.
+The camper waits by an unlit stone circle in a town park and says
+“Let's make a midnight campfire!” The **Help** picture shows the fire
+and two cocoa mugs. The unaccepted circle and bundles are visible
+during the offer window.
+
+“Get firewood, hot cocoa and a friend!” The tracker fills in any order.
+Walk over three bundles on pulsing gold rings to pick them up with
+stars and rising notes. Use **Take** beside the keeper for a steaming
+mug. Use **Come** beside the friend. They say “I'm coming!”, follow
+with a heart overhead, and walk to their place beside the circle.
+The firewood and cocoa ride overhead once gathered.
+
+When the list is ready, use **Light** (E, controller Y, or tap) beside
+the circle. Any co-op player can gather or light. The flames flicker and
+crackle, mugs appear beside the fire, and stars and hearts accompany
+“Cozy and warm! Thank you!” Five gems fan out once and the quest leaves
+the Map. The fire and waiting friend stay after reopening. The result
+casts a warm, 104-world-pixel light every night.
+
+Acceptance, pickups, cocoa and the friend’s progress survive dawn and
+reloads. A friend left behind can be called again. The town planner
+reserves the fire circle, the friend’s seat and three clear grass spots
+after its earlier quests. It favors a bakery or shop for the keeper
+and a home for the friend, with clear park spots when paths fill.
+The all-day woodland **Campfire** has its own location and progress.
 
 ## Teddy clinic
 
@@ -771,7 +801,8 @@ have two people with different quests.
   over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
   dropped things are `collect, give`; watering and clearing are one `use`; a
   high five has no steps and is done by accepting it; a picnic is
-  `gather, give`; planting is one `use` with a sapling handed over on accepting,
+  `gather, give`; Midnight campfire is `gather, use`; planting is one `use`
+  with a sapling handed over on accepting,
   each lighting quest is one `use` at three fixtures with a taper handed over
   on accepting. Catch fireflies is `collect, give`, with a `carried` jar
   from the completed collect step and a placed `give` result.
@@ -787,6 +818,7 @@ have two people with different quests.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `light-park-lamps`, `fireflies`,
+  `shooting-stars`, `midnight-campfire`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure`,
   `lake-ball`, `right-flower`,
   `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`,

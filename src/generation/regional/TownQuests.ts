@@ -9,6 +9,7 @@ import type { DistrictBlock } from "./DistrictPlan.js";
 import { fireflyQuest } from "./FireflyQuest.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { mailRoundQuest } from "./MailRoundQuest.js";
+import { midnightCampfireQuest } from "./MidnightCampfireQuest.js";
 import { inActorChunk } from "./OutingRealization.js";
 import { parkLampQuest } from "./ParkLampQuest.js";
 import { parkQuests } from "./ParkQuests.js";
@@ -38,7 +39,8 @@ type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
  * clinic and available front paths can also mend a teddy. Postal sites
  * offer a short mail round where they can fit three blue mailboxes. A clear
  * park edge can fit a lamplighter and three lamps, and an open patch can
- * fit a neighbour and three fireflies or fallen stars for the night. */
+ * fit a neighbour and three fireflies or fallen stars for the night. A
+ * midnight campfire takes the remaining room. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -72,6 +74,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (fireflies) quests.push(fireflies);
   const stars = shootingStarsQuest(plan, seed, quests);
   if (stars) quests.push(stars);
+  const midnight = midnightCampfireQuest(plan, seed, quests);
+  if (midnight) quests.push(midnight);
   return quests;
 }
 

@@ -10,7 +10,7 @@ owns the clock, phone and atmospheric lighting.
 | 2 | Light the park lamps | Implemented |
 | 3 | Catch fireflies | Implemented |
 | 4 | Fallen shooting stars | Implemented |
-| 5 | Midnight campfire | Planned |
+| 5 | Midnight campfire | Implemented |
 | 6 | Walk me home in the dark | Planned |
 | 7 | Bedtime fetch | Planned |
 | 8 | Find the hooting owl | Planned |
@@ -173,3 +173,49 @@ owns the clock, phone and atmospheric lighting.
   `git diff --check` passed. The art catalog and Workshop manifest were
   regenerated and Chromium verified 2,411 candidate identities. The
   code-health ratchet reports the two existing Slice 1 findings.
+
+## Slice 5
+
+- **Midnight campfire** uses `gather, use`. The camper offers help
+  between 20:00 and 04:30, with a moon on the Map and offer marker.
+  Accepting keeps the quest open through dawn and reloads. The unaccepted
+  circle and bundles disappear when the offer closes.
+- Walk over three tied firewood bundles, **Take** a steaming cocoa mug,
+  and use **Come** to bring a friend to the fire circle. Any order works.
+  Each pickup pops stars, chimes and fills the tracker. The friend has a
+  heart while following and keeps their place beside the fire when they
+  arrive. The save retains gathered parts and a friend already on the way.
+- The campfire planner runs after Shooting Stars and the other town quests.
+  It checks grass, prop clearance, the friend’s seat, sidewalk access and
+  space around earlier quest sites and Map arrivals. The keeper favors a
+  bakery or shop, and the friend a home. Where paths are occupied, they wait
+  in a park. All three people use the town actor and actor additions paths.
+- Any co-op player can use **Light** (E, controller Y, or tap). The stone
+  circle gains the woodland fire’s flicker and crackle, with two mugs beside
+  it. Stars and hearts mark the finish with “Cozy and warm! Thank you!” and
+  five gems. The offer leaves the Map. The friend and fire stay after
+  reopening, and the fire casts a 104-world-pixel light at full strength
+  each night. The all-day woodland quest keeps its own fire and progress.
+
+### Slice 5 validation
+
+- All 246 towns across seeds 7, 42, 2026 and 9001 fit the quest.
+  The earlier plans match the Slice 4 baseline byte for byte. The
+  generator checks park grass, terrain and prop clearance, actor additions
+  and the moon-badged Map offer.
+- Seven focused Node files passed 823 tests. Two real server cases
+  finish the list in different orders and check the daylight refusal,
+  co-op gathering and lighting, partial saves with a friend on the
+  way, a daylight finish, one five-gem reward, and the restored friend
+  and night light after reopening.
+- Bundled Chromium completed **Mapleford · Midnight campfire** on
+  seed 2026. The runner captured the firewood, cocoa, following heart,
+  Light prompt, and the friend beside the glowing fire. It confirmed the
+  crackle samples played, all spoken lines ran, and the offer left the
+  Map. Run it with
+  `node scripts/quests/capture.mjs --quest=midnight-campfire`.
+- All four TypeScript configurations, changed-source Biome and
+  `git diff --check` passed. Biome skipped the generated inventories at
+  its size limits. The art catalog and Workshop manifest were regenerated,
+  and Chromium verified 2,411 candidate identities.
+  The code-health ratchet reports the two existing Slice 1 findings.

@@ -45,6 +45,8 @@ import {
   type QuestStepPlan,
   type QuestView,
   questCarried,
+  questHolding,
+  questSeat,
   questSpotAt,
 } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
@@ -61,7 +63,12 @@ import { required } from "../shared/required.js";
 import { DAY_SECONDS } from "../sky/Sky.js";
 import { DUMP_BED } from "../traffic/DumpBed.js";
 import { isForklift } from "../traffic/Forklift.js";
-import { collectQuestHeld, collectQuestMarkers, collectQuestThings } from "../ui/QuestMarkers.js";
+import {
+  collectQuestHeld,
+  collectQuestMarkers,
+  collectQuestSpreads,
+  collectQuestThings,
+} from "../ui/QuestMarkers.js";
 import { GameServer } from "./GameServer.js";
 import { isEntityOnWater } from "./RealmPhysics.js";
 
@@ -3260,6 +3267,222 @@ describe.each([
       await reopened.server.destroy();
     }
   }, 120_000);
+});
+
+describe("Midnight campfire", () => {
+  it.each(["firewood", "friend"] as const)(
+    "shares the gathering through dawn and reopening, with %s last",
+    async (last) => {
+      const seed = 2026;
+      const kind = "midnight-campfire";
+      const original = await openWorld(seed);
+      const { districts } = createGenerator(original.generation).terrain as NaturalStrategy;
+      const plan = required(
+        planQuests(required(districts.owner(0, -1)), seed).find((q) => q.kind === kind),
+      );
+      const { id, giver } = plan;
+      const fire = required(plan.spread);
+      const seat = questSeat(fire, 0);
+      const parts = required(stepOf(plan, 0).parts);
+      const pickup = (index: number) => required(parts[0]?.things?.[index]);
+      const keeper = questSpotAt(plan, required(parts[1]));
+      const friendSpot = required(parts[2]).spot;
+      if (friendSpot.who !== "person") throw new Error("Missing the campfire friend");
+      const { actor: friend } = friendSpot;
+      const beside = ({ wx, wy }: PositionComponent) => ({ wx: wx + 25, wy });
+      const camera = { x: fire.wx, y: fire.wy, zoom: 1, viewportWidth: 1200, viewportHeight: 940 };
+      const things = (quest?: QuestView) =>
+        collectQuestThings(camera, quest ? [quest] : []).map(({ item, done, hideRing }) => ({
+          item,
+          done,
+          hideRing,
+        }));
+      const unlit = { item: "fire-circle", done: false };
+      const wood = { item: "firewood-bundle", done: false };
+      const lit = { item: "lit-midnight-fire-circle", done: true };
+      const glow = { ...fire, radius: 104, strength: 1 };
+
+      try {
+        const { server } = original;
+        await server.loadWorld(original.meta.id, {
+          x: giver.wx / 16 - 1,
+          y: giver.wy / 16 + 2,
+          generation: original.generation,
+        });
+        const { player } = server.getLocalSession();
+        const clock = required(server.skyOf(server.getLocalSession()));
+        const quest = () => required(original.quest(id, kind));
+        await wait(server, 30);
+        expect(original.quest(id, kind)).toBeUndefined();
+        expect(things(original.quest(id, kind))).toEqual([]);
+        expect(await request(original, "quest-accept", id)).toMatchObject({
+          message: "Come back at night.",
+        });
+
+        clock.time = (20 * DAY_SECONDS) / 24 - 0.01;
+        await wait(server, 2);
+        expect(quest()).toMatchObject({ progress: 0, timeWindow: "night" });
+        expect(things(quest())).toMatchObject([wood, wood, wood, { ...unlit, hideRing: true }]);
+        expect(collectQuestSpreads(camera, [quest()])).toEqual([]);
+        expect(questChoice(player, server.entityManager.entities, [quest()])).toMatchObject({
+          label: "Help",
+          picture: { item: "lit-midnight-fire-circle", mark: "?" },
+          status: "Let's make a midnight campfire!",
+        });
+
+        expect(await request(original, "quest-accept", id)).toBeUndefined();
+        expect(quest()).toMatchObject({
+          progress: 1,
+          steps: [{ line: "Get firewood, hot cocoa and a friend!" }, {}],
+        });
+        if (last === "firewood") {
+          setBodyPose(player, beside(keeper));
+          await wait(server, 16);
+          expect(questChoice(player, server.entityManager.entities, [quest()])).toMatchObject({
+            label: "Take",
+            picture: { item: "hot-cocoa", mark: "heart" },
+          });
+          expect(await request(original, "quest-step", id)).toBeUndefined();
+          expect(questHolding(quest())).toEqual(["hot-cocoa"]);
+        }
+        setBodyPose(player, pickup(1));
+        await wait(server, 16);
+        expect(quest().got).toBe(last === "firewood" ? 10 : 2);
+        expect(things(quest())).toMatchObject([wood, wood, unlit]);
+
+        if (last === "firewood") {
+          setBodyPose(player, beside(friend));
+          await wait(server, 16);
+          expect(questChoice(player, server.entityManager.entities, [quest()])?.label).toContain(
+            "Come",
+          );
+          expect(await request(original, "quest-step", id)).toBeUndefined();
+          expect(quest().led).toBe(4);
+          expect(featured(server, friend.featureId)?.wanderAI?.following).toBe(true);
+        }
+      } finally {
+        await original.server.destroy();
+      }
+
+      const resumed = await openWorld(seed, original);
+      try {
+        const { server, transport } = resumed;
+        const session = server.getLocalSession();
+        const quest = () => required(resumed.quest(id, kind));
+        const clock = required(server.skyOf(session));
+        clock.time = DAY_SECONDS + (8 * DAY_SECONDS) / 24;
+        await wait(server, 30);
+        expect(quest()).toMatchObject({ progress: 1, got: last === "firewood" ? 10 : 2 });
+        expect(things(quest())).toMatchObject([wood, wood, unlit]);
+        transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+        await server.settle();
+        const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+
+        const collectRemaining = async () => {
+          for (const index of [2, 0]) {
+            setBodyPose(guest.player, pickup(index));
+            await wait(server, 16);
+          }
+        };
+        if (last === "friend") {
+          await collectRemaining();
+          expect(quest().got).toBe(7);
+          setBodyPose(guest.player, beside(keeper));
+          await wait(server, 16);
+          expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
+          expect(quest().got).toBe(15);
+          setBodyPose(guest.player, { wx: giver.wx - 100, wy: giver.wy + 65 });
+          setBodyPose(session.player, beside(friend));
+          await wait(server, 16);
+          expect(await request(resumed, "quest-step", id)).toBeUndefined();
+        }
+        expect(quest()).toMatchObject({ progress: 1, led: 4 });
+        const walking = required(featured(server, friend.featureId));
+        expect(walking.wanderAI?.following).toBe(true);
+        expect(
+          collectQuestMarkers(
+            { ...camera, y: friend.wy },
+            [quest()],
+            server.entityManager.entities,
+            friend,
+            1,
+          ),
+        ).toContainEqual(expect.objectContaining({ glyph: "heart", tone: "gold" }));
+        await walk(server, session.player, beside(keeper));
+        await walk(server, session.player, { wx: fire.wx + 30, wy: fire.wy + 16 });
+        setBodyPose(session.player, { wx: fire.wx + 65, wy: fire.wy + 45 });
+        await wait(server, 240);
+        expect(walking.wanderAI?.following).toBe(false);
+        expect(walking.routeAI?.points[0]).toMatchObject(seat);
+        expect(gap(walking.position, seat)).toBeLessThan(12);
+
+        if (last === "firewood") {
+          expect(quest()).toMatchObject({ progress: 1, got: 26 });
+          await collectRemaining();
+        }
+        expect(quest()).toMatchObject({ progress: 2, spread: fire });
+        expect(quest().steps[1]?.line).toBe("Light the midnight campfire!");
+        expect(questHolding(quest())).toEqual(["firewood-bundle", "hot-cocoa"]);
+        expect(things(quest())).toMatchObject([{ ...unlit, hideRing: false }]);
+        expect(questNightLights([quest()])).toEqual([]);
+
+        setBodyPose(guest.player, { wx: fire.wx - 18, wy: fire.wy - 12 });
+        expect(questChoice(guest.player, server.entityManager.entities, [quest()])).toMatchObject({
+          label: "Light",
+          picture: { item: "fire-circle", mark: "heart" },
+          request: { action: "quest-step", questId: id },
+        });
+        const nearbyGems = gemsNear(server, fire);
+        const gems = () => nearbyGems() + guest.gameplaySession.gemsCollected;
+        const before = gems();
+        expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
+        expect(await request(resumed, "quest-step", id)).toBeDefined();
+        expect(gems() - before).toBe(5);
+        expect(quest()).toMatchObject({
+          progress: 3,
+          feedback: { thanks: "Cozy and warm! Thank you!" },
+        });
+        expect(things(quest())).toMatchObject([lit]);
+        expect(questNightLights([quest()])).toEqual([glow]);
+        expect(
+          collectQuestMarkers(camera, [quest()], server.entityManager.entities, giver, 1, id).map(
+            ({ glyph }) => glyph,
+          ),
+        ).toEqual(["heart", "heart"]);
+      } finally {
+        await resumed.server.destroy();
+      }
+
+      const reopened = await openWorld(seed, original);
+      try {
+        const { server } = reopened;
+        const clock = required(server.skyOf(server.getLocalSession()));
+        clock.time = DAY_SECONDS + (20 * DAY_SECONDS) / 24;
+        await wait(server, 30);
+        const saved = required(reopened.quest(id, kind));
+        expect(saved.progress).toBe(3);
+        expect(things(saved)).toMatchObject([lit]);
+        expect(questNightLights([saved])).toEqual([glow]);
+        expect(gap(required(featured(server, friend.featureId)).position, seat)).toBeLessThan(12);
+        expect(
+          playAtmosphere(clock, {
+            entities: [],
+            eye: { x: fire.wx, y: fire.wy, z: 0, yaw: 0, pitch: 0 },
+            scale: 1,
+            region: { width: camera.viewportWidth, height: camera.viewportHeight },
+            indoors: false,
+            headset: false,
+            worldLights: () => questNightLights([saved]),
+            seconds: 0,
+          }).lights,
+        ).toEqual([{ x: 600, y: 470, radius: 104, strength: 1 }]);
+        expect(await request(reopened, "quest-accept", id)).toBeDefined();
+      } finally {
+        await reopened.server.destroy();
+      }
+    },
+    120_000,
+  );
 });
 
 describe("the memorial garden's lanterns", () => {

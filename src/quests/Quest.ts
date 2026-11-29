@@ -70,6 +70,7 @@ export type QuestKind =
   | "light-park-lamps"
   | "fireflies"
   | "shooting-stars"
+  | "midnight-campfire"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"
@@ -234,8 +235,7 @@ export interface QuestPlan {
   readonly pet?: QuestPet;
   /** Several animals called in any order, then walked inside their yards. */
   readonly followers?: readonly QuestFollower[];
-  /** The middle of a blanket where the quest ends: what was gathered is laid
-   * out on it, and friends who were brought stay beside it. */
+  /** Where a gathering ends and the friends who were brought stay. */
   readonly spread?: PositionComponent;
 }
 
@@ -268,7 +268,7 @@ export const questSpotAt = (
         ? plan.pet.home
         : plan.giver;
 
-/** Where the `n`th friend brought to a spread stays: east of the blanket. */
+/** Where the `n`th friend brought to a spread stays: east of the gathering. */
 export const questSeat = (spread: PositionComponent, n: number): PositionComponent => ({
   wx: spread.wx + 38 + (n >> 1) * 16,
   wy: spread.wy + (n % 2 ? 14 : -4),
@@ -367,6 +367,8 @@ export interface SavedQuest {
   progress: number;
   /** The current step's things done so far, one bit each. */
   got?: number;
+  /** The current gather step's friends still walking along, one bit per part. */
+  led?: number;
   thingOrder?: QuestView["thingOrder"];
   /** Indices into the plan's followers, in call order. */
   called?: readonly number[];
@@ -466,6 +468,25 @@ export function questHolding(quest: Carrying): QuestItem[] {
   return items;
 }
 
+/** Things a person is holding out, or keeps after a handoff. */
+export function questActorItems(quest: QuestView) {
+  const items = quest.steps.flatMap((step, i) =>
+    step.do === "give" && step.result && !step.result.at && quest.progress > i + 1
+      ? [{ actorId: step.actorId, ...step.result }]
+      : [],
+  );
+  const now = questStepNow(quest);
+  if (quest.showHandoffs && questOffered(quest) && quest.handed)
+    items.push({ actorId: quest.giverId, item: quest.handed, size: 16 });
+  if (quest.showHandoffs && now?.do === "take" && now.item)
+    items.push({ actorId: now.actorId, item: now.item, size: 16 });
+  if (quest.showHandoffs && now?.parts)
+    for (const [i, part] of now.parts.entries())
+      if (part.do === "take" && !questPartDone(now, quest.got, i))
+        items.push({ actorId: part.actorId, item: part.item, size: 16 });
+  return items;
+}
+
 /** What is in hand now: the last thing taken, until it is given or used. */
 export const questCarried = (quest: Carrying): QuestItem | undefined => questHolding(quest).at(-1);
 
@@ -500,8 +521,10 @@ export function questWants(quest: QuestView): string {
   )
     return step.item;
   if (step?.do === "use" && step.tool && step.item) return step.item;
-  // What was gathered is handed in as the one thing the quest is known by.
-  if (step?.do === "give" && quest.steps[quest.progress - 2]?.parts) return quest.picture;
+  if (quest.steps[quest.progress - 2]?.parts) {
+    if (step?.do === "give") return quest.picture;
+    if (step?.do === "use" && step.item) return step.item;
+  }
   if (step?.do === "give" || step?.do === "use")
     return questCarried(quest) ?? step.item ?? quest.picture;
   return (step && quest.pet?.type) || quest.picture;

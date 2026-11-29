@@ -103,16 +103,7 @@ export class RealmQuests {
     this.followers.clear();
     this.wasNight = isNightTime(this.host.sky?.clock?.time);
     this.revision++;
-    for (const { plan, quest } of savedQuestPlans(saved, this.plansAt)) {
-      const got = Number.isSafeInteger(quest.got) && quest.progress <= plan.steps.length;
-      this.track(
-        plan,
-        Math.min(quest.progress, plan.steps.length + 1),
-        got ? (quest.got ?? 0) : 0,
-        quest.thingOrder,
-        quest.called,
-      );
-    }
+    for (const { plan, quest } of savedQuestPlans(saved, this.plansAt)) this.track(plan, quest);
   }
 
   /** The world meta's share: quests that are no longer just on offer. */
@@ -197,7 +188,7 @@ export class RealmQuests {
         quest.plan.steps.some((step) => step.do === "give" && step.result)
       )
         this.follow(quest, players);
-      if (done && quest.plan.spread)
+      if (quest.progress > 1 && quest.plan.spread)
         keepFriends(this.host.entityManager, quest, players, WATCH_RANGE);
       const { changed, arrived, boarded } = this.deliveries.update(quest, players);
       if (changed) this.revision++;
@@ -302,7 +293,10 @@ export class RealmQuests {
         if (walk === "coming") continue;
         quest.led &= ~(1 << i);
         this.revision++;
-        if (walk === "lost") continue;
+        if (walk === "lost") {
+          this.host.saveManager?.markMetaDirty();
+          continue;
+        }
         this.seat(quest, step, i);
         if (this.got(quest, step, from)) return true;
       }
@@ -537,23 +531,25 @@ export class RealmQuests {
     if (!callFriend(person)) throw new Error(CHANGED);
     quest.led |= 1 << index;
     this.revision++;
+    this.host.saveManager?.markMetaDirty();
   }
 
-  private track(
-    plan: QuestPlan,
-    progress = 0,
-    got = 0,
-    thingOrder?: QuestView["thingOrder"],
-    called?: SavedQuest["called"],
-  ): void {
+  private track(plan: QuestPlan, saved?: SavedQuest): void {
+    const progress = Math.min(saved?.progress ?? 0, plan.steps.length + 1);
+    const { got, led, thingOrder, called } = saved ?? {};
+    const parts = plan.steps[progress - 1]?.parts ?? [];
+    const bringBits = parts.reduce(
+      (bits, part, i) => (part.do === "bring" ? bits | (1 << i) : bits),
+      0,
+    );
     const { wx, wy } = plan.pet?.home ?? plan.giver;
     const followers = (plan.followers ?? []).map((pet) => ({ plan: pet, at: pet.home }));
     const quest: TrackedQuest = {
       plan,
       progress,
-      got,
+      got: progress <= plan.steps.length && Number.isSafeInteger(got) ? (got ?? 0) : 0,
       ...(thingOrder ? { thingOrder } : {}),
-      led: 0,
+      led: Number.isSafeInteger(led) ? (led ?? 0) & bringBits : 0,
       people: new Map(),
       petAt: { wx, wy },
       followers,

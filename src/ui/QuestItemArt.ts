@@ -1,4 +1,5 @@
 import type { QuestItem } from "../quests/Quest.js";
+import { CAMPFIRE_ART, drawFlame } from "./QuestCampfireArt.js";
 import { CONSTRUCTION_ART } from "./QuestConstructionArt.js";
 import { DELIVERY_ART } from "./QuestDeliveryArt.js";
 import { GARDEN_FLOWER_ART } from "./QuestFlowerArt.js";
@@ -55,7 +56,7 @@ function lantern(ctx: Ctx, to: Shapes, lit: boolean) {
   }
   to.oval(0, -0.38, 0.11, 0.1, "#c99852");
   to.rect(-0.28, -0.24, 0.56, 0.61, lit ? "#efab4b" : "#596675", 0.04);
-  if (lit) flame(to, 0.04);
+  if (lit) drawFlame(to, 0.04);
   to.path(
     [
       [-0.35, -0.21],
@@ -66,30 +67,6 @@ function lantern(ctx: Ctx, to: Shapes, lit: boolean) {
     "#c99852",
   );
   to.rect(-0.32, 0.35, 0.64, 0.12, "#c99852", 0.03);
-}
-
-function flame(to: Shapes, y: number) {
-  to.path(
-    [
-      [0.04, y - 0.22],
-      [0.13, y - 0.02],
-      [0.1, y + 0.08],
-      [0, y + 0.12],
-      [-0.11, y + 0.05],
-      [-0.1, y - 0.06],
-    ],
-    "#fff0ad",
-  );
-}
-
-function fireCircle(to: Shapes) {
-  to.oval(0, 0.25, 0.45, 0.17, "#544638");
-  for (const side of [-1, 1]) {
-    to.oval(side * 0.23, 0.12, 0.15, 0.08, "#888982");
-    to.oval(side * 0.39, 0.25, 0.1, 0.09, "#9a9a90");
-    to.oval(side * 0.23, 0.36, 0.16, 0.08, "#b8b6a8");
-  }
-  to.oval(0, 0.4, 0.14, 0.075, "#9a9a90");
 }
 
 function digHole(to: Shapes) {
@@ -136,6 +113,7 @@ function teddy(ctx: Ctx, to: Shapes, bandaged: boolean) {
 
 /** Each item in a unit box (-0.5 to 0.5 each way), drawn large and plain. */
 const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void> = {
+  ...CAMPFIRE_ART,
   hen: drawHen,
   "hen-pen": drawHenPen,
   ...DELIVERY_ART,
@@ -320,37 +298,6 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
     to.oval(0.36, -0.14, 0.14, 0.09, "#4caf6a");
     to.oval(-0.5, 0.02, 0.05, 0.1, "#e9c592");
   },
-  firewood(ctx, to) {
-    ctx.rotate(-0.35);
-    to.rect(-0.28, -0.18, 0.66, 0.15, "#b87942", 0.06);
-    ctx.rotate(0.65);
-    to.rect(-0.43, -0.02, 0.85, 0.17, "#92542e", 0.07);
-    to.oval(-0.39, 0.065, 0.06, 0.08, "#deb17b");
-  },
-  "fire-circle"(_ctx, to) {
-    fireCircle(to);
-  },
-  "lit-fire-circle"(_ctx, to, time = 0) {
-    fireCircle(to);
-    to.oval(0, 0.22, 0.23, 0.09, "#b46c32");
-    const sway = 0.04 * Math.sin(time * 9);
-    to.path(
-      [
-        [-0.14, 0.25],
-        [-0.27, 0.09],
-        [-0.23, -0.15],
-        [-0.13, -0.06],
-        [-0.1 + sway, -0.33],
-        [0.05 + sway, -0.49],
-        [0.1, -0.17],
-        [0.24 + sway, -0.22],
-        [0.27, 0.06],
-        [0.13, 0.25],
-      ],
-      "#fa7135",
-    );
-    flame(to, 0.1);
-  },
   // Litter: a crushed can and a crumpled paper.
   litter(ctx, to) {
     to.path(
@@ -436,7 +383,7 @@ const ITEM_ART: Record<QuestItem, (ctx: Ctx, to: Shapes, time?: number) => void>
   },
   taper(_ctx, to) {
     to.rect(-0.11, -0.13, 0.22, 0.6, "#fff0d2", 0.04);
-    flame(to, -0.27);
+    drawFlame(to, -0.27);
   },
   lantern(ctx, to) {
     lantern(ctx, to, false);

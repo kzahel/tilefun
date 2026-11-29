@@ -11,6 +11,12 @@ export function questActors(quest: QuestPlan): ActorPlacement[] {
   return [quest.giver, ...questPeople(quest)];
 }
 
+/** The Map puts players a step southwest of the giver, on the approach. */
+export const questMapArrival = ({ wx, wy }: PositionComponent): Point => ({
+  x: wx / 16 - 1,
+  y: wy / 16 + 2,
+});
+
 /** Places to keep clear when planning another quest in the same town. */
 export function questLocations(quest: QuestPlan): PositionComponent[] {
   const places = quest.steps.flatMap((step) => [
