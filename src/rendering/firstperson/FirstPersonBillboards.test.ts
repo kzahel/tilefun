@@ -14,6 +14,7 @@ import {
   StaticCards,
 } from "./FirstPersonBillboards.js";
 import { shadeMaterial } from "./FirstPersonMaterials.js";
+import { CARD_TOP_CUT, SNOW_COVER, snowMaterial } from "./FirstPersonSnow.js";
 import { obliqueScreen } from "./ObliqueCamera.js";
 
 const oak = { name: "oak" } as unknown as CanvasImageSource,
@@ -217,6 +218,27 @@ describe("first-person cards", () => {
     expect([right[0], right[2], right[3]]).toEqual([100, 1, 108]);
   });
 
+  it("counts each quad's rows down from its top edge, and marks one cut off by a page", () => {
+    // One page: the card's top is the quad's.
+    const whole = new CardArrays(1);
+    whole.push(card(oak, 0), atlas().pages);
+    expect([...whole.tops]).toEqual([48, 48, 0, 0]);
+    // 32-texel pages cut the frame (y 16–64) at y = 32: the upper quad holds the
+    // card's top 16 rows, and the lower one's artwork goes on above it.
+    const cut = new CardArrays(1);
+    cut.push(card(oak, 0, { sx: 40, sw: 16 }), atlas(32).pages);
+    expect(cut.count).toBe(2);
+    expect([...cut.tops.subarray(0, 8)]).toEqual([
+      ...[16, 16, 0, 0],
+      ...[CARD_TOP_CUT + 32, CARD_TOP_CUT + 32, CARD_TOP_CUT, CARD_TOP_CUT],
+    ]);
+    // Merged cards keep them, and only standing cards carry them to a shader.
+    const merged = new CardArrays(3);
+    merged.append(whole);
+    merged.append(cut);
+    expect([...merged.tops.subarray(4, 8)]).toEqual([16, 16, 0, 0]);
+  });
+
   it("counts rows from the bottom of a page shorter than a full page", () => {
     // A sheet's last page: 64 texels wide, 20 tall, at (300, 700) in its layer.
     const short: CardPages = {
@@ -337,6 +359,8 @@ describe("first-person cards", () => {
     expect(cards.count).toBe(4);
     expect(parent.children).toHaveLength(1);
     expect(cards.mesh.geometry.drawRange.count).toBe(24);
+    // Standing cards carry their rows from the top, for the snow that caps them.
+    expect(cards.mesh.geometry.getAttribute("cardTop").count).toBe(16);
     // The sun's copy shares the same buffers.
     expect(casters.children).toHaveLength(1);
     expect(cards.caster?.geometry).toBe(cards.mesh.geometry);
@@ -405,5 +429,41 @@ describe("first-person cards", () => {
     expect(shader.fragmentShader.indexOf("diffuseColor *= cardArt();")).toBeLessThan(
       shader.fragmentShader.indexOf("#include <alphatest_fragment>"),
     );
+    expect(shader.fragmentShader).not.toContain("snowCover");
+  });
+
+  it.each([
+    ["card", "diffuseColor *= cardSnow(cardArt());", "attribute float cardTop;"],
+    ["blade", "bladeSnow(bladeArt.rgb)", "attribute vec3 cardPage;"],
+  ] as const)("lays snow on a %s's artwork through the shared cover", (snow, call, attribute) => {
+    const shaded = () =>
+      shadeMaterial(new THREE.MeshBasicMaterial({ alphaTest: 0.5 }), {
+        card: { value: new THREE.Vector2(1, 0) },
+        cardArt: { value: null },
+      });
+    const plain = shaded();
+    const material = snowMaterial(shaded(), snow);
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: THREE.ShaderLib.basic.vertexShader,
+      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+    };
+    material.onBeforeCompile(
+      shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      undefined as unknown as THREE.WebGLRenderer,
+    );
+    // One cover for every material and view.
+    expect(shader.uniforms.snowCover).toBe(SNOW_COVER);
+    expect(shader.vertexShader).toContain(attribute);
+    expect(shader.fragmentShader).toContain(call);
+    // The snow reads the artwork's declarations, so it follows them.
+    expect(shader.fragmentShader.indexOf("vec4 cardArt()")).toBeLessThan(
+      shader.fragmentShader.indexOf("uniform float snowCover;"),
+    );
+    expect(shader.fragmentShader).not.toContain("diffuseColor *= cardArt();");
+    // The encode it calls is three.js's own, and no GLSL ES reserved word names a value.
+    expect(THREE.ShaderChunk.colorspace_pars_fragment).toContain("vec4 sRGBTransferOETF(");
+    expect(shader.fragmentShader).not.toMatch(/float (patch|half|sample|filter|input|output) /);
+    expect(material.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey());
   });
 });

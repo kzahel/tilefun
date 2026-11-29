@@ -12,6 +12,7 @@ Several early plans contain original unchecked lists superseded by later work.
 
 | Plan | Recorded state / continuing owner |
 | --- | --- |
+| [279 Snow, hail and first-person weather](279-snow-hail-and-first-person-weather.md) | Delivered: snow and hail as weather kinds, rain, snow and hail falling in the world for first person as well as top-down, and snow that lies on open ground, trees and grass. Owner play review and device runs pending. [Day, night and weather](../topics/day-night-and-weather.md) owns the contracts. |
 | [278 Night Quests](278-night-quests.md) | Slice 1 delivers night-only offers with no deadline after acceptance, lasting quest lights and the Phone's time skip. Slices 2–10 are open for night quest content. |
 | [277 Day and night bird activity](277-day-night-bird-activity.md) | Robins and chickens settle at dusk, and tawny owls fly and hoot after dark. [Day, night and weather](../topics/day-night-and-weather.md) owns the schedules. |
 | [276 A quest for every special place](276-special-place-quests.md) | In progress: seventeen approved concepts, one per special place (nursery, memorial garden, hospital, post, railway station, camp, beach, lake, garden park, farmstead, salvage yard, fire station, vehicle depot, construction yard, racetrack, motocross, school), built one at a time with a progress table. [Quests](../topics/quests.md) owns the contracts. |

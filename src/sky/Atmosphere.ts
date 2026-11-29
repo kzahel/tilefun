@@ -29,6 +29,13 @@ export interface Atmosphere {
   readonly tint: Rgb;
   /** Rainfall, 0–1. */
   readonly rain: number;
+  /** Snowfall and hail, 0–1; none when absent. */
+  readonly snow?: number | undefined;
+  readonly hail?: number | undefined;
+  /** Snow lying on the ground and on what stands on it, 0–1; none when absent. */
+  readonly snowCover?: number | undefined;
+  /** Cloud over the sky, 0–1: it greys what an eye sees of the sky. Clear when absent. */
+  readonly cloud?: number | undefined;
   /** The wind, from a lull at 0 to a gust at 1; a steady breeze when absent. */
   readonly gust?: number | undefined;
   /** Lightning, 0–1. */
@@ -48,7 +55,7 @@ const INDOOR_FLASH = 0.25;
 const NIGHT_GLOW = 0.85;
 
 /** The sky as a view shows it. Rooms are lit and dry; nothing falls on a headset's eyes. */
-export function atmosphereOf(sky: SkyState, indoors: boolean, rain = true): Atmosphere {
+export function atmosphereOf(sky: SkyState, indoors: boolean, falling = true): Atmosphere {
   if (indoors)
     return {
       tint: sky.tint.map((light) => 1 + (light - 1) * INDOOR_TINT) as unknown as Rgb,
@@ -58,7 +65,11 @@ export function atmosphereOf(sky: SkyState, indoors: boolean, rain = true): Atmo
     };
   return {
     tint: sky.tint,
-    rain: rain ? sky.rain : 0,
+    rain: falling ? sky.rain : 0,
+    snow: falling ? sky.snow : 0,
+    hail: falling ? sky.hail : 0,
+    snowCover: sky.snowCover,
+    cloud: sky.cloud,
     gust: sky.gust,
     flash: sky.flash,
     glow: (1 - sky.daylight) * NIGHT_GLOW,
@@ -68,6 +79,13 @@ export function atmosphereOf(sky: SkyState, indoors: boolean, rain = true): Atmo
 /** Whether a view shows any of it: a clear day draws nothing. */
 export function atmosphereShows(atmosphere: Atmosphere): boolean {
   return (
-    atmosphere.rain > 0.001 || atmosphere.flash > 0.001 || atmosphere.tint.some((c) => c < 0.999)
+    atmosphereFalls(atmosphere) ||
+    atmosphere.flash > 0.001 ||
+    atmosphere.tint.some((c) => c < 0.999)
   );
+}
+
+/** Whether rain, snow or hail falls through a view. */
+export function atmosphereFalls(atmosphere: Atmosphere): boolean {
+  return Math.max(atmosphere.rain, atmosphere.snow ?? 0, atmosphere.hail ?? 0) > 0.001;
 }

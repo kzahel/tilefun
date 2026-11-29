@@ -3,8 +3,11 @@ import { CHUNK_SIZE, ELEVATION_PX, TILE_SIZE } from "../../config/constants.js";
 import { RoadType } from "../../road/RoadType.js";
 import { Chunk } from "../../world/Chunk.js";
 import { CollisionFlag } from "../../world/TileRegistry.js";
-import { rainFall } from "./FirstPersonAtmosphere.js";
+import { weatherFalls } from "./FirstPersonAtmosphere.js";
+import { FALL_KINDS, FALL_MAX_LEAN, FALL_SHADERS } from "./FirstPersonFallShaders.js";
 import {
+  EYE_RAIN_RANGE,
+  eyeRainGround,
   RAIN_CELL,
   RAIN_COLUMNS,
   RAIN_HARD,
@@ -79,17 +82,89 @@ describe("rain in the world of a top-down view", () => {
 
   it("leans and thickens with the wind", () => {
     const sky = { tint: [1, 1, 1], flash: 0, glow: 0 } as const;
-    const lull = rainFall({ ...sky, rain: 1, gust: 0 }, 5);
-    const gust = rainFall({ ...sky, rain: 1, gust: 1 }, 5);
-    expect(lull.time).toBe(5);
+    const lull = weatherFalls({ ...sky, rain: 1, gust: 0 }).rain;
+    const gust = weatherFalls({ ...sky, rain: 1, gust: 1 }).rain;
     expect(gust.density).toBeGreaterThan(lull.density);
     expect(gust.density).toBeLessThanOrEqual(1);
     expect(gust.lean).toBeGreaterThan(lull.lean);
-    expect(gust.lean).toBeLessThanOrEqual(0.4);
+    expect(gust.lean).toBeLessThanOrEqual(FALL_SHADERS.rain.maxLean);
     // Light rain is thinner and leans less, and has a breeze when none is given.
-    const light = rainFall({ ...sky, rain: 0.55 }, 5);
+    const light = weatherFalls({ ...sky, rain: 0.55 }).rain;
     expect(light.density).toBeGreaterThan(0.2);
     expect(light.density).toBeLessThan(lull.density + 0.1);
     expect(light.lean).toBeLessThan(gust.lean);
+  });
+});
+
+describe("snow and hail in the world", () => {
+  const sky = { tint: [1, 1, 1], rain: 0, flash: 0, glow: 0 } as const;
+
+  it("falls only as the sky has it, each kind within the lean its squares are kept for", () => {
+    expect(weatherFalls(sky)).toMatchObject({
+      rain: { density: 0 },
+      snow: { density: 0 },
+      hail: { density: 0 },
+    });
+    for (const gust of [0, 0.5, 1]) {
+      const falls = weatherFalls({ ...sky, rain: 1, snow: 1, hail: 1, gust });
+      for (const kind of FALL_KINDS) {
+        expect(falls[kind].density).toBeGreaterThan(0.3);
+        expect(falls[kind].density).toBeLessThanOrEqual(1);
+        expect(falls[kind].lean).toBeLessThanOrEqual(FALL_SHADERS[kind].maxLean);
+        expect(FALL_SHADERS[kind].maxLean).toBeLessThanOrEqual(FALL_MAX_LEAN);
+      }
+      // Snow drifts on the wind; hail comes down nearly straight.
+      expect(falls.snow.lean).toBeGreaterThan(falls.hail.lean);
+    }
+  });
+
+  it("draws a kind as quads its shader has corners for", () => {
+    for (const kind of FALL_KINDS) {
+      const { quads, vertex, fragment, lanes } = FALL_SHADERS[kind];
+      expect(quads.length).toBeGreaterThan(0);
+      for (const quad of quads) expect(quad).toHaveLength(8);
+      expect(vertex).toContain("gl_InstanceID / lanes");
+      expect(fragment).toContain("gl_FragColor");
+      expect(lanes.eye).toBeGreaterThanOrEqual(lanes.oblique);
+    }
+  });
+});
+
+describe("what falls around an eye", () => {
+  const half = 0.9;
+
+  it("keeps the ground ahead of the eye, out to where drops end, and a little round it", () => {
+    for (const yaw of [0, 0.7, Math.PI / 2, 2.5, Math.PI, -2, -Math.PI / 2, -0.4]) {
+      const eye = { x: 5000, y: -3000, yaw };
+      const ground = eyeRainGround(eye, half);
+      for (const turn of [-half, 0, half]) {
+        const x = eye.x + Math.cos(yaw + turn) * EYE_RAIN_RANGE,
+          y = eye.y + Math.sin(yaw + turn) * EYE_RAIN_RANGE;
+        expect(x).toBeGreaterThanOrEqual(ground.left - 1e-6);
+        expect(x).toBeLessThanOrEqual(ground.right + 1e-6);
+        expect(y).toBeGreaterThanOrEqual(ground.top - 1e-6);
+        expect(y).toBeLessThanOrEqual(ground.bottom + 1e-6);
+      }
+      // The ground at its feet, for an eye that looks down.
+      expect(ground.left).toBeLessThan(eye.x - RAIN_CELL);
+      expect(ground.right).toBeGreaterThan(eye.x + RAIN_CELL);
+      expect(ground.top).toBeLessThan(eye.y - RAIN_CELL);
+      expect(ground.bottom).toBeGreaterThan(eye.y + RAIN_CELL);
+      // Drops stay their own size, and far fewer than the whole circle's.
+      const window = rainWindow(ground, false);
+      expect(window.level).toBe(1);
+      const circle = (2 * EYE_RAIN_RANGE) / RAIN_CELL;
+      expect(window.columns * window.rows).toBeLessThan(0.75 * circle * circle);
+    }
+  });
+
+  it("keeps no squares for drops high above landings beyond the view, as the top-down camera must", () => {
+    const ground = { left: 0, right: 320, top: 0, bottom: 320 };
+    const oblique = rainWindow(ground);
+    const eye = rainWindow(ground, false);
+    expect(eye.columns).toBeLessThan(oblique.columns);
+    expect(eye.rows).toBeLessThan(oblique.rows);
+    expect(eye.column * RAIN_CELL).toBeLessThan(ground.left);
+    expect((eye.row + eye.rows) * RAIN_CELL).toBeGreaterThan(ground.bottom);
   });
 });

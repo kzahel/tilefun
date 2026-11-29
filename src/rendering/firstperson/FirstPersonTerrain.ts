@@ -1,6 +1,7 @@
 import { CHUNK_SIZE, ELEVATION_PX, TILE_SIZE } from "../../config/constants.js";
 import { RoadType } from "../../road/RoadType.js";
 import { CollisionFlag, TileId } from "../../world/TileRegistry.js";
+import { chunkGroundSnow } from "./FirstPersonSnow.js";
 
 /** The chunk layers the first-person ground reads; `Chunk` satisfies it. */
 export interface FirstPersonChunk {
@@ -19,6 +20,8 @@ export interface ColoredTriangles {
   texels?: Float32Array;
   /** With `texels`: each vertex's display-space multiplier on the artwork. */
   artShades?: Float32Array;
+  /** A chunk's tile tops only: where snow lies (`chunkGroundSnow`). */
+  snow?: Float32Array;
 }
 
 const TERRAIN_COLORS: Record<number, number> = {
@@ -190,13 +193,15 @@ export interface TerrainChunk {
  * fixed view draws a cliff; the other walls are flat-coloured.
  * The two are separate so that tops, which never change size, can share one mesh
  * with every other chunk's (251). `heightAt` answers neighbouring tiles in world
- * coordinates (0 where nothing is loaded).
+ * coordinates (0 where nothing is loaded), and `takesSnowAt` whether snow lies
+ * on them (undefined where nothing is loaded).
  */
 export function buildTerrainChunk(
   chunk: FirstPersonChunk,
   cx: number,
   cy: number,
   heightAt: (tx: number, ty: number) => number,
+  takesSnowAt?: (tx: number, ty: number) => boolean | undefined,
 ): TerrainChunk {
   const tops = new TriangleWriter(),
     cliffs = new TriangleWriter(),
@@ -288,5 +293,9 @@ export function buildTerrainChunk(
         );
     }
   }
-  return { tops: tops.finish(), cliffs: cliffs.finish(), walls: out.finish() };
+  const snow = chunkGroundSnow(
+    chunk,
+    takesSnowAt && ((lx, ly) => takesSnowAt(baseTx + lx, baseTy + ly)),
+  );
+  return { tops: { ...tops.finish(), snow }, cliffs: cliffs.finish(), walls: out.finish() };
 }

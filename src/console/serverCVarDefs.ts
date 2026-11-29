@@ -24,7 +24,7 @@ export const TIMES_OF_DAY: Record<string, number> = {
   midnight: 0,
 };
 export const TIME_WORDS = Object.keys(TIMES_OF_DAY);
-export const WEATHER_WORDS = ["auto", "clear", "cloudy", "rain", "storm"];
+export const WEATHER_WORDS = ["auto", "clear", "cloudy", "rain", "storm", "snow", "hail"];
 
 /** The world clock and weather commands, shared by the server and the client's stubs. */
 export const TIME_COMMAND = {

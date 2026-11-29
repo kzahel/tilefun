@@ -7,6 +7,11 @@ const SVG = (body: string) =>
 const CLOUD = (fill: string) =>
   `<path fill="${fill}" d="M4 6h1V5h1V4h4v1h1v1h2v1h1v3h-1v1H3v-1H2V8h1V7h1z"/>`;
 const DROPS = '<path fill="#8fd0ff" d="M4 12h1v2H4zM8 12h1v2H8zM12 12h1v2h-1z"/>';
+/** Flakes are small crosses; hailstones are squares with a shaded side. */
+const FLAKES =
+  '<path fill="#fff" d="M4 12h1v1H4zM3 13h3v1H3zM4 14h1v1H4zM11 12h1v1h-1zM10 13h3v1h-3zM11 14h1v1h-1zM7 13h2v1H7z"/>';
+const STONES =
+  '<path fill="#f4f8ff" d="M3 12h2v2H3zM7 13h2v2H7zM11 12h2v2h-2z"/><path fill="#9db4d8" d="M4 13h1v1H4zM8 14h1v1H8zM12 13h1v1h-1z"/>';
 /** Pixel icons: they do not depend on the device's emoji font. */
 const ICONS: Record<PhoneIcon, string> = {
   sun: SVG(
@@ -18,6 +23,8 @@ const ICONS: Record<PhoneIcon, string> = {
   cloud: SVG(CLOUD("#eef3f7")),
   rain: SVG(`${CLOUD("#b9c6d3")}${DROPS}`),
   storm: SVG(`${CLOUD("#8d98a8")}<path fill="#ffe14a" d="M8 10h3v2H9v1h1v1H8v1H7v-2h1v-1H7z"/>`),
+  snow: SVG(`${CLOUD("#dfe7ee")}${FLAKES}`),
+  hail: SVG(`${CLOUD("#8d98a8")}${STONES}`),
 };
 const HANDSET = SVG(
   '<path fill="currentColor" d="M4 1h8v14H4z"/><path fill="#7fd1ff" d="M5 3h6v9H5z"/><path fill="#243a32" d="M7 13h2v1H7z"/>',

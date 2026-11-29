@@ -34,21 +34,30 @@ const TURN = 0.08;
 /** At most one lightning strike per window of this many seconds. */
 const STRIKE_WINDOW = 5;
 
-export const WEATHER_KINDS = ["clear", "cloudy", "rain", "storm"] as const;
+export const WEATHER_KINDS = ["clear", "cloudy", "rain", "storm", "snow", "hail"] as const;
 export type WeatherKind = (typeof WEATHER_KINDS)[number];
 
 /** How much of each a kind of weather brings, 0–1. */
 interface Levels {
   readonly cloud: number;
   readonly rain: number;
+  readonly snow: number;
+  readonly hail: number;
   readonly thunder: number;
 }
 const LEVELS: Record<WeatherKind, Levels> = {
-  clear: { cloud: 0, rain: 0, thunder: 0 },
-  cloudy: { cloud: 0.6, rain: 0, thunder: 0 },
-  rain: { cloud: 0.8, rain: 0.55, thunder: 0 },
-  storm: { cloud: 1, rain: 1, thunder: 1 },
+  clear: { cloud: 0, rain: 0, snow: 0, hail: 0, thunder: 0 },
+  cloudy: { cloud: 0.6, rain: 0, snow: 0, hail: 0, thunder: 0 },
+  rain: { cloud: 0.8, rain: 0.55, snow: 0, hail: 0, thunder: 0 },
+  storm: { cloud: 1, rain: 1, snow: 0, hail: 0, thunder: 1 },
+  snow: { cloud: 0.85, rain: 0, snow: 1, hail: 0, thunder: 0 },
+  // Hail comes down through a little rain, under a storm's cloud and some of its thunder.
+  hail: { cloud: 1, rain: 0.3, snow: 0, hail: 1, thunder: 0.4 },
 };
+/** The share of a period that falling snow takes to cover the ground, and the
+ * part of the next period over which it melts once the snow has stopped. */
+const SNOW_SETTLES = 0.4;
+const SNOW_MELTS = [0.15, 0.85] as const;
 
 export type Rgb = readonly [number, number, number];
 
@@ -72,6 +81,10 @@ export interface SkyState {
   readonly kind: WeatherKind;
   readonly cloud: number;
   readonly rain: number;
+  readonly snow: number;
+  readonly hail: number;
+  /** Snow lying on the ground, from none at 0 to a full blanket at 1. */
+  readonly snowCover: number;
   /** The wind right now, from a lull at 0 to a gust at 1: rain leans and thickens with it. */
   readonly gust: number;
   /** Brightness of a lightning flash right now, 0–1. */
@@ -97,11 +110,13 @@ function smooth(x: number): number {
 export function periodWeather(seed: number, period: number): WeatherKind {
   if (period < FIRST_WEATHER_PERIOD) return "clear";
   const roll = hash(seed, period, 1);
-  // A storm grows out of rain or cloud, never out of a clear sky.
-  if (roll < 0.48) return "clear";
-  if (roll < 0.68) return "cloudy";
-  if (roll < 0.86) return "rain";
-  return periodWeather(seed, period - 1) === "clear" ? "rain" : "storm";
+  if (roll < 0.44) return "clear";
+  if (roll < 0.59) return "cloudy";
+  if (roll < 0.72) return "rain";
+  if (roll < 0.85) return "snow";
+  // A storm or hail grows out of rain, snow or cloud, never out of a clear sky.
+  if (periodWeather(seed, period - 1) === "clear") return "rain";
+  return roll < 0.93 ? "storm" : "hail";
 }
 
 function weatherPeriod(time: number): number {
@@ -119,8 +134,28 @@ function levelsAt(seed: number, time: number, held: WeatherKind | undefined): Le
   return {
     cloud: a.cloud + (b.cloud - a.cloud) * k,
     rain: a.rain + (b.rain - a.rain) * k,
+    snow: a.snow + (b.snow - a.snow) * k,
+    hail: a.hail + (b.hail - a.hail) * k,
     thunder: a.thunder + (b.thunder - a.thunder) * k,
   };
+}
+
+/**
+ * Snow lying on the ground. It settles over the first part of a snowy period,
+ * stays through snowy periods that follow and melts during the first period
+ * without snow, so it needs no more history than the period before. Held snow
+ * lies at once and other held weather has none: a view eases what it shows.
+ */
+function snowCoverAt(seed: number, time: number, held: WeatherKind | undefined): number {
+  if (held) return held === "snow" ? 1 : 0;
+  const position = Math.max(0, time) / PERIOD_SECONDS;
+  const period = Math.floor(position);
+  const snowing = periodWeather(seed, period) === "snow";
+  const lying = period > 0 && periodWeather(seed, period - 1) === "snow";
+  if (snowing) return lying ? 1 : smooth((position - period) / SNOW_SETTLES);
+  if (!lying) return 0;
+  const [from, to] = SNOW_MELTS;
+  return 1 - smooth((position - period - from) / (to - from));
 }
 
 /** Sunlight by hour: night, a pink dawn, day, an orange sunset, night. */
@@ -217,15 +252,17 @@ function gustAt(seed: number, time: number): number {
 export function skyAt(seed: number, time: number, held?: WeatherKind): SkyState {
   const clock = Math.max(0, time);
   const hour = hourOfDay(clock);
-  const { cloud, rain } = levelsAt(seed, clock, held);
+  const { cloud, rain, snow, hail } = levelsAt(seed, clock, held);
   const sun = sunlight(hour);
-  // Cloud dims the day more than the night, which is already dark.
+  // Cloud dims the day more than the night, which is already dark. Rain and
+  // hail darken it further; snow is as bright as its cloud.
   const dim = cloud * (0.45 + 0.55 * sun.daylight);
+  const downpour = Math.max(rain, 0.7 * hail);
   const tint = sun.tint.map(
     (light, channel) =>
       light *
       (1 + ((OVERCAST[channel] as number) - 1) * dim) *
-      (1 + ((DOWNPOUR[channel] as number) - 1) * rain * dim),
+      (1 + ((DOWNPOUR[channel] as number) - 1) * downpour * dim),
   ) as unknown as Rgb;
   return {
     day: Math.floor(clock / DAY_SECONDS) + 1,
@@ -234,6 +271,9 @@ export function skyAt(seed: number, time: number, held?: WeatherKind): SkyState 
     kind: held ?? periodWeather(seed, weatherPeriod(clock)),
     cloud,
     rain,
+    snow,
+    hail,
+    snowCover: snowCoverAt(seed, clock, held),
     gust: gustAt(seed, clock),
     flash: flashAt(seed, clock, held),
     tint,

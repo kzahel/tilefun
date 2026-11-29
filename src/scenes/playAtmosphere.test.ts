@@ -96,4 +96,26 @@ describe("the sky over a view of play", () => {
     expect(headset.lights).toBeUndefined();
     expect(headset.tint[0]).toBeLessThan(0.5);
   });
+
+  it("brings snow and hail, and the snow that lies, to a view", () => {
+    const snowing = { ...noon, held: "snow" as const };
+    expect(playAtmosphere(snowing, view())).toMatchObject({
+      rain: 0,
+      snow: 1,
+      hail: 0,
+      snowCover: 1,
+    });
+    expect(playAtmosphere(snowing, view()).cloud).toBeGreaterThan(0.5);
+    expect(playAtmosphere({ ...noon, held: "hail" as const }, view())).toMatchObject({
+      snow: 0,
+      hail: 1,
+      snowCover: 0,
+    });
+    // A room has neither; a headset sees the blanket without the flakes.
+    const indoors = playAtmosphere(snowing, view({ indoors: true }));
+    expect(indoors.snow ?? 0).toBe(0);
+    expect(indoors.snowCover ?? 0).toBe(0);
+    const headset = playAtmosphere(snowing, view({ headset: true }));
+    expect(headset).toMatchObject({ snow: 0, hail: 0, snowCover: 1 });
+  });
 });

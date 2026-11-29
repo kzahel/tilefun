@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { GROUND_BLOCK_CHUNKS, GroundTops } from "./FirstPersonGround.js";
 import { shadeMaterial } from "./FirstPersonMaterials.js";
+import { SNOW_COVER, snowMaterial } from "./FirstPersonSnow.js";
 import { buildTerrainChunk, CHUNK_TOP_VERTICES } from "./FirstPersonTerrain.js";
 
 const flat = {
@@ -204,5 +205,45 @@ describe("the 3D ground (250, merged since 251)", () => {
     expect(shader.fragmentShader).not.toMatch(/[^.\d]\d+ \* d[xy]/);
     // A different program from the plain flat material's.
     expect(material.customProgramCacheKey()).toContain(`ground-${surface}`);
+    expect(shader.fragmentShader).not.toContain("snowCover");
+  });
+
+  it("lays snow over the tops' artwork or flat colour, where their vertices say it lies", () => {
+    const material = snowMaterial(
+      shadeMaterial(new THREE.MeshBasicMaterial({ vertexColors: true }), {
+        ground: { atlas: { value: null }, surface: "top" },
+      }),
+      "ground",
+    );
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: THREE.ShaderLib.basic.vertexShader,
+      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+    };
+    material.onBeforeCompile(
+      shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      undefined as unknown as THREE.WebGLRenderer,
+    );
+    expect(shader.uniforms.snowCover).toBe(SNOW_COVER);
+    expect(shader.vertexShader).toContain("attribute float groundSnow;");
+    expect(shader.vertexShader).toContain("vSnowTake = groundSnow;");
+    const { fragmentShader } = shader;
+    // After both the artwork and the flat colour have been chosen.
+    const laid = fragmentShader.indexOf("diffuseColor.rgb = groundSnow(diffuseColor.rgb");
+    expect(laid).toBeGreaterThan(fragmentShader.indexOf("diffuseColor.rgb = groundArt();"));
+    expect(laid).toBeGreaterThan(fragmentShader.indexOf("#include <color_fragment>"));
+    expect(fragmentShader).not.toMatch(/float (patch|half|sample|filter|input|output) /);
+    expect(material.customProgramCacheKey()).toContain("ground-top");
+    expect(material.customProgramCacheKey()).toContain("snow-ground");
+  });
+
+  it("gives every chunk's tops where snow lies, and none to one that does not say", () => {
+    const ground = make();
+    ground.set("0,0", tops(0));
+    // The fixture is open ground all over.
+    expect(new Set(slot(ground, "groundSnow", 0))).toEqual(new Set([3]));
+    const { snow: _snow, ...bare } = tops(0);
+    ground.set("0,0", bare);
+    expect(new Set(slot(ground, "groundSnow", 0))).toEqual(new Set([0]));
   });
 });

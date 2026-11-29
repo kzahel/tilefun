@@ -8,7 +8,7 @@ import {
   type WeatherKind,
 } from "../sky/Sky.js";
 
-export type PhoneIcon = "sun" | "moon" | "cloud" | "rain" | "storm";
+export type PhoneIcon = "sun" | "moon" | "cloud" | "rain" | "storm" | "snow" | "hail";
 
 export interface PhoneWeather {
   readonly icon: PhoneIcon;
@@ -46,12 +46,16 @@ const NOW: Record<WeatherKind, string> = {
   cloudy: "Cloudy",
   rain: "Rainy",
   storm: "Thunderstorm",
+  snow: "Snowy",
+  hail: "Hailstorm",
 };
 const LATER_NAMES: Record<WeatherKind, string> = {
   clear: "Sunny",
   cloudy: "Cloudy",
   rain: "Rain",
   storm: "Storm",
+  snow: "Snow",
+  hail: "Hail",
 };
 
 function weather(kind: WeatherKind, night: boolean, names = NOW): PhoneWeather {

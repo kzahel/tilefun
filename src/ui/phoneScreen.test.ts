@@ -27,7 +27,14 @@ describe("the phone's screen", () => {
     expect(screen.later.map((row) => row.when)).toEqual(["Midnight", "3 AM", "6 AM", "9 AM"]);
     expect(screen.later.map((row) => row.tomorrow)).toEqual([true, false, false, false]);
     const kinds = forecast(clock.seed, clock.time, 5).slice(1);
-    const icons = { clear: ["sun", "moon"], cloudy: ["cloud"], rain: ["rain"], storm: ["storm"] };
+    const icons = {
+      clear: ["sun", "moon"],
+      cloudy: ["cloud"],
+      rain: ["rain"],
+      storm: ["storm"],
+      snow: ["snow"],
+      hail: ["hail"],
+    };
     for (const [index, row] of screen.later.entries())
       expect(icons[kinds[index]?.kind ?? "clear"]).toContain(row.icon);
   });
@@ -35,6 +42,14 @@ describe("the phone's screen", () => {
   it("shows weather a command holds", () => {
     const screen = phoneScreen({ seed: 42, time: START_SECONDS, held: "storm" });
     expect(screen.now).toEqual({ icon: "storm", label: "Thunderstorm" });
+    expect(phoneScreen({ seed: 42, time: START_SECONDS, held: "snow" }).now).toEqual({
+      icon: "snow",
+      label: "Snowy",
+    });
+    expect(phoneScreen({ seed: 42, time: START_SECONDS, held: "hail" }).now).toEqual({
+      icon: "hail",
+      label: "Hailstorm",
+    });
   });
 
   it.each([

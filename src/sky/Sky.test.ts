@@ -10,6 +10,7 @@ import {
   skyAt,
   strikesBetween,
   WEATHER_HOURS,
+  WEATHER_KINDS,
 } from "./Sky.js";
 
 const HOUR = DAY_SECONDS / 24;
@@ -68,22 +69,74 @@ describe("the sky from a world's seed and clock", () => {
         const middle = ((entry.day - 1) * 24 + entry.hour + WEATHER_HOURS / 2) * HOUR;
         const sky = skyAt(seed, middle);
         expect(sky.kind).toBe(entry.kind);
-        expect(sky.rain > 0).toBe(entry.kind === "rain" || entry.kind === "storm");
+        expect(sky.rain > 0).toBe(["rain", "storm", "hail"].includes(entry.kind));
+        expect(sky.snow > 0).toBe(entry.kind === "snow");
+        expect(sky.hail > 0).toBe(entry.kind === "hail");
         expect(sky.cloud > 0).toBe(entry.kind !== "clear");
       }
     }
   });
 
-  it("brings every kind of weather, and storms only out of cloud or rain", () => {
+  it("brings every kind of weather, and storms and hail never out of a clear sky", () => {
     for (const seed of SEEDS) {
-      const seen = new Set<string>();
+      const seen = new Map<string, number>();
       for (let period = 0; period < 400; period++) {
         const kind = periodWeather(seed, period);
-        seen.add(kind);
-        if (kind === "storm") expect(periodWeather(seed, period - 1)).not.toBe("clear");
+        seen.set(kind, (seen.get(kind) ?? 0) + 1);
+        if (kind === "storm" || kind === "hail")
+          expect(periodWeather(seed, period - 1)).not.toBe("clear");
       }
-      expect([...seen].sort()).toEqual(["clear", "cloudy", "rain", "storm"]);
+      expect([...seen.keys()].sort()).toEqual([...WEATHER_KINDS].sort());
+      // Nearly half of the periods are clear, and snow is no rarity.
+      expect(seen.get("clear")).toBeGreaterThan(140);
+      expect(seen.get("snow")).toBeGreaterThan(25);
     }
+  });
+
+  it("lays snow while it falls and melts it in the period after", () => {
+    const period = WEATHER_HOURS * HOUR;
+    let settled = 0;
+    for (let index = 4; index < 400; index++) {
+      if (periodWeather(1, index) !== "snow" || periodWeather(1, index - 1) === "snow") continue;
+      settled++;
+      const start = index * period;
+      // None lies as the first flakes fall; it has settled well before the period ends.
+      expect(skyAt(1, start).snowCover).toBe(0);
+      expect(skyAt(1, start + 0.2 * period).snowCover).toBeGreaterThan(0.2);
+      expect(skyAt(1, start + 0.5 * period).snowCover).toBe(1);
+      // It lies through the snow that follows and is gone a period after the last.
+      let last = index;
+      while (periodWeather(1, last + 1) === "snow") last++;
+      expect(skyAt(1, (last + 0.5) * period).snowCover).toBe(1);
+      expect(skyAt(1, (last + 1) * period + 1).snowCover).toBe(1);
+      expect(skyAt(1, (last + 1.5) * period).snowCover).toBeGreaterThan(0);
+      expect(skyAt(1, (last + 1.5) * period).snowCover).toBeLessThan(1);
+      expect(skyAt(1, (last + 1.9) * period).snowCover).toBe(0);
+    }
+    expect(settled).toBeGreaterThan(10);
+    // It comes and goes without a jump.
+    for (let time = 0; time < 12 * DAY_SECONDS; time += 0.5)
+      expect(Math.abs(skyAt(1, time + 0.5).snowCover - skyAt(1, time).snowCover)).toBeLessThan(
+        0.02,
+      );
+  });
+
+  it("holds snow with its blanket and hail with some rain and thunder", () => {
+    const snow = skyAt(42, START_SECONDS, "snow");
+    expect(snow).toMatchObject({ kind: "snow", snow: 1, rain: 0, hail: 0, snowCover: 1 });
+    // Snow is as bright as its cloud: rain under the same cloud would be darker.
+    expect(snow.tint[0]).toBeGreaterThan(skyAt(42, START_SECONDS, "storm").tint[0]);
+    const hail = skyAt(42, START_SECONDS, "hail");
+    expect(hail).toMatchObject({ kind: "hail", hail: 1, snow: 0, snowCover: 0 });
+    expect(hail.rain).toBeGreaterThan(0);
+    expect(hail.rain).toBeLessThan(0.5);
+    const from = 30 * HOUR;
+    const strikes = [];
+    for (let time = from; time < from + 180; time += 10)
+      strikes.push(...strikesBetween(42, time, time + 10, "hail"));
+    expect(strikes.length).toBeGreaterThan(1);
+    expect(strikesBetween(42, from, from + 15, "snow")).toEqual([]);
+    expect(skyAt(42, START_SECONDS, "clear").snowCover).toBe(0);
   });
 
   it("turns weather gradually between periods", () => {

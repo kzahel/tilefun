@@ -42573,7 +42573,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/rendering/firstperson/FirstPersonView.ts:460"
+          "source": "src/rendering/firstperson/FirstPersonView.ts:458"
         },
         {
           "system": "Editor",

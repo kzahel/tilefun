@@ -6,6 +6,8 @@ const ROAR_VOLUME = 0.075;
 const BODY_VOLUME = 0.2;
 const HISS_VOLUME = 0.16;
 const DROPS_VOLUME = 0.16;
+/** Hailstones rattling on what they strike. */
+const HAIL_VOLUME = 0.2;
 const THUNDER_VOLUME = 0.34;
 /** How much of rain and of thunder a roof lets through, and up to what pitch. */
 const INDOOR_RAIN = 0.4;
@@ -18,8 +20,9 @@ const THUNDER_FAR_DELAY = 2.2;
 /** Seconds of noise and of separate drops before each repeats. */
 const BED_SECONDS = 6;
 const DROPS_SECONDS = 9;
-/** Drops a second in the loop of separate drops. */
+/** Drops a second in the loop of separate drops, and stones in the loop of hail. */
 const DROP_RATE = 46;
+const STONE_RATE = 34;
 
 interface RainVoice {
   readonly sources: readonly AudioScheduledSourceNode[];
@@ -27,15 +30,18 @@ interface RainVoice {
   readonly body: GainNode;
   readonly hiss: GainNode;
   readonly drops: GainNode;
+  readonly stones: GainNode;
   /** Everything passes through the roof, which is open outdoors. */
   readonly roof: BiquadFilterNode;
 }
 
 /**
- * Rain and thunder, made from noise: there are no recordings to load. Rain is
- * four voices mixed by how hard it falls: light rain is mostly separate drops
+ * Rain, hail and thunder, made from noise: there are no recordings to load. Rain
+ * is four voices mixed by how hard it falls: light rain is mostly separate drops
  * over a soft wash, and a storm adds a low roar and a hiss. They are wide in
- * stereo, swell with the wind's gusts and never stay quite still. Each lightning
+ * stereo, swell with the wind's gusts and never stay quite still. Hail is a
+ * fifth voice, a rattle of hard knocks over the rain it falls through. Snow
+ * falls without a sound. Each lightning
  * strike on the world's clock rumbles once, later and quieter the farther it is;
  * a near one cracks first.
  */
@@ -43,6 +49,7 @@ export class WeatherAudio {
   private rain: RainVoice | null = null;
   private bed: AudioBuffer | null = null;
   private patter: AudioBuffer | null = null;
+  private rattle: AudioBuffer | null = null;
   private rumble: AudioBuffer | null = null;
   /** The clock time thunder has been scheduled up to. */
   private heard: number | undefined;
@@ -59,7 +66,8 @@ export class WeatherAudio {
       return;
     }
     const sky = skyAt(clock.seed, clock.time, clock.held);
-    this.setRain(sky.rain * (indoors ? INDOOR_RAIN : 1), sky.gust, indoors);
+    const heard = indoors ? INDOOR_RAIN : 1;
+    this.setRain(sky.rain * heard, sky.hail * heard, sky.gust, indoors);
     const from = this.heard ?? clock.time;
     this.heard = clock.time;
     for (const strike of strikesBetween(clock.seed, from, clock.time, clock.held))
@@ -74,10 +82,10 @@ export class WeatherAudio {
     this.rain = null;
   }
 
-  private setRain(level: number, gust: number, indoors: boolean): void {
-    if (level <= 0.001 && !this.rain) return;
+  private setRain(level: number, hail: number, gust: number, indoors: boolean): void {
+    if (level <= 0.001 && hail <= 0.001 && !this.rain) return;
     this.rain ??= this.startRain();
-    const { roar, body, hiss, drops, roof } = this.rain;
+    const { roar, body, hiss, drops, stones, roof } = this.rain;
     const now = this.ctx.currentTime;
     // A gust is louder and brighter than a lull.
     const amount = level * (0.75 + 0.5 * gust);
@@ -86,13 +94,15 @@ export class WeatherAudio {
     hiss.gain.setTargetAtTime(amount ** 1.5 * (0.7 + 0.6 * gust) * HISS_VOLUME, now, 0.3);
     // Separate drops are most of a light rain and are lost in a heavy one.
     drops.gain.setTargetAtTime(Math.sqrt(level) * (1 - 0.35 * level) * DROPS_VOLUME, now, 0.4);
+    stones.gain.setTargetAtTime(hail * (0.8 + 0.4 * gust) * HAIL_VOLUME, now, 0.4);
     roof.frequency.setTargetAtTime(indoors ? ROOF_HERTZ : OPEN_HERTZ, now, 0.3);
   }
 
   private startRain(): RainVoice {
     const { ctx } = this;
     this.bed ??= noiseBuffer(ctx, BED_SECONDS);
-    this.patter ??= dropsBuffer(ctx, DROPS_SECONDS);
+    this.patter ??= dropsBuffer(ctx, DROPS_SECONDS, DROP_RATE, 0.3);
+    this.rattle ??= dropsBuffer(ctx, DROPS_SECONDS, STONE_RATE, 0, 0.45);
     const roof = ctx.createBiquadFilter();
     roof.type = "lowpass";
     roof.frequency.value = OPEN_HERTZ;
@@ -131,12 +141,16 @@ export class WeatherAudio {
     const drops = ctx.createGain();
     drops.gain.value = 0;
     loop(this.patter).connect(drops).connect(roof);
+    const stones = ctx.createGain();
+    stones.gain.value = 0;
+    loop(this.rattle).connect(stones).connect(roof);
     return {
       sources,
       roar: band("lowpass", 360, 0.5, 0.1, 0.07),
       body: band("bandpass", 1250, 0.55, 0.14, 0.13),
       hiss: band("highpass", 4600, 0.5, 0.2, 0.19),
       drops,
+      stones,
       roof,
     };
   }
@@ -238,20 +252,29 @@ function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
  * Separate drops, each a few thousandths of a second: most tick on something
  * hard, some plop into water with a rising note. Many are quiet and a few are
  * near, and each lands somewhere between the ears. Drops that run past the end
- * continue at the start, so the loop has no seam.
+ * continue at the start, so the loop has no seam. `plops` is the share that
+ * land in water; `pitch` lowers the ticks and lets them ring longer, which
+ * makes a hailstone's knock of a raindrop's tick.
  */
-function dropsBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+function dropsBuffer(
+  ctx: BaseAudioContext,
+  seconds: number,
+  perSecond: number,
+  plops: number,
+  pitch = 1,
+): AudioBuffer {
   const rate = ctx.sampleRate;
   const length = Math.floor(rate * seconds);
   const buffer = ctx.createBuffer(2, length, rate);
   const left = buffer.getChannelData(0),
     right = buffer.getChannelData(1);
-  const count = Math.floor(seconds * DROP_RATE);
+  const count = Math.floor(seconds * perSecond);
   for (let drop = 0; drop < count; drop++) {
     const start = Math.floor(Math.random() * length);
-    const plop = Math.random() < 0.3;
-    const hertz = plop ? 480 * 3 ** Math.random() : 1700 * 3.6 ** Math.random();
-    const decay = (plop ? 0.007 + 0.012 * Math.random() : 0.002 + 0.005 * Math.random()) * rate;
+    const plop = Math.random() < plops;
+    const hertz = plop ? 480 * 3 ** Math.random() : 1700 * pitch * 3.6 ** Math.random();
+    const decay =
+      (plop ? 0.007 + 0.012 * Math.random() : (0.002 + 0.005 * Math.random()) / pitch) * rate;
     const rise = plop ? 0.6 + Math.random() : -0.15;
     const loud = (0.05 + 0.6 * Math.random() ** 4) * (plop ? 0.8 : 1);
     const pan = Math.random() * Math.PI * 0.5;

@@ -13,6 +13,7 @@ import type { SpriteItem } from "../SceneItem.js";
 import { REVEAL_OPACITY } from "../SurfacePresentation.js";
 import type { BodyImage, View3dTarget } from "../View3dHost.js";
 import { chunksInReach, terrainStale } from "./FirstPersonChunks.js";
+import { SNOW_COVER } from "./FirstPersonSnow.js";
 import { SUN } from "./FirstPersonSun.js";
 import {
   type FirstPersonFrame,
@@ -647,6 +648,84 @@ describe("the view's merged static world (251)", () => {
       const { atmosphere: pass } = view as unknown as { atmosphere: { camera: THREE.Camera } };
       expect(drawn.at(-1)?.camera).toBe(pass.camera);
     }
+    view.dispose();
+  });
+
+  it("drops rain, snow and hail in the world through either camera, in the sky's one render", () => {
+    const clear = { tint: [1, 1, 1], rain: 0, flash: 0, glow: 0 } as const;
+    for (const topDown of [true, false]) {
+      const view = new FirstPersonView(new Map());
+      const f = frame(world(new Map([["0,0", new Chunk()]])), topDown);
+      settle(view, f);
+      const { atmosphere: pass } = view as unknown as {
+        atmosphere: { drops: { meshes: THREE.Mesh[] }; airMesh: THREE.Mesh };
+      };
+      const falling = () => pass.drops.meshes.map((mesh) => mesh.visible);
+      drawn.length = 0;
+      view.render({ ...f, atmosphere: clear }, target);
+      const plain = drawn.length;
+      for (const [atmosphere, kinds] of [
+        [{ ...clear, rain: 1 }, [true, false, false]],
+        [{ ...clear, snow: 1 }, [false, true, false]],
+        [{ ...clear, rain: 0.3, hail: 1 }, [true, false, true]],
+      ] as const) {
+        drawn.length = 0;
+        view.render({ ...f, atmosphere }, target);
+        expect(drawn).toHaveLength(plain + 1);
+        expect(falling()).toEqual(kinds);
+        // Only the top-down camera has rain's fine air over the view.
+        expect(pass.airMesh.visible).toBe(topDown && atmosphere.rain > 0);
+        const mesh = pass.drops.meshes.find((m) => m.visible) as THREE.Mesh;
+        const geometry = mesh.geometry as THREE.InstancedBufferGeometry;
+        const { lanes, base, columns, range } = (mesh.material as THREE.ShaderMaterial).uniforms;
+        const squares = geometry.instanceCount / lanes?.value;
+        expect(squares % columns?.value).toBe(0);
+        expect(geometry.getAttribute("ground").count).toBeGreaterThanOrEqual(squares);
+        // An eye's drops thin out with distance from it; the top-down camera's do not.
+        expect(range?.value.w > 0).toBe(!topDown);
+        // The eye's own square is among them.
+        const [column, row] = [
+          Math.floor(128 / 16) - base?.value.x,
+          Math.floor(128 / 16) - base?.value.y,
+        ];
+        expect(column).toBeGreaterThanOrEqual(0);
+        expect(column).toBeLessThan(columns?.value);
+        expect(row).toBeGreaterThanOrEqual(0);
+        expect(row).toBeLessThan(squares / columns?.value);
+      }
+      // A night without weather keeps the pass and drops nothing.
+      view.render({ ...f, atmosphere: { ...clear, tint: [0.42, 0.48, 0.78] } }, target);
+      expect(falling()).toEqual([false, false, false]);
+      view.dispose();
+    }
+  });
+
+  it("shows the sky's lying snow, greys an eye's sky and brings its fog nearer in weather", () => {
+    const view = new FirstPersonView(new Map());
+    const f = frame(world(new Map([["0,0", new Chunk()]])), false);
+    settle(view, f);
+    const { fog, background } = view as unknown as { fog: THREE.Fog; background: THREE.Color };
+    const clearSky = background.getHex();
+    const near = fog.near;
+    const clear = { tint: [1, 1, 1], rain: 0, flash: 0, glow: 0 } as const;
+    view.render({ ...f, atmosphere: { ...clear, snow: 1, cloud: 1, snowCover: 1 } }, target);
+    expect(SNOW_COVER.value).toBe(1);
+    expect(background.getHex()).not.toBe(clearSky);
+    expect(fog.color.getHex()).toBe(background.getHex());
+    expect(fog.near).toBeLessThan(near);
+    expect(fog.far).toBe(f.drawRadius);
+    // A clear frame is as it was; without a clock the blanket goes at once.
+    view.render({ ...f, atmosphere: clear }, target);
+    expect(SNOW_COVER.value).toBe(0);
+    expect(background.getHex()).toBe(clearSky);
+    expect(fog.near).toBe(near);
+    // Top-down keeps its backdrop under cloud, and a room has no snow.
+    const top = frame(f.world, true);
+    view.render({ ...top, atmosphere: { ...clear, cloud: 1, snowCover: 0.5 } }, target);
+    expect(SNOW_COVER.value).toBe(0.5);
+    const backdrop = background.getHex();
+    view.render({ ...top, atmosphere: clear }, target);
+    expect(background.getHex()).toBe(backdrop);
     view.dispose();
   });
 });

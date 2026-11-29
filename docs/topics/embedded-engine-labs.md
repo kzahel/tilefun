@@ -4,8 +4,10 @@
 the game. A realm has a sky only where a server's `RealmDirectory` gives it
 clocks, so `RecipeWorldAuthority`, scenario sessions and every lab keep plain
 daylight and send no `sync-sky`. The shared scene draws the sky from an optional
-`atmosphere` on its frame, which a lab's `Play3dSource` leaves unset. Review
-captures do not change with time. See
+`atmosphere` on its frame, which a lab's `Play3dSource` leaves unset. Lying
+snow ([279](../tactical/279-snow-hail-and-first-person-weather.md)) is part of
+the shared ground, card and grass materials and reads the same frame, so a lab
+draws none. Review captures do not change with time. See
 [day, night and weather](day-night-and-weather.md).
 
 [Brief steering presses](vehicles.md#brief-steering-presses-and-yaw-corrections)

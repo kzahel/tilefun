@@ -6,6 +6,7 @@ import {
   type SunUniforms,
   shadeMaterial,
 } from "./FirstPersonMaterials.js";
+import { snowMaterial } from "./FirstPersonSnow.js";
 import { CHUNK_TOP_VERTICES, type ColoredTriangles } from "./FirstPersonTerrain.js";
 
 /** Floats per vertex of each attribute. */
@@ -15,6 +16,7 @@ const ATTRIBUTES = {
   groundTexel: 2,
   groundShade: 1,
   groundPage: 3,
+  groundSnow: 1,
 } as const;
 type AttributeName = keyof typeof ATTRIBUTES;
 const NAMES = Object.keys(ATTRIBUTES) as AttributeName[];
@@ -42,7 +44,8 @@ interface Block {
  * chunk's ground image (`groundTexel`) and where that image's page sits in the
  * page atlas (`groundPage`: corner x, corner y, layer; layer −1 keeps the flat
  * colour). The page is per vertex because chunks share a mesh. `groundShade`
- * darkens the artwork (raised ground, `RAISED_ART_SHADE`).
+ * darkens the artwork (raised ground, `RAISED_ART_SHADE`), and `groundSnow` says
+ * where snow lies (`chunkGroundSnow`).
  *
  * A chunk's cliff faces that wear its image (`TerrainChunk.cliffs`) are a mesh
  * of their own, made only where there is raised ground, and bound to the same
@@ -68,7 +71,8 @@ export class GroundTops {
         ground: { atlas, surface },
         sun: sun && { uniforms: sun, receiver: "faces" },
       });
-    this.material = material("top");
+    // Snow lies on tile tops, not on a cliff's face.
+    this.material = snowMaterial(material("top"), "ground");
     this.cliffMaterial = material("cliff");
     parent.add(this.root);
   }
@@ -101,6 +105,8 @@ export class GroundTops {
     write(block, slot, "color", tops.colors);
     write(block, slot, "groundTexel", tops.texels);
     write(block, slot, "groundShade", tops.artShades);
+    if (tops.snow) write(block, slot, "groundSnow", tops.snow);
+    else fill(block, slot, "groundSnow", 0);
     fill(block, slot, "groundPage", -1, -1, -1);
     range(block);
   }

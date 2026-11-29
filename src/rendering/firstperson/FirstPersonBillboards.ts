@@ -7,6 +7,7 @@ import { apparentDirection, type FirstPersonEye } from "./FirstPersonCamera.js";
 import { type GroundAtlas, shadeMaterial } from "./FirstPersonMaterials.js";
 import type { PropImageFrame } from "./FirstPersonProps.js";
 import type { SunShadows } from "./FirstPersonShadows.js";
+import { CARD_TOP_CUT } from "./FirstPersonSnow.js";
 
 /** Where cards find their artwork: the host's page atlas (250). */
 export type CardPages = Pick<SharedPages, "pageSize" | "page">;
@@ -151,11 +152,16 @@ const SLIVER = 0.001;
  * be drawn facing the sun for its shadow map.
  *
  * A card whose artwork crosses a page boundary is written as one quad per page.
+ *
+ * `tops` is for snow on standing cards: at each vertex, the artwork's texel
+ * rows from the quad's top edge down to it, plus `CARD_TOP_CUT` on a quad whose
+ * artwork goes on above it in another page.
  */
 export class CardArrays {
   centres: Float32Array;
   corners: Float32Array;
   pages: Float32Array;
+  tops: Float32Array;
   /** Quads written. */
   count = 0;
 
@@ -163,6 +169,7 @@ export class CardArrays {
     this.centres = new Float32Array(capacity * 12);
     this.corners = new Float32Array(capacity * 8);
     this.pages = new Float32Array(capacity * 12);
+    this.tops = new Float32Array(capacity * 4);
   }
 
   get capacity(): number {
@@ -211,7 +218,8 @@ export class CardArrays {
     py: number,
   ): void {
     if (this.count >= this.capacity) this.grow();
-    const { centres, corners, pages } = this;
+    const { centres, corners, pages, tops } = this;
+    const cut = py + top > b.sy + SLIVER ? CARD_TOP_CUT : 0;
     // Where the part sits on the card: across from the card's left, up from its
     // standing point.
     const across = (x: number) => ((px + x - b.sx) / b.sw - 0.5) * b.width * (b.flipX ? -1 : 1);
@@ -238,6 +246,7 @@ export class CardArrays {
       pages[p] = first ? u0 : u1;
       pages[p + 1] = high ? vTop : vBottom;
       pages[p + 2] = region.layer;
+      tops[this.count * 4 + i] = cut + (high ? 0 : bottom - top);
       p += 3;
       c += 2;
     }
@@ -254,6 +263,7 @@ export class CardArrays {
     this.centres = grown(this.centres, 12);
     this.corners = grown(this.corners, 8);
     this.pages = grown(this.pages, 12);
+    this.tops = grown(this.tops, 4);
   }
 
   /** Copies another set's quads after this one's; the capacity must already fit. */
@@ -261,15 +271,19 @@ export class CardArrays {
     this.centres.set(other.centres.subarray(0, other.count * 12), this.count * 12);
     this.corners.set(other.corners.subarray(0, other.count * 8), this.count * 8);
     this.pages.set(other.pages.subarray(0, other.count * 12), this.count * 12);
+    this.tops.set(other.tops.subarray(0, other.count * 4), this.count * 4);
     this.count += other.count;
   }
 }
 
-function cardGeometry(arrays: CardArrays, usage: THREE.Usage): THREE.BufferGeometry {
+/** `tops` adds the `cardTop` attribute, for cards that snow lies on. */
+function cardGeometry(arrays: CardArrays, usage: THREE.Usage, tops = false): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(arrays.centres, 3).setUsage(usage));
   geometry.setAttribute("corner", new THREE.BufferAttribute(arrays.corners, 2).setUsage(usage));
   geometry.setAttribute("cardPage", new THREE.BufferAttribute(arrays.pages, 3).setUsage(usage));
+  if (tops)
+    geometry.setAttribute("cardTop", new THREE.BufferAttribute(arrays.tops, 1).setUsage(usage));
   const capacity = arrays.capacity;
   const index =
     capacity * 4 > 65535 ? new Uint32Array(capacity * 6) : new Uint16Array(capacity * 6);
@@ -441,7 +455,7 @@ export class StaticCards {
     const merged = new CardArrays(quads);
     for (const chunk of this.chunks.values()) merged.append(chunk.arrays);
     this.mesh.geometry.dispose();
-    this.mesh.geometry = cardGeometry(merged, THREE.StaticDrawUsage);
+    this.mesh.geometry = cardGeometry(merged, THREE.StaticDrawUsage, true);
     this.mesh.visible = quads > 0;
     if (this.caster) {
       this.caster.geometry = this.mesh.geometry;

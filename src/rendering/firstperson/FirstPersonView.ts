@@ -56,6 +56,7 @@ import { FirstPersonQuestScene, type QuestSceneFrame } from "./FirstPersonQuestS
 import { FirstPersonQuestTrails, type QuestTrailSource } from "./FirstPersonQuestTrails.js";
 import { FirstPersonRoomScene } from "./FirstPersonRoomScene.js";
 import { BlobShadows, DynamicShadows, plainShadow, SunShadows } from "./FirstPersonShadows.js";
+import { snowMaterial, takesSnowIn } from "./FirstPersonSnow.js";
 import {
   DYNAMIC_EYE_RANGE,
   DYNAMIC_MAX_BODIES,
@@ -318,6 +319,8 @@ export class FirstPersonView {
         cardArt: this.atlas,
         sun: { uniforms: this.sun.uniforms, receiver },
       });
+    // Snow lies on the static world's cards (trees, posts), not on actors.
+    const standing = () => snowMaterial(card("card"), "card");
     // Top-down, an actor's rows under its standing point (its near feet) show
     // over the ground as in the fixed view; other cameras leave them under it.
     const sunk = card("actor");
@@ -335,26 +338,20 @@ export class FirstPersonView {
         { card: this.dynamic.cardRight, cardArt: this.atlas },
       ),
     );
-    this.cards = new PropCardBatches(this.cardRoot, () => card("card"), this.sun, this.atlas);
+    this.cards = new PropCardBatches(this.cardRoot, standing, this.sun, this.atlas);
     this.blobs = new BlobShadows(this.worldRoot);
     this.effects = new EffectQuads(this.worldRoot);
     this.underlay = new FirstPersonUnderlay(this.worldRoot, sheets);
     // Blades blend (the zoom fade) and leave depth alone: see `GrassCards`.
-    this.grass = new GrassCards(
-      this.worldRoot,
-      shadeMaterial(
-        new THREE.MeshBasicMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-        {
-          card: this.cardRight,
-          cardArt: this.atlas,
-          sun: { uniforms: this.sun.uniforms, receiver: "body" },
-        },
-      ),
+    const blade = shadeMaterial(
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+      {
+        card: this.cardRight,
+        cardArt: this.atlas,
+        sun: { uniforms: this.sun.uniforms, receiver: "body" },
+      },
     );
+    this.grass = new GrassCards(this.worldRoot, snowMaterial(blade, "blade"));
     this.vehicles.fog = this.fog;
   }
 
@@ -427,6 +424,7 @@ export class FirstPersonView {
     const fogEnd = fog ? frame.drawRadius : Infinity;
     this.stats.fogEnd = frame.drawRadius;
     const camera = this.cameras.place(frame, topDown, headset, target, this.fog, fogEnd);
+    this.atmosphere.prepare(frame, fog, this.background);
     // Rooms have contact shadows but no sun.
     const shadows = frame.shadows !== false;
     const sunlit = shadows && frame.sun !== false && !frame.interior;
@@ -624,7 +622,13 @@ export class FirstPersonView {
     const heightAt = (tx: number, ty: number) => world.getHeightAt(tx, ty);
     const area = `${Math.floor(cx / FACE_AREA_CHUNKS)},${Math.floor(cy / FACE_AREA_CHUNKS)}`;
     if (!this.room && chunk && terrainStale(scene.terrain, chunk)) {
-      const { tops, cliffs, walls } = buildTerrainChunk(chunk, cx, cy, heightAt);
+      const { tops, cliffs, walls } = buildTerrainChunk(
+        chunk,
+        cx,
+        cy,
+        heightAt,
+        takesSnowIn(world),
+      );
       this.ground.set(key, tops, cliffs);
       this.faces.replace(`${key}:walls`, [
         { bucket: `walls:${area}`, material: this.flatMaterial, parent: this.groundRoot, ...walls },
