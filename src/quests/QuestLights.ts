@@ -13,6 +13,7 @@ const GLOW: Partial<Record<QuestItem, Pick<WorldLight, "radius" | "strength">>> 
   "lit-lantern": { radius: 54, strength: 0.9 },
   "lit-park-lamp": { radius: 72, strength: 0.95 },
   "lit-porch-light": { radius: 68, strength: 0.95 },
+  nightlight: { radius: 60, strength: 0.9 },
   "lit-fire-circle": { radius: 100 },
   "lit-midnight-fire-circle": { radius: 104, strength: 1 },
   firefly: { radius: 32, strength: 0.75 },

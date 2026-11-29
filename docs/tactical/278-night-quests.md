@@ -12,7 +12,7 @@ owns the clock, phone and atmospheric lighting.
 | 4 | Fallen shooting stars | Implemented |
 | 5 | Midnight campfire | Implemented |
 | 6 | Walk me home in the dark | Implemented |
-| 7 | Bedtime fetch | Planned |
+| 7 | Bedtime fetch | Implemented |
 | 8 | Find the hooting owl | Planned |
 | 9 | Midnight snacks for night critters | Planned |
 | 10 | Firefly-chasing pet | Planned |
@@ -267,3 +267,50 @@ owns the clock, phone and atmospheric lighting.
   The code-health ratchet reports the existing `SkinnedWildlifeBatch.ts`
   complexity finding. The extracted decision pass brings `Realm.ts`
   under its recorded line limit.
+
+## Slice 7
+
+- **Bedtime fetch** opens between 20:00 and 04:30. The moon-badged Map
+  listing names the item. The town seed chooses among schools with a
+  bedtime book, bakeries with warm milk, and medical sites, nurseries
+  or other buildings with a nightlight.
+- The planner runs after Walk me home. It finds a free home front path or
+  a clear fallback, a keeper beside the supplying building's front path,
+  and a 250–2,000 world-pixel sidewalk route. Both actors use the usual
+  actor additions path. The planner checks earlier quest sites, Map
+  arrivals, and the streamed mailboxes along the sidewalk.
+- **Help** starts the errand. **Take** hands over the pictured item and
+  gold dots lead back to the neighbour. The book, steaming mug and
+  glowing crescent lamp use custom canvas art overhead. Any co-op player
+  can take or give the item with E, controller Y, or tap. Taking and giving
+  remain available after dawn, including after reopening.
+- **Give** triggers hearts, “Good night! Thank you!” and one five-gem
+  reward. The listing leaves the Map. All three variants leave a crescent
+  light beside the giver's door that casts a warm 60-world-pixel circle at
+  0.9 strength each night after reopening.
+
+### Slice 7 validation
+
+- All 246 towns across seeds 7, 42, 2026 and 9001 fit the quest: 37
+  bedtime books, 32 warm milks and 177 nightlights. Earlier quest plans
+  match the Slice 6 baseline byte for byte. The generator tests check
+  sidewalk clearance, door placement, both actor additions, and the
+  moon-badged Map entry.
+- All 829 tests across seven focused Node files passed. The affected town
+  and realm tests passed again after increasing clearance at Map arrivals.
+  The real server case checks daytime, out-of-order and distant refusals,
+  co-op Take and Give after dawn, reopening before and after Take, the
+  single five-gem reward, and the fixture and projected night light after
+  completion and reopening.
+- Bundled Chromium played the bedtime book in Mapleford (seed 2026), warm
+  milk in Brookhaven (seed 4), and the nightlight in Willowbridge (seed 1).
+  The captures follow the nighttime Map offer, gold trail, keeper handoff,
+  carried item, hearts and gems, and restored porch light. The runner
+  checks all spoken lines and the completed listing's removal. Run
+  `node scripts/quests/capture.mjs --quest=bedtime` with the corresponding
+  `--seed`.
+- All four TypeScript checks, changed-source Biome and `git diff --check`
+  passed. Both generated inventories were regenerated and checked, with
+  2,411 Workshop candidate identities verified in Chromium. Biome skipped
+  the inventory JSON files at its configured size limits. The code-health
+  ratchet reports the existing `SkinnedWildlifeBatch.ts` complexity finding.

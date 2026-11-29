@@ -4038,3 +4038,147 @@ it("walks a neighbour home within co-op lantern reach, through dawn and two reop
     await reopened.server.destroy();
   }
 }, 120_000);
+
+it("shares a bedtime fetch through dawn and reopening before and after Take", async () => {
+  const seed = 2026;
+  const original = await openWorld(seed);
+  const { districts } = createGenerator(original.generation).terrain as NaturalStrategy;
+  const plan = required(
+    planQuests(required(districts.owner(0, -1)), seed).find((q) => q.kind === "bedtime-fetch"),
+  );
+  const { id, kind, giver, picture } = plan;
+  const keeper = personOf(plan, 0);
+  const lamp = required(stepOf(plan, 1).result?.at);
+  const glow = { ...lamp, radius: 60, strength: 0.9 };
+  const arrival = { x: giver.wx / 16 - 1, y: giver.wy / 16 + 2 };
+  const byHome = { wx: arrival.x * 16, wy: arrival.y * 16 };
+  const camera = { x: lamp.wx, y: lamp.wy, zoom: 1, viewportWidth: 1200, viewportHeight: 940 };
+  const dayRefusal = { message: "Come back at night." };
+  const distant = { message: "Move closer to use this." };
+  const changed = { message: "This has already changed." };
+  const clockOf = ({ server }: typeof original) => required(server.skyOf(server.getLocalSession()));
+  const viewOf = (world: typeof original) => required(world.quest(id, kind));
+  async function join({ server, transport }: typeof original) {
+    transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+    await server.settle();
+    return required([...server.getSessions()].find(({ seat }) => seat === 1));
+  }
+
+  try {
+    const { server } = original;
+    await server.loadWorld(original.meta.id, { ...arrival, generation: original.generation });
+    await wait(server, 30);
+    expect(original.quest(id, kind)).toBeUndefined();
+    expect(await request(original, "quest-accept", id)).toMatchObject(dayRefusal);
+
+    clockOf(original).time = (20 * DAY_SECONDS) / 24;
+    await wait(server, 2);
+    const { player } = server.getLocalSession();
+    const choice = () => questChoice(player, server.entityManager.entities, [viewOf(original)]);
+    expect(viewOf(original)).toMatchObject({ timeWindow: "night", progress: 0 });
+    expect(choice()).toMatchObject({
+      label: "Help",
+      status: plan.offer,
+      picture: { item: picture, mark: "?" },
+    });
+    expect(await request(original, "quest-step", id)).toMatchObject(changed);
+    setBodyPose(player, { wx: giver.wx, wy: giver.wy + 130 });
+    await wait(server, 2);
+    expect(await request(original, "quest-accept", id)).toMatchObject(distant);
+    setBodyPose(player, byHome);
+    await wait(server, 2);
+    expect(await request(original, "quest-accept", id)).toBeUndefined();
+    expect(viewOf(original).progress).toBe(1);
+    expect(await request(original, "quest-step", id)).toMatchObject(distant);
+    expect(questNightLights([viewOf(original)])).toEqual([]);
+  } finally {
+    await original.server.destroy();
+  }
+
+  const beforeTake = await openWorld(seed, original);
+  try {
+    const { server } = beforeTake;
+    const host = server.getLocalSession();
+    const guest = await join(beforeTake);
+    const byKeeper = { wx: keeper.wx, wy: keeper.wy + 18 };
+    // Take after the offer window closes, on a different seat from the one that accepted.
+    clockOf(beforeTake).time = DAY_SECONDS + (4.5 * DAY_SECONDS) / 24 - 0.01;
+    setBodyPose(guest.player, byKeeper);
+    await wait(server, 30);
+    const quest = () => viewOf(beforeTake);
+    expect(quest().progress).toBe(1);
+    expect(questChoice(guest.player, server.entityManager.entities, [quest()])).toMatchObject({
+      label: "Take",
+      request: { action: "quest-step", questId: id },
+    });
+    expect(await request(beforeTake, "quest-step", id, 1)).toBeUndefined();
+    expect(quest()).toMatchObject({ progress: 2, holderId: guest.player.id });
+    expect(questCarried(quest())).toBe(picture);
+    expect(collectQuestHeld(camera, [quest()], [guest.player], 1)).toMatchObject([
+      { item: picture },
+    ]);
+    expect(await request(beforeTake, "quest-step", id, 1)).toMatchObject(distant);
+    expect(questNightLights([quest()])).toEqual([]);
+    setBodyPose(host.player, byHome);
+    await wait(server, 2);
+  } finally {
+    await beforeTake.server.destroy();
+  }
+
+  const carrying = await openWorld(seed, original);
+  try {
+    const { server } = carrying;
+    const { player } = server.getLocalSession();
+    const quest = () => viewOf(carrying);
+    await wait(server, 30);
+    expect(quest()).toMatchObject({ progress: 2, holderId: player.id });
+    expect(questCarried(quest())).toBe(picture);
+    expect(questChoice(player, server.entityManager.entities, [quest()])).toMatchObject({
+      label: "Give",
+      picture: { item: picture, mark: "heart" },
+    });
+    const gems = gemsNear(server, giver);
+    const before = gems();
+    expect(await request(carrying, "quest-step", id)).toBeUndefined();
+    expect(quest()).toMatchObject({ progress: 3, feedback: { thanks: "Good night! Thank you!" } });
+    expect(questCarried(quest())).toBeUndefined();
+    expect(collectQuestThings(camera, [quest()])).toMatchObject([
+      { item: "nightlight", done: true },
+    ]);
+    expect(await request(carrying, "quest-step", id)).toMatchObject(changed);
+    expect(await request(carrying, "quest-accept", id)).toMatchObject(changed);
+    expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+  } finally {
+    await carrying.server.destroy();
+  }
+
+  const finished = await openWorld(seed, original);
+  try {
+    const { server } = finished;
+    const clock = clockOf(finished);
+    await wait(server, 30);
+    const quest = viewOf(finished);
+    const lights = () =>
+      playAtmosphere(clock, {
+        entities: [],
+        eye: { x: lamp.wx, y: lamp.wy, z: 0, yaw: 0, pitch: 0 },
+        scale: 1,
+        region: { width: camera.viewportWidth, height: camera.viewportHeight },
+        indoors: false,
+        headset: false,
+        worldLights: () => questNightLights([quest]),
+        seconds: 0,
+      }).lights;
+    expect(quest.progress).toBe(3);
+    expect(questNightLights([quest])).toEqual([glow]);
+    expect(lights()).toEqual([]);
+    clock.time = DAY_SECONDS + (20 * DAY_SECONDS) / 24;
+    expect(lights()).toEqual([{ x: 600, y: 470, radius: 60, strength: 0.9 }]);
+    const gems = gemsNear(server, giver);
+    const before = gems();
+    expect(await request(finished, "quest-step", id)).toMatchObject(changed);
+    expect(gems()).toBe(before);
+  } finally {
+    await finished.server.destroy();
+  }
+}, 120_000);

@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|bedtime|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -20,7 +20,8 @@ import { createServer } from "vite";
 const option = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const requested = option("quest", "pet");
-const wanted = requested === "stars" ? "shooting-stars" : requested;
+const aliases = { stars: "shooting-stars", bedtime: "bedtime-fetch" };
+const wanted = aliases[requested] ?? requested;
 const present = wanted === "deliver";
 const fetching = wanted === "fetch";
 const rescue = wanted === "tree";
@@ -40,7 +41,8 @@ const fireflies = wanted === "fireflies";
 const stars = wanted === "shooting-stars";
 const midnight = wanted === "midnight-campfire";
 const walkHome = wanted === "walk-home";
-const nightQuest = parkLamps || fireflies || stars || midnight || walkHome;
+const bedtime = wanted === "bedtime-fetch";
+const nightQuest = parkLamps || fireflies || stars || midnight || walkHome || bedtime;
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -323,6 +325,7 @@ try {
           spread: quest?.spread ?? null,
           parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
+          ...(kind === "bedtime-fetch" ? { offer: quest?.offer } : {}),
           ...(kind === "fireflies" ? { jar: quest?.steps[1]?.result?.at } : {}),
           ...(kind === "shooting-stars" ? { keepsake: quest?.steps[1]?.result?.at } : {}),
           ...(kind === "right-flower"
@@ -366,6 +369,7 @@ try {
     "shooting-stars": "Fallen shooting stars",
     "midnight-campfire": "Midnight campfire",
     "walk-home": "Walk me home",
+    "bedtime-fetch": /Fetch (a bedtime book|warm milk|a nightlight)$/,
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -520,7 +524,12 @@ try {
 
   await page.waitForTimeout(2000);
   await shoot("1-arrived-from-the-map");
-  await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
+  if (!bedtime) await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
+  if (bedtime) {
+    const { prompt } = await state();
+    if (!prompt.includes("Help") || !prompt.includes(quest.offer))
+      throw new Error(`Expected the bedtime Help prompt, received ${prompt}`);
+  }
   await shoot("2-offer-bubble-and-prompt");
   if (lap || jump) await page.locator(".farm-control button").filter({ hasText: "Help" }).tap();
   else await page.keyboard.press("KeyE");
@@ -1126,6 +1135,109 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (bedtime) {
+    const readBedtime = () =>
+      page.evaluate(async (id) => {
+        const { questCarried } = await import("/tilefun/src/quests/Quest.ts");
+        const { questNightLights } = await import("/tilefun/src/quests/QuestLights.ts");
+        const game = document.querySelector("#game").__game;
+        const q = game.stateView.quests.find((candidate) => candidate.id === id);
+        return {
+          carried: questCarried(q),
+          holder: q.holderId,
+          player: game.stateView.playerEntity.id,
+          lights: questNightLights([q]),
+          result: q.steps[1].result,
+          lines: [q.offer, ...q.steps.map(({ line }) => line), q.feedback.thanks],
+        };
+      }, questId);
+    const approach = async (trail, word) => {
+      const at = trail.at(-1);
+      for (const point of trail.slice(1, -1)) {
+        const distance = Math.hypot(at.wx - point.wx, at.wy - point.wy);
+        if (distance < 22) continue;
+        await walkTo(point, 6);
+      }
+      if (!(await state()).prompt.includes(word)) {
+        const { player } = await state();
+        const distance = Math.hypot(at.wx - player.wx, at.wy - player.wy);
+        if (distance > 23)
+          await walkTo(
+            {
+              wx: at.wx + ((player.wx - at.wx) * 23) / distance,
+              wy: at.wy + ((player.wy - at.wy) * 23) / distance,
+            },
+            5,
+          );
+      }
+      if (!(await state()).prompt.includes(word))
+        throw new Error(`Missing ${word} prompt: ${JSON.stringify(await state())}`);
+    };
+    const press = async (next) => {
+      await page.keyboard.press("KeyE");
+      await stage(next);
+    };
+    await stage(1);
+    await shoot("3-gold-sidewalk-trail-to-the-keeper");
+    await approach(quest.trail, "Take");
+    await shoot("4-keeper-and-take-prompt");
+    await press(2);
+    const holding = await readBedtime();
+    if (holding.carried !== quest.picture || holding.holder !== holding.player)
+      throw new Error("Missing the bedtime item overhead");
+    await shoot("5-bedtime-item-overhead");
+    await approach([...quest.trail].reverse(), "Give");
+    await shoot("6-neighbour-and-give-prompt");
+    await press(3);
+    await shoot("7-good-night-hearts-and-gems", 120);
+    const checkLamp = async () => {
+      const { carried, lights, result } = await readBedtime();
+      const [light] = lights;
+      if (
+        carried ||
+        lights.length !== 1 ||
+        result.item !== "nightlight" ||
+        light.radius !== 60 ||
+        light.strength !== 0.9 ||
+        light.wx !== result.at.wx ||
+        light.wy !== result.at.wy
+      )
+        throw new Error("Missing the lasting nightlight");
+      return light;
+    };
+    const frameLamp = async (light) => {
+      const inFrame = ({ wx, wy }) => {
+        const { camera } = document.querySelector("#game").__game;
+        const { sx, sy } = camera.worldToScreen(wx, wy);
+        return (
+          sx > 32 && sx < camera.viewportWidth - 32 && sy > 32 && sy < camera.viewportHeight - 32
+        );
+      };
+      // Some front paths are long enough that the porch is above the normal view.
+      if (!(await page.evaluate(inFrame, light))) await page.keyboard.press("Digit2");
+      await page.waitForFunction(inFrame, light);
+    };
+    report.nightlight = await checkLamp();
+    await frameLamp(report.nightlight);
+    await shoot("8-lasting-nightlight", 5500);
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of holding.lines)
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Close map" }).click();
+    await page.goto(`${origin}/?nogamepad`);
+    await page.locator('#game[data-ready="true"]').waitFor({ timeout: 60_000 });
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    if (await resume.isVisible()) await resume.click();
+    await playing();
+    await stage(3);
+    report.reopenedNightlight = await checkLamp();
+    await frameLamp(report.reopenedNightlight);
+    await shoot("9-nightlight-after-reopening");
+    throw "finished";
+  }
   if (walkHome) {
     const distance = (a, b) => Math.hypot(a.wx - b.wx, a.wy - b.wy);
     const checkEscort = async (waiting) => {

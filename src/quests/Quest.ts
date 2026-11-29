@@ -74,6 +74,7 @@ export type QuestKind =
   | "shooting-stars"
   | "midnight-campfire"
   | "walk-home"
+  | "bedtime-fetch"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"

@@ -1,17 +1,14 @@
-import { createProp } from "../../entities/PropFactories.js";
 import { QUEST_PICKUP_REACH, type QuestPlan } from "../../quests/Quest.js";
 import { RoadType } from "../../road/RoadType.js";
 import { gap } from "../../shared/gap.js";
 import { type DenseDistrictPlan, denseSurfaceAt } from "./DenseDistrictPlanner.js";
-import { districtFurnishings } from "./DistrictFurnishings.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
 import { questSitePixels } from "./NightCollectSite.js";
-import { PLANT_TREE_CLEARANCE } from "./PlantTreeQuest.js";
 import { frontPaths } from "./QuestDoors.js";
-import { neighbour, questLocations, questMapArrival } from "./QuestPeople.js";
-import { corners, KERB, openQuestWalk } from "./QuestWalks.js";
+import { questGround } from "./QuestGround.js";
+import { neighbour, questMapArrival } from "./QuestPeople.js";
+import { corners, KERB } from "./QuestWalks.js";
 import type { Point } from "./RegionalPlanner.js";
-import { settlementPets } from "./SettlementPets.js";
 
 const MIN_WALK = 300;
 const MAX_WALK = 1800;
@@ -22,7 +19,7 @@ export function walkHomeQuest(
   seed: number,
   others: readonly QuestPlan[],
 ): QuestPlan | undefined {
-  const ground = escortGround(plan, seed, others);
+  const ground = questGround(plan, seed, others);
   const starts = plan.blocks.flatMap((block) => sidewalkStands(plan, block, ground));
   return escortAt(plan, seed, starts, ground);
 }
@@ -82,55 +79,7 @@ function* porchSites(plan: DenseDistrictPlan, ground: Ground) {
   }
 }
 
-function escortGround(plan: DenseDistrictPlan, seed: number, others: readonly QuestPlan[]) {
-  const props = [
-    ...plan.blocks.flatMap(({ lots }) =>
-      lots.map(({ buildingType: propType, anchor }) => ({ propType, ...questSitePixels(anchor) })),
-    ),
-    ...districtFurnishings(plan),
-  ].map(({ propType, wx, wy }) => createProp(propType, wx, wy));
-  const reserved = [
-    ...plan.actors,
-    ...(plan.civicSites ?? []).flatMap(({ actors, vehicles }) => [...actors, ...vehicles]),
-    ...settlementPets(plan, seed),
-    ...others.flatMap(escortReservations),
-  ];
-  const planting = others.find(({ kind }) => kind === "plant-tree")?.steps[0]?.spot;
-  const open = (from: Point, to: Point) => {
-    if (!openQuestWalk(props, from, to)) return false;
-    const along = ({ wx, wy }: { wx: number; wy: number }) => {
-      const x = Math.max(Math.min(from.x, to.x), Math.min(wx / 16, Math.max(from.x, to.x)));
-      const y = Math.max(Math.min(from.y, to.y), Math.min(wy / 16, Math.max(from.y, to.y)));
-      return gap(questSitePixels({ x, y }), { wx, wy });
-    };
-    return (
-      reserved.every((other) => along(other) >= 12) &&
-      (planting?.who !== "place" || along(planting.at) >= PLANT_TREE_CLEARANCE)
-    );
-  };
-  const clear = (at: Point, distance: number) =>
-    open(at, at) && reserved.every((other) => gap(questSitePixels(at), other) >= distance);
-  return { open, clear };
-}
-
-function escortReservations(quest: QuestPlan) {
-  return [
-    ...questLocations(quest),
-    questSitePixels(questMapArrival(quest.giver)),
-    ...quest.steps.flatMap(({ passengers, delivery }) => [
-      ...(passengers ?? []).flatMap(({ actor, stop, entrance, home }) => [
-        actor,
-        stop,
-        entrance,
-        home,
-      ]),
-      ...(delivery ? [delivery.vehicle] : []),
-      ...(delivery && delivery.subject.kind !== "vehicle" ? [delivery.subject.spawn] : []),
-    ]),
-  ];
-}
-
-type Ground = ReturnType<typeof escortGround>;
+type Ground = ReturnType<typeof questGround>;
 type Start = { at: Point; park: boolean };
 
 function sidewalkStands(plan: DenseDistrictPlan, block: DistrictBlock, ground: Ground): Start[] {

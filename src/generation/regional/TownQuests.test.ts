@@ -1545,7 +1545,7 @@ describe.each([
       const quest = required(quests.find((candidate) => candidate.kind === kind));
       expect(
         quests
-          .filter(({ kind }) => kind !== "midnight-campfire" && kind !== "walk-home")
+          .filter(({ kind }) => !["midnight-campfire", "walk-home", "bedtime-fetch"].includes(kind))
           .at(kind === "fireflies" ? -2 : -1),
       ).toBe(quest);
       const { giver } = quest;
@@ -1629,11 +1629,15 @@ it.each([
   { title: "Fallen shooting stars", kind: "shooting-stars" },
   { title: "Midnight campfire", kind: "midnight-campfire" },
   { title: "Walk me home", kind: "walk-home" },
+  { kind: "bedtime-fetch" },
 ] as const)(
-  "$title shows a moon-badged Map entry during its offer and progress",
-  ({ title, kind }) => {
+  "$kind shows a moon-badged Map entry during its offer and progress",
+  ({ kind, ...entry }) => {
     const [seed, name, { plan, quests }] = required(TOWNS[0]);
     const quest = required(quests.find((candidate) => candidate.kind === kind));
+    const title = "title" in entry ? entry.title : quest.name;
+    if (kind === "bedtime-fetch")
+      expect(title).toMatch(/^Fetch (a bedtime book|warm milk|a nightlight)$/);
     const overview = overviewSteps(regionalWorld(seed), {
       bounds: plan.bounds,
       detail: "region",
@@ -1684,7 +1688,7 @@ describe("Fallen shooting stars with the earlier town plans", () => {
         const town = districts.owner(ox, oy);
         if (!town) continue;
         const quests = planQuests(town, seed).filter(
-          ({ kind }) => kind !== "midnight-campfire" && kind !== "walk-home",
+          ({ kind }) => !["midnight-campfire", "walk-home", "bedtime-fetch"].includes(kind),
         );
         expect(quests.at(-1)?.kind, town.settlementId).toBe("shooting-stars");
         previousPlans.push(quests.slice(0, -1));
@@ -1711,7 +1715,9 @@ describe("Midnight campfire", () => {
         for (let ox = -5; ox <= 5; ox++) {
           const town = districts.owner(ox, oy);
           if (!town) continue;
-          const quests = planQuests(town, seed).filter(({ kind }) => kind !== "walk-home");
+          const quests = planQuests(town, seed).filter(
+            ({ kind }) => !["walk-home", "bedtime-fetch"].includes(kind),
+          );
           const quest = required(quests.pop());
           expect(quest.kind, town.settlementId).toBe("midnight-campfire");
           previousPlans.push(quests);
@@ -1801,7 +1807,7 @@ describe("Walk me home", () => {
         for (let ox = -5; ox <= 5; ox++) {
           const town = districts.owner(ox, oy);
           if (!town) continue;
-          const plans = planQuests(town, seed);
+          const plans = planQuests(town, seed).filter(({ kind }) => kind !== "bedtime-fetch");
           const escort = required(plans.pop());
           expect(escort.kind, town.settlementId).toBe("walk-home");
           previous.push(plans);
@@ -1825,7 +1831,6 @@ function expectEscortWalk(
   const porch = required(leg.result?.at);
   const arrival = questMapArrival(giver);
   const pixels = ({ x, y }: { x: number; y: number }) => ({ wx: x * 16, wy: y * 16 });
-  const tiles = ({ wx, wy }: PositionComponent) => ({ x: wx / 16, y: wy / 16 });
   expect(leg).toMatchObject({ do: "escort", result: { item: "lit-porch-light" } });
   expect(leg.trail[0]).toEqual({ wx: giver.wx, wy: giver.wy });
   expect(leg.trail.at(-1)).toEqual(home);
@@ -1851,6 +1856,16 @@ function expectEscortWalk(
   expect(generator.actorAdditions?.(gx, gy)).toContainEqual(giver);
   expect(generator.quests?.(gx, gy)).toContainEqual(escort);
 
+  expectClearWalk(generator, town, leg.trail, [giver, pixels(arrival), home, porch]);
+}
+
+function expectClearWalk(
+  generator: WorldGenerator,
+  town: DenseDistrictPlan,
+  trail: QuestStepPlan["trail"],
+  sites: PositionComponent[],
+) {
+  const tiles = ({ wx, wy }: PositionComponent) => ({ x: wx / 16, y: wy / 16 });
   const chunks = new Map<string, ReturnType<typeof chunkAt>>();
   function chunkAt(cx: number, cy: number) {
     const chunk = new Chunk();
@@ -1875,9 +1890,9 @@ function expectEscortWalk(
       `${town.settlementId} at ${at.wx},${at.wy}`,
     ).toBe(true);
   };
-  for (const at of [giver, pixels(arrival), home, porch]) sample(at, at);
-  for (const [i, from] of leg.trail.slice(0, -1).entries()) {
-    const to = required(leg.trail[i + 1]);
+  for (const at of sites) sample(at, at);
+  for (const [i, from] of trail.slice(0, -1).entries()) {
+    const to = required(trail[i + 1]);
     expect(from.wx === to.wx || from.wy === to.wy).toBe(true);
     const count = Math.ceil(gap(from, to) / 8);
     let last = from;
@@ -1890,6 +1905,109 @@ function expectEscortWalk(
       last = at;
     }
   }
+}
+
+describe("Bedtime fetch", () => {
+  // Exact plan bytes from Slice 6 (50b7ce8c), including Walk Me Home.
+  it.each([
+    [7, 54, "36e35cec47886fb84e4c4f49fc3d80ae396e15ea9377499d50aa994509410263", [8, 11, 35]],
+    [42, 52, "cee010c911bd0bfacd79e83933758bda7beb5dcce38b2313f0171067511f5090", [12, 6, 34]],
+    [2026, 78, "225c43ece66d11b0cbb13c8580bdf97ca200716e8f8bb503525d0b554e177fc0", [10, 7, 61]],
+    [9001, 62, "820e57d43d1800668e199364f49bd16debb3bb153258ade3b99ab9668aea0d32", [7, 8, 47]],
+  ])(
+    "seed %i fits bedtime errands in %i towns and preserves every earlier plan",
+    (seed, count, digest, variants) => {
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { districts } = generator.terrain as NaturalStrategy;
+      const earlier: QuestPlan[][] = [];
+      const items: string[] = [];
+      for (let oy = -5; oy <= 5; oy++)
+        for (let ox = -5; ox <= 5; ox++) {
+          const town = districts.owner(ox, oy);
+          if (!town) continue;
+          const plans = planQuests(town, seed);
+          const bedtime = required(plans.pop());
+          expect(bedtime.kind, town.settlementId).toBe("bedtime-fetch");
+          earlier.push(plans);
+          items.push(bedtime.picture);
+          expectBedtimeWalk(generator, town, bedtime, plans);
+        }
+      expect(earlier).toHaveLength(count);
+      expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
+      expect(
+        ["bedtime-book", "warm-milk", "nightlight"].map(
+          (item) => items.filter((i) => i === item).length,
+        ),
+      ).toEqual(variants);
+    },
+  );
+});
+
+function expectBedtimeWalk(
+  generator: WorldGenerator,
+  town: DenseDistrictPlan,
+  bedtime: QuestPlan,
+  earlier: readonly QuestPlan[],
+) {
+  const { giver, picture } = bedtime;
+  const keeper = person(bedtime, 0);
+  const [take, give] = [step(bedtime, 0), step(bedtime, 1)];
+  const lamp = required(give.result?.at);
+  const pixels = ({ x, y }: { x: number; y: number }) => ({ wx: x * 16, wy: y * 16 });
+  const arrival = pixels(questMapArrival(giver));
+  expect(bedtime.timeWindow).toBe("night");
+  expect(take).toMatchObject({ do: "take", item: picture });
+  expect(give).toMatchObject({
+    do: "give",
+    spot: { who: "giver" },
+    result: { item: "nightlight" },
+  });
+  expect(take.trail[0]).toEqual({ wx: giver.wx, wy: giver.wy });
+  expect(take.trail.at(-1)).toEqual({ wx: keeper.wx, wy: keeper.wy });
+  expect(give.trail).toEqual([...take.trail].reverse());
+  expect(walk(take.trail)).toBeGreaterThanOrEqual(250);
+  expect(walk(take.trail)).toBeLessThanOrEqual(2000);
+  expectSidewalkTrail(town, take.trail);
+  expect(town.entrancePaths?.some(({ threshold }) => gap(lamp, pixels(threshold)) < 49)).toBe(true);
+  if (picture === "bedtime-book" || picture === "warm-milk") {
+    const buildingPart = picture === "bedtime-book" ? "school" : "bakery";
+    expect(
+      town.entrancePaths?.some(
+        ({ lotId, threshold, sidewalk }) =>
+          town.blocks.some(({ lots }) =>
+            lots.some(
+              ({ id, buildingType }) => id === lotId && buildingType.includes(buildingPart),
+            ),
+          ) &&
+          Math.abs(keeper.wx - threshold.x * 16) <= 65 &&
+          keeper.wy >= threshold.y * 16 &&
+          keeper.wy <= (sidewalk.y + 2.25) * 16,
+      ),
+    ).toBe(true);
+  }
+  const reserved = [
+    ...earlier.flatMap(questLocations),
+    ...earlier.map((quest) => pixels(questMapArrival(quest.giver))),
+  ];
+  for (const [site, distance] of [
+    [giver, 32],
+    [keeper, 32],
+    [arrival, QUEST_REACH],
+    [lamp, 18],
+  ] as const)
+    expect(
+      reserved.every((at) => gap(site, at) >= distance),
+      town.settlementId,
+    ).toBe(true);
+  expectClearWalk(generator, town, take.trail, [giver, keeper, arrival, lamp]);
+  for (const actor of [giver, keeper]) {
+    const chunk = [Math.floor(actor.wx / 256), Math.floor(actor.wy / 256)] as const;
+    expect(generator.actors?.(...chunk)).toContainEqual(actor);
+    expect(generator.actorAdditions?.(...chunk)).toContainEqual(actor);
+  }
+  expect(generator.quests?.(Math.floor(giver.wx / 256), Math.floor(giver.wy / 256))).toContainEqual(
+    bedtime,
+  );
 }
 
 describe("lighting a memorial garden's lanterns", () => {
@@ -2222,6 +2340,7 @@ describe("a town's whole set of quests", () => {
               "shooting-stars",
               "midnight-campfire",
               "walk-home",
+              "bedtime-fetch",
               "teddy-clinic",
               "mail-round",
               "sort-pallet",

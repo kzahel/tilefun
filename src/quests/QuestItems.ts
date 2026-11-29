@@ -16,6 +16,9 @@ export const QUEST_ITEMS = {
   "ice-cream": { glyph: "🍦", name: "Ice cream" },
   medicine: { glyph: "💊", name: "Medicine" },
   book: { glyph: "📕", name: "A book" },
+  "bedtime-book": { name: "A bedtime book" },
+  "warm-milk": { name: "Warm milk" },
+  nightlight: { name: "A nightlight" },
   hat: { glyph: "⛑️", name: "A hat" },
   wrench: { glyph: "🔧", name: "A wrench" },
   ladder: { glyph: "🪜", name: "A ladder" },
@@ -93,6 +96,9 @@ export const QUEST_HELD_SIZES: Partial<Record<QuestItem, number>> = {
   suitcase: 18,
   "firefly-jar": 18,
   "gathered-stars": 22,
+  "bedtime-book": 18,
+  "warm-milk": 18,
+  nightlight: 18,
 };
 
 /** Hotbar tools a `use` step can ask for; every player carries them. */

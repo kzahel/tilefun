@@ -3,6 +3,7 @@ import { QUEST_ITEMS, type QuestItem, type QuestPlan } from "../../quests/Quest.
 import type { ActorPlacement } from "../Generator.js";
 import { edgeHash } from "../RoadGenerator.js";
 import type { FeaturePlacement } from "../StructureGenerator.js";
+import { bedtimeFetchQuest } from "./BedtimeFetchQuest.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
@@ -41,7 +42,7 @@ type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
  * offer a short mail round where they can fit three blue mailboxes. A clear
  * park edge can fit a lamplighter and three lamps, and an open patch can
  * fit a neighbour and three fireflies or fallen stars for the night. A
- * midnight campfire and a lantern escort take the remaining room. */
+ * midnight campfire, a lantern escort and a bedtime fetch round out the night. */
 export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   const lost = lostPetQuest(plan, seed);
   const delivery = deliveryQuest(plan, seed, lost);
@@ -79,6 +80,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (midnight) quests.push(midnight);
   const escort = walkHomeQuest(plan, seed, quests);
   if (escort) quests.push(escort);
+  const bedtime = bedtimeFetchQuest(plan, seed, quests, mail?.mailboxes);
+  if (bedtime) quests.push(bedtime);
   return quests;
 }
 

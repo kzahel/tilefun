@@ -26,7 +26,8 @@ Light the park lamps is planned in all 54 sampled towns, including those
 with memorial gardens, and is offered after dark.
 Catch fireflies is planned on clear park grass in all 54 sampled towns.
 Fallen shooting stars fits in all 246 towns sampled across four seeds.
-Midnight campfire and Walk me home fit in all 246 towns in the same sample.
+Midnight campfire, Walk me home and Bedtime fetch fit in all 246 towns in the
+same sample.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -385,6 +386,30 @@ the neighbour keeps their spot beside the porch lantern, which casts a warm
 The planner finds a clear sidewalk start, a front door and a route of
 300–1,800 world pixels after the earlier town quests, including their Map
 arrivals. It favors a park edge and a residential front door.
+
+## Bedtime fetch
+
+Between 8 PM and 4:30 AM, look for **❗🌙 Town · Fetch a bedtime book**,
+**Fetch warm milk** or **Fetch a nightlight** on the Map. The neighbour waits
+on a front path or next to it. Their **Help** prompt shows the requested
+item and a question mark.
+
+Gold sidewalk dots lead to a night-shift keeper. A school lends the bedtime
+book, a bakery supplies the warm milk, and a clinic, hospital, nursery or
+other building supplies the nightlight. **Take** puts the pictured item
+overhead. The dots then lead back to the neighbour. Any co-op player can
+**Take** or **Give** using E, controller Y, or tap. The accepted errand stays
+available after sunrise and after reopening, before and after taking the item.
+
+At the handoff, the neighbour says “Good night! Thank you!” with hearts and
+five gems. The quest leaves the Map. Every variant leaves a crescent nightlight
+beside the neighbour's door. It casts a warm light with a 60-world-pixel
+radius every night and returns from saved progress when the world reopens.
+
+The planner runs after Walk me home and the earlier town quests. It favors
+residential paths, uses other clear front paths when needed, and finds a
+250–2,000 world-pixel route that leaves earlier actors, fixtures and Map
+arrivals clear.
 
 ## Teddy clinic
 
@@ -822,8 +847,8 @@ have two people with different quests.
   | `gates` | cross the marked lines in order in the driver's seat | faint chequered gates and one gold crossing, or a gold jump arch |
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
-  over on accepting); a fetch is `take, give`; a cat in a tree is `take, use`;
-  dropped things are `collect, give`; watering and clearing are one `use`; a
+  over on accepting); daytime fetches and Bedtime fetch are `take, give`; a
+  cat in a tree is `take, use`; dropped things are `collect, give`; watering and clearing are one `use`; a
   high five has no steps and is done by accepting it; a picnic is
   `gather, give`; Midnight campfire is `gather, use`; Walk me home is one
   `escort`; planting is one `use`
@@ -843,7 +868,7 @@ have two people with different quests.
   Prompts, marks, the chip, sounds and the authority read the steps. `kind`
   (`lost-pet`, `delivery`, `fetch`, `tree-rescue`, `greet`, `collect`, `tend`,
   `clear`, `picnic`, `plant-tree`, `light-lanterns`, `light-park-lamps`, `fireflies`,
-  `shooting-stars`, `midnight-campfire`, `walk-home`,
+  `shooting-stars`, `midnight-campfire`, `walk-home`, `bedtime-fetch`,
   `teddy-clinic`, `mail-round`, `suitcase`, `campfire`, `buried-treasure`,
   `lake-ball`, `right-flower`,
   `hens-out`, `sort-pallet`, `smoke`, `tow-home`, `fill-hole`, `one-lap`,
