@@ -1,7 +1,7 @@
 # Quests
 
 Topic: quests
-Status: town errands, easy park quests, a picnic in most towns, Plant a tree at nurseries, Light the lanterns at memorial gardens, Teddy clinic at medical sites, Mail round at nearly every postal site, Forgotten suitcase on eastbound rail links, Campfire at woodland camps, Buried treasure at town and lake beaches, Ball on the water at large lake landings, The right flower at garden parks, Hens are out at farmsteads, Sort the pallet at salvage yards, Smoke! at fire stations, Tow it home at speedway vehicle depots, Fill the hole at construction yards, One lap at racetracks, Big jump at motocross parks, and School bus run at clocktower schools. All 17 special-place quests are delivered. Owner and child play review is pending.
+Status: town errands, easy park quests, picnics, all 17 special-place quests and all ten Night Quests slices are delivered. Owner and child play review is pending.
 Updated: 2026-11-29.
 
 Quests give a young player something to do for someone: a neighbour with a `!`
@@ -31,6 +31,7 @@ same sample. Find the hooting owl fits in all 172 of those towns with a park
 crown free after Cat in a tree.
 Midnight snacks fits in all 246 sampled towns, with clear grass for a
 neighbour and three bowls.
+Firefly-chasing pet fits in all 246 sampled towns, with 129 dogs and 117 cats.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -467,6 +468,31 @@ and room around earlier Map arrivals and the nursery's future tree.
 Quest progress owns the visitors. Their stable identities come from the
 quest and bowl index, and they stream in with their park chunks.
 [Slice 9 validation](../tactical/278-night-quests.md#slice-9-validation).
+
+## Firefly-chasing pet
+
+From 20:00 to 04:30, look for **❗🌙 Town · Firefly-chasing dog** or
+**❗🌙 Town · Firefly-chasing cat** on the Map. The neighbour waits on the
+front path. Choose **Help** beside their picture of the pet with its
+glowing collar. Paw prints lead along sidewalks to a park clearing.
+The pet calls as you approach, and three golden fireflies flutter around
+it after dark.
+
+Use **Come** (E, controller Y, or tap) to call the pet. The fireflies
+scatter and a heart rides overhead on the way home. The pet waits if
+left behind and follows any co-op player who comes back for it. Walking
+it beside the neighbour automatically pays five gems, shows hearts over
+both and plays “Back from the fireflies! Thank you!” The finished quest
+leaves the Map.
+
+Accepted quests carry on at sunrise and after reopening, both before and
+after **Come**. The pet moves into the front garden once home. Its collar
+keeps a warm light centered on the moving pet after dark and returns
+every night after completion, including after saving and reopening.
+The planner adds the giver and a dedicated dog or cat after every earlier
+town quest. Its actor identity is separate from the daytime lost and treed
+pets. The Map lands beside the giver clear of earlier prompt reaches.
+[Slice 10 validation](../tactical/278-night-quests.md#slice-10-validation).
 
 ## Teddy clinic
 

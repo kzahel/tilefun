@@ -445,7 +445,7 @@ function drawSeen(
           region: view.region,
           indoors: !!interior,
           headset: !!headset,
-          worldLights: () => questNightLights(state.quests),
+          worldLights: () => questNightLights(state.quests, entities, alpha),
           seconds: source.presentationTime,
         }),
     };

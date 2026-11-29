@@ -4595,3 +4595,148 @@ it("sets out three midnight snacks with co-op visitors and restores their bowls 
     await finished.server.destroy();
   }
 }, 120_000);
+
+it("reopens a firefly-chasing pet before and after Come, then follows co-op home across dawn", async () => {
+  const seed = 2026;
+  const kind = "firefly-pet";
+  const original = await openWorld(seed);
+  const { districts } = createGenerator(original.generation).terrain as NaturalStrategy;
+  const plan = required(
+    planQuests(required(districts.owner(0, -1)), seed).find((quest) => quest.kind === kind),
+  );
+  const { id, giver, picture } = plan;
+  const arrival = required(plan.mapArrival);
+  const animal = required(plan.pet);
+  const yard = required(animal.yard);
+  const { trail } = stepOf(plan, 0);
+  const night = (20 * DAY_SECONDS) / 24;
+  const dawn = (4.5 * DAY_SECONDS) / 24;
+  const changed = { message: "This has already changed." };
+  let world = original;
+  const view = () => required(world.quest(id, kind));
+  const clock = () => required(world.server.skyOf(world.server.getLocalSession()));
+  const pet = () => required(featured(world.server, animal.featureId));
+  const entities = () => world.server.entityManager.entities;
+  const light = () => ({ ...pet().position, radius: 56, strength: 0.85 });
+  const visibleLights = () =>
+    playAtmosphere(clock(), {
+      entities: [],
+      eye: { x: pet().position.wx, y: pet().position.wy, z: 0, yaw: 0, pitch: 0 },
+      scale: 1,
+      region: { width: 1000, height: 800 },
+      indoors: false,
+      headset: false,
+      worldLights: () => questNightLights([view()], entities()),
+      seconds: 0,
+    }).lights;
+  const projected = { x: 500, y: 400, radius: 56, strength: 0.85 };
+  const reopen = async () => {
+    await world.server.destroy();
+    world = await openWorld(seed, original);
+    await wait(world.server, 40);
+  };
+  const joinGuide = async () => {
+    const { server, transport } = world;
+    transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+    await server.settle();
+    return required([...server.getSessions()].find(({ seat }) => seat === 1));
+  };
+
+  try {
+    await world.server.loadWorld(original.meta.id, {
+      x: arrival.wx / 16,
+      y: arrival.wy / 16,
+      generation: original.generation,
+    });
+    await wait(world.server, 30);
+    const host = world.server.getLocalSession().player;
+    expect(world.quest(id, kind)).toBeUndefined();
+    expect(await request(world, "quest-accept", id)).toMatchObject({
+      message: "Come back at night.",
+    });
+
+    clock().time = night;
+    await wait(world.server, 2);
+    expect(view()).toMatchObject({ progress: 0, timeWindow: "night" });
+    expect(questChoice(host, entities(), [view()])).toMatchObject({
+      label: "Help",
+      status: plan.offer,
+      picture: { item: picture, mark: "?" },
+    });
+    expect(questNightLights([view()], entities())).toEqual([]);
+    expect(await request(world, "quest-accept", id)).toBeUndefined();
+    expect(view().progress).toBe(1);
+    await reopen();
+
+    const searching = world.server.getLocalSession().player;
+    expect(view().progress).toBe(1);
+    expect(questTrails([view()])).toEqual([{ points: trail, dot: false }]);
+    expect(await request(world, "quest-step", id)).toBeDefined();
+    for (const at of trail.slice(1, -1)) await walk(world.server, searching, at, 128);
+    await wait(world.server, 16);
+    expect(questNightLights([view()], entities())).toEqual([light()]);
+    expect(visibleLights()).toEqual([projected]);
+    const partner = await joinGuide();
+    for (let i = 0; i < 75; i++) {
+      const { wx, wy } = pet().position;
+      setBodyPose(partner.player, { wx: wx - 18, wy });
+      world.server.tick(1 / 60);
+      expect(["startle", "flee"]).not.toContain(pet().fauna?.state);
+    }
+    expect(questChoice(partner.player, entities(), [view()])).toMatchObject({
+      label: "Come",
+      picture: { item: picture, mark: "heart" },
+    });
+
+    const back = [...trail].reverse().slice(1);
+    const turn = required(back[0]);
+    const sought = light();
+    setBodyPose(searching, { wx: searching.position.wx + 330, wy: searching.position.wy });
+    expect(await request(world, "quest-step", id, 1)).toBeUndefined();
+    expect(view().progress).toBe(2);
+    await walk(world.server, partner.player, turn);
+    await wait(world.server, 18);
+    const midWalk = { ...pet().position };
+    expect(gap(sought, midWalk)).toBeGreaterThan(15);
+    expect(questNightLights([view()], entities())).toEqual([light()]);
+    expect(visibleLights()).toEqual([projected]);
+    clock().time = DAY_SECONDS + dawn - 1;
+    await reopen();
+
+    const local = world.server.getLocalSession().player;
+    await wait(world.server, 90);
+    expect(view().progress).toBe(2);
+    expect(gap(pet().position, midWalk)).toBeLessThan(5);
+    expect(visibleLights()).toEqual([]);
+    const guide = await joinGuide();
+    setBodyPose(guide.player, turn);
+    await wait(world.server, 16);
+    // The next player to come back can take over the walk.
+    const gems = () => gemsNear(world.server, giver)() + guide.gameplaySession.gemsCollected;
+    const before = gems();
+    for (const at of back.slice(1)) await walk(world.server, guide.player, at);
+    await wait(world.server, 240);
+    expect(view()).toMatchObject({ progress: 3, feedback: plan.feedback });
+    expect(gap(local.position, pet().position)).toBeGreaterThan(96);
+    expect(gems() - before).toBe(5);
+    expect(await request(world, "quest-step", id, 1)).toMatchObject(changed);
+    expect(await request(world, "quest-accept", id, 1)).toMatchObject(changed);
+    expect(gems() - before).toBe(5);
+
+    setBodyPose(local, arrival);
+    await reopen();
+    expect(view().progress).toBe(3);
+    expect(pet().fauna?.habitatBounds).toEqual(yard);
+    expect(pet().fauna?.home).toEqual(animal.returnTo);
+    expect(pet().position.wx).toBeGreaterThanOrEqual(yard.minX);
+    expect(pet().position.wx).toBeLessThanOrEqual(yard.maxX);
+    expect(pet().position.wy).toBeGreaterThanOrEqual(yard.minY);
+    expect(pet().position.wy).toBeLessThanOrEqual(yard.maxY);
+    expect(visibleLights()).toEqual([]);
+    clock().time = DAY_SECONDS + night;
+    expect(questNightLights([view()], entities())).toEqual([light()]);
+    expect(visibleLights()).toEqual([projected]);
+  } finally {
+    await world.server.destroy();
+  }
+}, 120_000);

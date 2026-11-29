@@ -77,7 +77,7 @@ export function questAvailable({ plan, progress }: TrackedQuest, night: boolean)
 }
 
 export function questView(quest: TrackedQuest, treed: boolean): QuestView {
-  const { plan, progress, got, thingOrder, led, giver, pet, petAt, holderId, matchMiss } = quest;
+  const { plan, progress, got, thingOrder, led, giver, holderId, matchMiss } = quest;
   const done = progress > plan.steps.length;
   const returning = plan.steps[progress - 1]?.do === "home";
   const finalStep = plan.steps.at(-1);
@@ -108,16 +108,7 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
     ...(plan.handed ? { handed: plan.handed } : {}),
     ...(plan.showHandoffs ? { showHandoffs: true as const } : {}),
     steps: plan.steps.map((step) => stepView(quest, step)),
-    ...(plan.pet
-      ? {
-          pet: {
-            type: plan.pet.type,
-            at: at(petAt),
-            ...(pet ? { id: pet.id } : {}),
-            ...(treed ? { treed: true as const } : {}),
-          },
-        }
-      : {}),
+    ...questPetView(quest, treed),
     ...(quest.owlHoot ? { owlHoot: quest.owlHoot } : {}),
     ...(quest.followers.length
       ? {
@@ -133,6 +124,19 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
     ...(matchMiss ? { matchMiss } : {}),
     ...(quest.gateFlight ? { gateInFlight: true } : {}),
     ...(quest.gateCue ? { gateCue: quest.gateCue } : {}),
+  };
+}
+
+function questPetView({ plan, pet, petAt }: TrackedQuest, treed: boolean): Pick<QuestView, "pet"> {
+  if (!plan.pet) return {};
+  const { wx, wy } = plan.kind === "firefly-pet" && pet ? pet.position : petAt;
+  return {
+    pet: {
+      type: plan.pet.type,
+      at: { wx, wy },
+      ...(pet ? { id: pet.id } : {}),
+      ...(treed ? { treed: true } : {}),
+    },
   };
 }
 
@@ -239,7 +243,8 @@ export function trackQuest(plan: QuestPlan, saved?: SavedQuest): TrackedQuest {
     (bits, part, i) => (part.do === "bring" ? bits | (1 << i) : bits),
     0,
   );
-  const { wx, wy } = plan.pet?.home ?? plan.giver;
+  const returnTo = progress > plan.steps.length ? plan.pet?.returnTo : undefined;
+  const { wx, wy } = returnTo ?? plan.pet?.home ?? plan.giver;
   const followers = (plan.followers ?? []).map((pet) => ({ plan: pet, at: pet.home }));
   return {
     plan,

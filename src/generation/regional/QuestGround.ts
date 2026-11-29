@@ -52,7 +52,7 @@ export function questGround(
 function questReservations(quest: QuestPlan) {
   return [
     ...questLocations(quest),
-    questSitePixels(questMapArrival(quest.giver)),
+    quest.mapArrival ?? questSitePixels(questMapArrival(quest.giver)),
     ...quest.steps.flatMap(({ passengers, delivery }) => [
       ...(passengers ?? []).flatMap(({ actor, stop, entrance, home }) => [
         actor,

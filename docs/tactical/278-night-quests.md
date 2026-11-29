@@ -15,7 +15,7 @@ owns the clock, phone and atmospheric lighting.
 | 7 | Bedtime fetch | Implemented |
 | 8 | Find the hooting owl | Implemented |
 | 9 | Midnight snacks for night critters | Implemented |
-| 10 | Firefly-chasing pet | Planned |
+| 10 | Firefly-chasing pet | Implemented |
 
 ## Slice 1
 
@@ -399,3 +399,52 @@ owns the clock, phone and atmospheric lighting.
   with 2,411 Workshop candidate identities verified in Chromium. Biome
   skipped the two inventory JSON files at its size limits. The code-health
   ratchet reports the existing `SkinnedWildlifeBatch.ts` complexity finding.
+
+## Slice 10
+
+- **Firefly-chasing dog** and **Firefly-chasing cat** complete the Night
+  Quests series. The Map opens the moon-badged offer from 20:00 to 04:30.
+  Choose **Help** beside the neighbour to hear “Find my dog!” or “Find my cat!”
+- A seed-derived dog or cat gets its own stable generated actor. The
+  planner runs after Midnight snacks and keeps every earlier plan intact.
+  It finds space along a home’s front path, a clear front garden, and a
+  park clearing joined by a sidewalk paw-print trail. A nearby Map
+  landing keeps the player outside earlier quest prompt reaches.
+- The pictured edge arrow, calls and three fluttering fireflies guide
+  players to the pet. Any co-op player can use **Come**. The fireflies
+  scatter and the pet follows with a heart overhead. It waits if left
+  behind and rejoins a nearby player.
+- Reaching the neighbour completes the quest automatically with five gems,
+  hearts and “Back from the fireflies! Thank you!” The listing leaves the Map.
+  Accepted progress and the pet’s position survive dawn and reopening.
+  The pet lives in the front garden afterward. Its collar follows its
+  displayed position with a warm 56-world-pixel light at 0.85 strength
+  whenever it is night, from acceptance onward.
+
+### Slice 10 validation
+
+- 133 focused generation cases and 107 focused server, quest, wildlife and
+  presentation cases passed.
+- All 246 sampled towns fit the quest. Seed 7 has 30 dogs and 24 cats,
+  seed 42 has 30 dogs and 22 cats, seed 2026 has 36 dogs and 42 cats, and
+  seed 9001 has 33 dogs and 29 cats. The generator tests compare the serialized
+  earlier plans with the Slice 9 baseline and check the dedicated actor,
+  clear gardens and trails, prompt clearance and both moon-badged Map titles.
+- The real server test covers daytime refusal, a calm pet with its own
+  moving light, a co-op player calling it, a reopen while searching and
+  another mid-walk, and a player rejoining it after dawn. It verifies
+  automatic completion, exactly one five-gem reward, and the pet and light
+  returning in the garden when the world is reopened and night returns.
+- Bundled Chromium played **Mapleford · Firefly-chasing dog** on seed 2026
+  and **Brookfield · Firefly-chasing cat** on seed 42. Both runs verified
+  the offer and spoken lines, paw prints and edge arrow, moving collar
+  and fluttering fireflies, hearts and gems, Map removal, and the garden
+  collar after an acknowledged save and reopen. Run the capture with
+  `node scripts/quests/capture.mjs --quest=firefly-pet`. Add `--seed=42`
+  for the cat.
+- All four TypeScript checks, changed-source Biome, `git diff --check`
+  and streaming readiness passed. Both inventories were refreshed and
+  checked, and Chromium verified 2,411 Workshop candidate identities.
+  Biome skipped the two inventory JSON files at its size limits. The
+  code-health ratchet reported the existing
+  `SkinnedWildlifeBatch.ts` complexity finding.

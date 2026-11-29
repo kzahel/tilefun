@@ -25,6 +25,8 @@ export const QUEST_ITEMS = {
   "snack-basket": { name: "Critter snack basket" },
   "snack-spot": { name: "Snack mat" },
   "lit-snack-bowl": { name: "Snack bowl" },
+  "glow-dog": { name: "Dog with a glowing collar" },
+  "glow-cat": { name: "Cat with a glowing collar" },
   hat: { glyph: "⛑️", name: "A hat" },
   wrench: { glyph: "🔧", name: "A wrench" },
   ladder: { glyph: "🪜", name: "A ladder" },

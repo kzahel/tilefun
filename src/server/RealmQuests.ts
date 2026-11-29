@@ -28,7 +28,7 @@ import {
 } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
 import { isNightTime, type SkyClockView } from "../sky/Sky.js";
-import { type PetRole, releasePet } from "../wildlife/PetLead.js";
+import type { PetRole } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import { QuestCritters } from "./QuestCritters.js";
 import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
@@ -38,6 +38,7 @@ import { callFriend, friendWalk, keepFriends, SEAT_RANGE, seatFriend } from "./Q
 import { crossQuestGates } from "./QuestGateDriving.js";
 import { QuestOwls } from "./QuestOwls.js";
 import { updatePassengerActors } from "./QuestPassengerActors.js";
+import { isFireflyPet, settleQuestPet } from "./QuestPets.js";
 import { type QuestRewardHost, rewardQuest } from "./QuestReward.js";
 import { blocksQuestTow } from "./QuestTowing.js";
 import {
@@ -152,7 +153,7 @@ export class RealmQuests {
   }
 
   protectsPet(animal: Entity): boolean {
-    return this.followers.protects(animal) || this.owls.protects(animal);
+    return isFireflyPet(animal) || this.followers.protects(animal) || this.owls.protects(animal);
   }
 
   private role(id: string, quest: TrackedQuest): PetRole | undefined {
@@ -165,7 +166,8 @@ export class RealmQuests {
     if (tree && this.descending.has(id)) return { part: "treed", tree, down: true };
     const step = questStepNow(this.state(quest));
     if (step?.do === "home") return { part: "led" };
-    if (step?.do === "call") return { part: "sought" };
+    if (step?.do === "call" || (plan.kind === "firefly-pet" && progress === 0))
+      return { part: "sought" };
     return undefined;
   }
 
@@ -202,6 +204,7 @@ export class RealmQuests {
       const done = quest.progress > quest.plan.steps.length;
       if (
         !done ||
+        quest.plan.kind === "firefly-pet" ||
         quest.followers.length ||
         quest.plan.steps.some((step) => step.do === "give" && step.result)
       )
@@ -258,7 +261,10 @@ export class RealmQuests {
       this.revision++;
     }
     if (quest.followers.length) this.updateFollowers(quest, watched);
-    if (quest.progress > plan.steps.length) return;
+    if (quest.progress > plan.steps.length) {
+      if (plan.kind === "firefly-pet") this.updatePetPosition(quest, pet);
+      return;
+    }
     // What is carried shows in the hands of someone who is here.
     if (quest.holderId !== undefined && !players.some((p) => p.id === quest.holderId)) {
       quest.holderId = undefined;
@@ -277,7 +283,11 @@ export class RealmQuests {
       this.complete(quest, pet);
       return;
     }
-    if (gap(pet.position, quest.petAt) > PET_MOVED) {
+    this.updatePetPosition(quest, pet);
+  }
+
+  private updatePetPosition(quest: TrackedQuest, pet: Entity | undefined): void {
+    if (pet && gap(pet.position, quest.petAt) > PET_MOVED) {
       quest.petAt = { ...pet.position };
       // An offered quest does not show where the pet is.
       if (quest.progress > 0) this.revision++;
@@ -580,18 +590,7 @@ export class RealmQuests {
       (last && (last.result || last.spot.who === "person") ? questSpotAt(plan, last) : plan.giver);
     if (pet) {
       quest.petAt = { ...pet.position };
-      // The pet now lives in its owner's front yard, beside them.
-      const { yard } = plan.pet ?? {};
-      if (yard)
-        releasePet(
-          pet,
-          {
-            wx: Math.min(yard.maxX - 12, Math.max(yard.minX + 12, plan.giver.wx + 20)),
-            wy: Math.min(yard.maxY - 4, Math.max(yard.minY + 12, plan.giver.wy - 6)),
-          },
-          yard,
-        );
-      else releasePet(pet, pet.position);
+      settleQuestPet(plan, pet);
     }
     rewardQuest(this.host, at, plan.rewardGems ?? QUEST_REWARD_GEMS);
     this.revision++;

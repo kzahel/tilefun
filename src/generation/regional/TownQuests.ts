@@ -7,6 +7,7 @@ import { bedtimeFetchQuest } from "./BedtimeFetchQuest.js";
 import type { DenseDistrictPlan } from "./DenseDistrictPlanner.js";
 import type { DenseDistrictSource } from "./DenseDistrictSource.js";
 import type { DistrictBlock } from "./DistrictPlan.js";
+import { fireflyPetQuest } from "./FireflyPetQuest.js";
 import { fireflyQuest } from "./FireflyQuest.js";
 import { lanternQuest } from "./LanternQuest.js";
 import { mailRoundQuest } from "./MailRoundQuest.js";
@@ -91,6 +92,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (owl) quests.push(owl);
   const snacks = midnightSnacksQuest(plan, seed, quests, mail?.mailboxes);
   if (snacks) quests.push(snacks);
+  const fireflyPet = fireflyPetQuest(plan, seed, quests, mail?.mailboxes);
+  if (fireflyPet) quests.push(fireflyPet);
   return quests;
 }
 

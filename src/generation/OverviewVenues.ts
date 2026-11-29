@@ -165,7 +165,9 @@ function questPlaces(
     request.limits.maxOwners,
     venueQuests,
   )) {
-    const { x, y } = questMapArrival(quest.giver);
+    const { x, y } = quest.mapArrival
+      ? { x: quest.mapArrival.wx / 16, y: quest.mapArrival.wy / 16 }
+      : questMapArrival(quest.giver);
     if (!intersects(bounds, { minX: x, minY: y, maxX: x, maxY: y })) continue;
     places.push({
       id: quest.id,

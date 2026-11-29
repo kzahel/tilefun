@@ -1555,6 +1555,7 @@ describe.each([
                 "bedtime-fetch",
                 "owl-watch",
                 "midnight-snacks",
+                "firefly-pet",
               ].includes(kind),
           )
           .at(kind === "fireflies" ? -2 : -1),
@@ -1643,13 +1644,17 @@ it.each([
   { kind: "bedtime-fetch" },
   { title: "Find the hooting owl", kind: "owl-watch" },
   { title: "Midnight snacks", kind: "midnight-snacks" },
+  { title: "Firefly-chasing dog", kind: "firefly-pet", pet: "dog" },
+  { title: "Firefly-chasing cat", kind: "firefly-pet", pet: "cat" },
 ] as const)(
   "$kind shows a moon-badged Map entry during its offer and progress",
   ({ kind, ...entry }) => {
+    const matches = (quest: QuestPlan) =>
+      quest.kind === kind && (!("pet" in entry) || quest.name.endsWith(entry.pet));
     const [seed, name, { plan, quests }] = required(
-      TOWNS.find(([, , town]) => town.quests.some((quest) => quest.kind === kind)),
+      TOWNS.find(([, , town]) => town.quests.some(matches)),
     );
-    const quest = required(quests.find((candidate) => candidate.kind === kind));
+    const quest = required(quests.find(matches));
     const title = "title" in entry ? entry.title : quest.name;
     if (kind === "bedtime-fetch")
       expect(title).toMatch(/^Fetch (a bedtime book|warm milk|a nightlight)$/);
@@ -1661,7 +1666,9 @@ it.each([
     });
     let result = overview.next();
     while (!result.done) result = overview.next();
-    const arrival = { x: quest.giver.wx / 16 - 1, y: quest.giver.wy / 16 + 2 };
+    const arrival = quest.mapArrival
+      ? { x: quest.mapArrival.wx / 16, y: quest.mapArrival.wy / 16 }
+      : questMapArrival(quest.giver);
     const hasOffer = ({ id }: { id: string }) => id === quest.id;
     expect(visibleMapVenues(result.value).outings?.some(hasOffer)).toBe(false);
     expect(
@@ -1710,6 +1717,7 @@ describe("Fallen shooting stars with the earlier town plans", () => {
               "bedtime-fetch",
               "owl-watch",
               "midnight-snacks",
+              "firefly-pet",
             ].includes(kind),
         );
         expect(quests.at(-1)?.kind, town.settlementId).toBe("shooting-stars");
@@ -1739,7 +1747,13 @@ describe("Midnight campfire", () => {
           if (!town) continue;
           const quests = planQuests(town, seed).filter(
             ({ kind }) =>
-              !["walk-home", "bedtime-fetch", "owl-watch", "midnight-snacks"].includes(kind),
+              ![
+                "walk-home",
+                "bedtime-fetch",
+                "owl-watch",
+                "midnight-snacks",
+                "firefly-pet",
+              ].includes(kind),
           );
           const quest = required(quests.pop());
           expect(quest.kind, town.settlementId).toBe("midnight-campfire");
@@ -1831,7 +1845,8 @@ describe("Walk me home", () => {
           const town = districts.owner(ox, oy);
           if (!town) continue;
           const plans = planQuests(town, seed).filter(
-            ({ kind }) => !["bedtime-fetch", "owl-watch", "midnight-snacks"].includes(kind),
+            ({ kind }) =>
+              !["bedtime-fetch", "owl-watch", "midnight-snacks", "firefly-pet"].includes(kind),
           );
           const escort = required(plans.pop());
           expect(escort.kind, town.settlementId).toBe("walk-home");
@@ -1951,7 +1966,7 @@ describe("Bedtime fetch", () => {
           const town = districts.owner(ox, oy);
           if (!town) continue;
           const plans = planQuests(town, seed).filter(
-            ({ kind }) => !["owl-watch", "midnight-snacks"].includes(kind),
+            ({ kind }) => !["owl-watch", "midnight-snacks", "firefly-pet"].includes(kind),
           );
           const bedtime = required(plans.pop());
           expect(bedtime.kind, town.settlementId).toBe("bedtime-fetch");
@@ -2055,7 +2070,9 @@ describe("Find the hooting owl", () => {
         for (let ox = -5; ox <= 5; ox++) {
           const town = districts.owner(ox, oy);
           if (!town) continue;
-          const plans = planQuests(town, seed).filter(({ kind }) => kind !== "midnight-snacks");
+          const plans = planQuests(town, seed).filter(
+            ({ kind }) => kind !== "midnight-snacks" && kind !== "firefly-pet",
+          );
           const owl = plans.at(-1)?.kind === "owl-watch" ? plans.pop() : undefined;
           earlier.push(plans);
           const taken = plans.find(({ kind }) => kind === "tree-rescue")?.pet?.tree;
@@ -2120,7 +2137,7 @@ describe("Midnight snacks", () => {
       for (let ox = -5; ox <= 5; ox++) {
         const town = districts.owner(ox, oy);
         if (!town) continue;
-        const plans = planQuests(town, seed);
+        const plans = planQuests(town, seed).filter(({ kind }) => kind !== "firefly-pet");
         const snacks = required(plans.pop());
         expect(snacks.kind, town.settlementId).toBe("midnight-snacks");
         earlier.push(plans);
@@ -2130,6 +2147,103 @@ describe("Midnight snacks", () => {
     expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
   });
 });
+
+describe("Firefly-chasing pets", () => {
+  // Exact plan bytes from Slice 9 (d7f65a88), including every Midnight snacks.
+  it.each([
+    [7, 54, 30, "5e2f496c6ab0a5093b883acd1cc420af84122eee3fe68ed0ebafa4de7f41e8cd"],
+    [42, 52, 30, "4adb404947f76d088fdcd5296f0a5675ba326249e5ea601cd3f0361152d7b9ff"],
+    [2026, 78, 36, "5c22fd938841c64525e9032655a0ea34c2bc9b37c22279bcee3d99db1630de04"],
+    [9001, 62, 33, "09f2c1c43eaa7b1b2ff44b945bad69c9ab715e2cf3f39347e2c304ceffe3d5ed"],
+  ])(
+    "seed %i fits pets in all %i towns and preserves Slice 9",
+    (seed, count, dogs, digest) => {
+      const generator = createGenerator(createDescriptor("regional", seed));
+      const { districts } = generator.terrain as NaturalStrategy;
+      const earlier: QuestPlan[][] = [];
+      let dogCount = 0;
+      for (let oy = -5; oy <= 5; oy++)
+        for (let ox = -5; ox <= 5; ox++) {
+          const town = districts.owner(ox, oy);
+          if (!town) continue;
+          const plans = planQuests(town, seed);
+          const chase = required(plans.pop());
+          expect(chase.kind, town.settlementId).toBe("firefly-pet");
+          earlier.push(plans);
+          const actor = required(chase.actorAdditions?.[0]);
+          const animal = actor.type.includes("-dog") ? "dog" : "cat";
+          expect(actor.type).toContain(`-${animal}`);
+          if (animal === "dog") dogCount++;
+          expect(chase).toMatchObject({
+            timeWindow: "night",
+            name: `Firefly-chasing ${animal}`,
+            offer: `My ${animal} is chasing fireflies!`,
+            picture: `glow-${animal}`,
+          });
+          expectFireflyPetSite(generator, town, chase, actor, plans);
+        }
+      expect(earlier).toHaveLength(count);
+      expect(dogCount).toBe(dogs);
+      expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(digest);
+    },
+    45_000,
+  );
+});
+
+function expectFireflyPetSite(
+  generator: WorldGenerator,
+  town: DenseDistrictPlan,
+  quest: QuestPlan,
+  actor: ActorPlacement,
+  earlier: readonly QuestPlan[],
+) {
+  const { giver } = quest;
+  const pet = required(quest.pet);
+  const garden = required(pet.returnTo);
+  const yard = required(pet.yard);
+  const arrival = required(quest.mapArrival);
+  const reserved = earlier.flatMap(questLocations);
+  const trail = step(quest, 0).trail;
+  const inBlock = ({ wx, wy }: PositionComponent, kind: "homes" | "park") =>
+    town.blocks.some(
+      ({ kind: actual, bounds }) =>
+        actual === kind &&
+        wx / 16 > bounds.minX &&
+        wx / 16 < bounds.maxX &&
+        wy / 16 > bounds.minY &&
+        wy / 16 < bounds.maxY,
+    );
+  expect(inBlock(garden, "homes")).toBe(true);
+  expect(inBlock(pet.home, "park")).toBe(true);
+  for (const { wx, wy } of [garden, pet.home])
+    expect(denseSurfaceAt(town, Math.floor(wx / 16), Math.floor(wy / 16))).toBe(RoadType.None);
+  expect(gap(arrival, giver)).toBeLessThan(QUEST_REACH);
+  expect(reserved.every((at) => gap(at, arrival) > QUEST_REACH)).toBe(true);
+  expect(reserved.every((at) => gap(at, pet.home) >= 32 && gap(at, garden) >= 32)).toBe(true);
+  const owl = earlier.find(({ pet }) => pet?.perch)?.pet;
+  if (owl) expect(gap(arrival, owl.home)).toBeGreaterThan(PLAYER_LANTERN_REACH);
+  expect(earlier.every((other) => other.pet?.featureId !== pet.featureId)).toBe(true);
+  expect(actor).toMatchObject({ type: pet.type, featureId: `${quest.id}:pet`, ...pet.home });
+  expect(quest.steps.map(({ do: verb }) => verb)).toEqual(["call", "home"]);
+  expect(trail[0]).toMatchObject({ wx: giver.wx, wy: giver.wy });
+  expect(trail.at(-1)).toEqual(pet.home);
+  expect(trailMarks({ points: trail, dot: false }).length).toBeGreaterThan(5);
+  expectClearWalk(generator, town, trail, [
+    giver,
+    arrival,
+    pet.home,
+    garden,
+    { wx: yard.minX, wy: yard.minY },
+    { wx: yard.maxX, wy: yard.maxY },
+  ]);
+  for (const addition of [giver, actor]) {
+    const chunk = [Math.floor(addition.wx / 256), Math.floor(addition.wy / 256)] as const;
+    for (const actors of [generator.actors, generator.actorAdditions])
+      expect(actors?.(...chunk).filter((other) => other.featureId === addition.featureId)).toEqual([
+        addition,
+      ]);
+  }
+}
 
 function expectSnackSite(
   generator: WorldGenerator,
@@ -2526,6 +2640,7 @@ describe("a town's whole set of quests", () => {
               "bedtime-fetch",
               "owl-watch",
               "midnight-snacks",
+              "firefly-pet",
               "teddy-clinic",
               "mail-round",
               "sort-pallet",

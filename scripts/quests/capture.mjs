@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|bedtime|owl|snacks|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|bedtime|owl|snacks|firefly-pet|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -49,8 +49,17 @@ const walkHome = wanted === "walk-home";
 const bedtime = wanted === "bedtime-fetch";
 const owlWatch = wanted === "owl-watch";
 const snacks = wanted === "midnight-snacks";
+const fireflyPet = wanted === "firefly-pet";
 const nightQuest =
-  parkLamps || fireflies || stars || midnight || walkHome || bedtime || owlWatch || snacks;
+  parkLamps ||
+  fireflies ||
+  stars ||
+  midnight ||
+  walkHome ||
+  bedtime ||
+  owlWatch ||
+  snacks ||
+  fireflyPet;
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -333,7 +342,7 @@ try {
           spread: quest?.spread ?? null,
           parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
-          ...(["bedtime-fetch", "owl-watch", "midnight-snacks"].includes(kind)
+          ...(["bedtime-fetch", "owl-watch", "midnight-snacks", "firefly-pet"].includes(kind)
             ? { offer: quest?.offer }
             : {}),
           ...(kind === "owl-watch"
@@ -390,6 +399,7 @@ try {
     "bedtime-fetch": /Fetch (a bedtime book|warm milk|a nightlight)$/,
     "owl-watch": "Find the hooting owl",
     "midnight-snacks": "Midnight snacks",
+    "firefly-pet": /Firefly-chasing (dog|cat)$/,
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -544,7 +554,7 @@ try {
 
   await page.waitForTimeout(2000);
   await shoot("1-arrived-from-the-map");
-  if (bedtime || owlWatch || snacks) {
+  if (bedtime || owlWatch || snacks || fireflyPet) {
     const { prompt } = await state();
     if (!prompt.includes("Help") || !prompt.includes(quest.offer))
       throw new Error(`Expected the Help prompt on arrival, received ${prompt}`);
@@ -568,6 +578,111 @@ try {
   await shoot("2-offer-bubble-and-prompt");
   if (lap || jump) await page.locator(".farm-control button").filter({ hasText: "Help" }).tap();
   else await page.keyboard.press("KeyE");
+  if (fireflyPet) {
+    const { trail, giver, picture } = quest;
+    const animal = picture === "glow-dog" ? "dog" : "cat";
+    if (!questName.endsWith(animal) || quest.offer !== `My ${animal} is chasing fireflies!`)
+      throw new Error("The Map, picture and offer do not agree on the pet");
+    const collar = () =>
+      page.evaluate(async (id) => {
+        const { questNightLights } = await import("/tilefun/src/quests/QuestLights.ts");
+        const { isNightTime } = await import("/tilefun/src/sky/Sky.ts");
+        const { stateView } = document.querySelector("#game").__game;
+        const quest = stateView.quests.find((candidate) => candidate.id === id);
+        if (!quest || !isNightTime(stateView.sky.now?.time))
+          throw new Error("Pet quest or night is missing");
+        const pet = stateView.entities.find((actor) => actor.id === quest.pet?.id);
+        const [light, ...extra] = questNightLights([quest], stateView.entities);
+        if (
+          !pet ||
+          !light ||
+          extra.length ||
+          light.radius !== 56 ||
+          light.strength !== 0.85 ||
+          light.wx !== pet.position.wx ||
+          light.wy !== pet.position.wy
+        )
+          throw new Error("The collar light is missing or separated from its pet");
+        return light;
+      }, questId);
+    const distance = (a, b) => Math.hypot(a.wx - b.wx, a.wy - b.wy);
+    await stage(1);
+    await shoot("3-paw-prints-and-pet-arrow");
+    for (const point of trail.slice(1, -1)) await walkTo(point);
+    await walkTo(trail.at(-1), 24);
+    await page.locator(".farm-control button").filter({ hasText: "Come" }).waitFor();
+    report.parkCollar = await collar();
+    await shoot("4-park-collar-and-fireflies", 180);
+    await shoot("5-fireflies-in-flight", 570);
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    await shoot("6-called-with-heart");
+    const returning = [...trail].reverse().slice(1);
+    await walkTo(returning[0], 8);
+    report.followingCollar = await collar();
+    if (distance(report.parkCollar, report.followingCollar) < 16)
+      throw new Error("The pet did not bring its collar light along");
+    await shoot("7-moving-collar-on-the-way-home");
+    for (const point of returning.slice(1))
+      await walkTo(point, distance(point, giver) < 1 ? 18 : 12);
+    await stage(3);
+    await shoot("8-thanks-hearts-and-gems", 220);
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of [quest.offer, `Find my ${animal}!`, "Back from the fireflies! Thank you!"])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Close map" }).click();
+    const yard = await page.evaluate(
+      async ([generation, giver, id]) => {
+        const { createGenerator } = await import("/tilefun/src/generation/Generator.ts");
+        return createGenerator(generation)
+          .quests(Math.floor(giver.wx / 256), Math.floor(giver.wy / 256))
+          .find((candidate) => candidate.id === id).pet.yard;
+      },
+      [generation, giver, questId],
+    );
+    const atHome = ({ wx, wy }) =>
+      wx >= yard.minX && wx <= yard.maxX && wy >= yard.minY && wy <= yard.maxY;
+    await page.waitForFunction(
+      ([id, yard]) => {
+        const { stateView } = document.querySelector("#game").__game;
+        const petId = stateView.quests.find((quest) => quest.id === id)?.pet?.id;
+        const point = stateView.entities.find((actor) => actor.id === petId)?.position;
+        return (
+          point &&
+          point.wx >= yard.minX &&
+          point.wx <= yard.maxX &&
+          point.wy >= yard.minY &&
+          point.wy <= yard.maxY
+        );
+      },
+      [questId, yard],
+      { timeout: 15_000 },
+    );
+    await shoot("9-front-garden");
+    await page.evaluate(async () => {
+      const host = document.querySelector("#game").__game.netEmulatedTransport.base;
+      await host.flush();
+      await host.shutdown();
+    });
+    await page.goto(`${origin}/?nogamepad`);
+    await page.locator('#game[data-ready="true"]').waitFor({ timeout: 60_000 });
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    if (await resume.isVisible()) await resume.click();
+    await playing();
+    await stage(3);
+    await page.waitForFunction((id) => {
+      const { stateView } = document.querySelector("#game").__game;
+      const petId = stateView.quests.find((quest) => quest.id === id)?.pet?.id;
+      return stateView.entities.some((actor) => actor.id === petId);
+    }, questId);
+    report.reopenedCollar = await collar();
+    if (!atHome(report.reopenedCollar)) throw new Error("The pet did not reopen in its garden");
+    await shoot("10-front-garden-after-reopening");
+    throw "finished";
+  }
   if (busRun) {
     await stage(1);
     const busId = await page

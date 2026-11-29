@@ -80,6 +80,7 @@ export type QuestKind =
   | "bedtime-fetch"
   | "owl-watch"
   | "midnight-snacks"
+  | "firefly-pet"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"
@@ -206,6 +207,8 @@ export interface QuestPet {
   readonly home: PositionComponent;
   /** World-pixel yard it lives in once it has been walked home. */
   readonly yard?: { minX: number; minY: number; maxX: number; maxY: number };
+  /** An explicitly cleared spot in that yard for the pet to walk to. */
+  readonly returnTo?: PositionComponent;
   /** The tree it is stuck in until the quest's `use` step is done. */
   readonly tree?: PositionComponent;
   /** A specific generated crown this animal waits on until the quest is finished. */
@@ -238,6 +241,8 @@ export interface QuestPlan {
   readonly picture: string;
   /** The stationary giver, a generated actor of its own. */
   readonly giver: ActorPlacement;
+  /** A clear Map landing beside the giver, in world pixels. */
+  readonly mapArrival?: PositionComponent;
   /** Stationary bystanders who celebrate the result. */
   readonly witnesses?: readonly ActorPlacement[];
   /** What the giver hands over when the quest is accepted. */
@@ -541,7 +546,7 @@ export function questWants(quest: QuestView): string {
   )
     return step.item;
   if (step?.do === "use" && step.tool && step.item) return step.item;
-  if (step?.do === "spot") return quest.picture;
+  if (step?.do === "spot" || quest.kind === "firefly-pet") return quest.picture;
   if (quest.steps[quest.progress - 2]?.parts) {
     if (step?.do === "give") return quest.picture;
     if (step?.do === "use" && step.item) return step.item;
