@@ -1,9 +1,11 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import type { EntityManager } from "../entities/EntityManager.js";
-import { setBodyPose } from "../physics/PhysicalEdits.js";
-import { questSeat } from "../quests/Quest.js";
+import { setBodyPose, teleportBody } from "../physics/PhysicalEdits.js";
+import { getSurfaceZ } from "../physics/surfaceHeight.js";
+import { type QuestStepPlan, questPartDone, questSeat } from "../quests/Quest.js";
 import { gap } from "../shared/gap.js";
-import { questResident, type TrackedQuest } from "./RealmQuestView.js";
+import type { DeliveryHost } from "./QuestDeliveries.js";
+import { questPerson, questResident, type TrackedQuest } from "./RealmQuestView.js";
 
 /** A friend who has been called keeps this close behind, a little faster than
  * a walking player, and goes home if they are left this far behind. They have
@@ -58,6 +60,40 @@ export function seatFriend(friend: Entity, at: PositionComponent, arrived: boole
     blocked: 0,
     last: { ...friend.position },
   };
+}
+
+/** Put the people who started walking or arrived back at their quest stops. */
+export function resetQuestFriends(
+  { entityManager, records, world }: Pick<DeliveryHost, "entityManager" | "records" | "world">,
+  quest: TrackedQuest,
+  step: QuestStepPlan,
+): void {
+  const { plan } = quest;
+  const returnPerson = (cached: Entity | undefined, at: typeof plan.giver) => {
+    const actor = questResident(entityManager, cached, at.featureId);
+    if (!actor) return;
+    if (actor.wanderAI) actor.wanderAI.following = false;
+    if (actor.motionIntent) actor.motionIntent.vx = actor.motionIntent.vy = 0;
+    seatFriend(actor, at, true);
+    teleportBody(actor, {
+      wx: at.wx,
+      wy: at.wy,
+      wz: getSurfaceZ(at.wx, at.wy, (x, y) => world.getHeightAt(x, y)),
+    });
+    entityManager.spatialHash.update(actor);
+    records?.changed(actor);
+  };
+  if (quest.escort || step.do === "escort") returnPerson(quest.giver, plan.giver);
+  for (const visited of plan.steps.slice(0, quest.progress)) {
+    for (const [index, part] of (visited.parts ?? []).entries()) {
+      if (
+        part.do === "bring" &&
+        part.spot.who === "person" &&
+        (visited !== step || quest.led & (1 << index) || questPartDone(step, quest.got, index))
+      )
+        returnPerson(questPerson(quest, part), part.spot.actor);
+    }
+  }
 }
 
 /** Restore friends from finished gather steps whenever someone is near the spread. */

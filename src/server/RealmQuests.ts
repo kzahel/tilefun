@@ -29,12 +29,20 @@ import {
 import { gap } from "../shared/gap.js";
 import { isNightTime, type SkyClockView } from "../sky/Sky.js";
 import type { PetRole } from "../wildlife/PetLead.js";
+import { releasePet } from "../wildlife/PetLead.js";
 import type { PlayerSession } from "./PlayerSession.js";
 import { QuestCritters } from "./QuestCritters.js";
 import { type DeliveryHost, QuestDeliveries } from "./QuestDeliveries.js";
 import { QuestEscorts } from "./QuestEscorts.js";
 import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
-import { callFriend, friendWalk, keepFriends, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
+import {
+  callFriend,
+  friendWalk,
+  keepFriends,
+  resetQuestFriends,
+  SEAT_RANGE,
+  seatFriend,
+} from "./QuestFriends.js";
 import { crossQuestGates } from "./QuestGateDriving.js";
 import { QuestOwls } from "./QuestOwls.js";
 import { updatePassengerActors } from "./QuestPassengerActors.js";
@@ -376,17 +384,17 @@ export class RealmQuests {
   /** The authority rechecks the prompt's player, place, reach and progress. */
   perform(session: PlayerSession, action: QuestAction, questId: string): void {
     const quest = this.quests.get(questId);
-    const step = quest && questStepNow(this.state(quest));
+    if (!quest || session.editorEnabled) throw new Error(TOO_FAR);
+    const step = questStepNow(this.state(quest));
+    if (action === "quest-cancel") {
+      if (step) this.cancel(quest, step);
+      return;
+    }
     const driverUse =
       action === "quest-step" &&
       step?.delivery &&
       (step.do === "use" || step.delivery.subject.kind === "tow");
-    if (
-      !quest ||
-      session.editorEnabled ||
-      session.debugPaused ||
-      (session.gameplaySession.mountId !== null && !driverUse)
-    )
+    if (session.debugPaused || (session.gameplaySession.mountId !== null && !driverUse))
       throw new Error(TOO_FAR);
     if (action === "quest-accept") this.accept(quest, session.player);
     else if (step?.delivery) {
@@ -395,6 +403,26 @@ export class RealmQuests {
     } else if (!this.doStep(quest, session.player, heldItem(session.gameplaySession.inventory)))
       return;
     this.advance(quest);
+  }
+
+  /** Return an unfinished quest to its offer. The same reset is seen by every seat. */
+  private cancel(quest: TrackedQuest, step: QuestStepPlan): void {
+    const { plan } = quest;
+    if (plan.pet && step.do === "home") {
+      const pet = questResident(this.host.entityManager, quest.pet, plan.pet.featureId);
+      if (pet) {
+        releasePet(pet, plan.pet.home);
+        this.host.records?.changed(pet);
+      }
+    }
+    this.followers.reset(quest);
+    resetQuestFriends(this.host, quest, step);
+    const reset = this.track(plan);
+    reset.giver = quest.giver;
+    if (quest.passengerActors) reset.passengerActors = quest.passengerActors;
+    this.critters.update(reset);
+    updatePassengerActors(this.host, reset, false);
+    this.host.saveManager?.markMetaDirty();
   }
 
   /** The use button with a tool in hand: a quest's thing within reach that wants
@@ -567,13 +595,14 @@ export class RealmQuests {
     this.host.saveManager?.markMetaDirty();
   }
 
-  private track(plan: QuestPlan, saved?: SavedQuest): void {
+  private track(plan: QuestPlan, saved?: SavedQuest): TrackedQuest {
     const quest = trackQuest(plan, saved);
     this.quests.set(plan.id, quest);
     this.followers.track(quest);
     this.escorts.track(quest);
     this.owls.track(quest);
     this.revision++;
+    return quest;
   }
 
   /** `pet` is the one that has just been walked home, if that is how the quest ended. */

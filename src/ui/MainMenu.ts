@@ -69,6 +69,7 @@ export class MainMenu {
   onHostP2P: (() => void) | null = null;
   onBuild: (() => void) | null = null;
   onDevelopmentReload: (() => void) | null = null;
+  questAction?: () => (() => void) | undefined;
   /** Adds local guests' buttons to the home page (226: a guest leaves from the menu). */
   seatActions: (add: (label: string, run: () => void) => void) => void = () => {};
   /** The current keyboard assignments for the Local multiplayer menu. */
@@ -230,6 +231,12 @@ export class MainMenu {
     if (page === "home") {
       if (this.currentWorldId) {
         this.button("Resume", () => this.onClose?.(), "menu-primary");
+        const openQuests = this.questAction?.();
+        if (openQuests)
+          this.button("Quests", () => {
+            this.onClose?.();
+            openQuests();
+          });
         this.button("Build / Play", () => {
           this.onClose?.();
           this.onBuild?.();

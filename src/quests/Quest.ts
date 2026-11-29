@@ -96,7 +96,7 @@ export type QuestKind =
   | "one-lap"
   | "big-jump"
   | "school-bus";
-export type QuestAction = "quest-accept" | "quest-step";
+export type QuestAction = "quest-accept" | "quest-step" | "quest-cancel";
 /** Quest prompts travel as place actions, beside farm work and parcels. */
 export type QuestRequest = { type: "farm-action"; action: QuestAction; questId: string };
 /** A place prompt: a button when there is a request, otherwise only a hint. */

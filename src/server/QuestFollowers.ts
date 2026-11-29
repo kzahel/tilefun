@@ -13,7 +13,7 @@ import type { TrackedQuest } from "./RealmQuestView.js";
 export interface FollowerHost {
   readonly entityManager: EntityManager;
   readonly world: { getHeightAt(x: number, y: number): number };
-  readonly records: Pick<RealmRecords, "features"> | null;
+  readonly records: Pick<RealmRecords, "changed" | "features"> | null;
 }
 
 const PET_MOVED = 24;
@@ -35,6 +35,18 @@ export class QuestFollowers {
     for (const [index, { plan }] of quest.followers.entries()) {
       this.byFeature.set(plan.featureId, { quest, index });
       this.byFeature.set(replacementId(plan), { quest, index });
+    }
+  }
+
+  reset(quest: TrackedQuest): void {
+    for (const index of quest.called) {
+      const follower = quest.followers[index];
+      if (!follower) continue;
+      const { plan, actor: cached } = follower;
+      const actor = this.resolve(plan, cached, false, false);
+      if (!actor) continue;
+      releasePet(actor, plan.home, plan.searchYard, actor.fauna?.groupId);
+      this.host.records?.changed(actor);
     }
   }
 

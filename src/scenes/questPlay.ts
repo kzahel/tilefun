@@ -38,6 +38,7 @@ import { drawQuestTowSteam } from "../ui/QuestTowArt.js";
 import { faunaProfile } from "../wildlife/Fauna.js";
 
 const THANKS_SECONDS = 5;
+const TRACKER_CANCEL_SIZE = 44;
 const OFFER_REPEAT_SECONDS = 8;
 /** A pop of stars where something has just been done. */
 const burstSeconds = (effect: QuestBurst["effect"]) => {
@@ -268,6 +269,7 @@ class QuestPlay {
         this.retry(gc, quest, false);
         continue;
       }
+      if (quest.progress < before) continue;
       const moved = quest.progress > before;
       if (quest.feedback?.quiet) quietNotes(gc, quest, before, had);
       else this.pop(gc, quest, before, had, moved);
@@ -461,8 +463,6 @@ class QuestPlay {
   draw(gc: GameContext, view: View, alpha: number): void {
     const { ctx, session, stateView } = gc;
     const quests = stateView.quests;
-    // A quest finished moments ago keeps its chip, with a heart, beside those under way.
-    const tracked = [...(this.thanks ? [this.thanks.quest] : []), ...questTrackers(quests)];
     if (!quests.length) return;
     const drawPet: DrawPet = (petType, to) => petPicture(gc, petType, to);
     ctx.save();
@@ -506,19 +506,34 @@ class QuestPlay {
         }),
       );
     }
-    // As many chips as the view has room for between its corner buttons.
-    const pitch = TRACKER_WIDTH + 8;
-    const shown = tracked.slice(0, Math.max(1, Math.floor((view.region.width - 420) / pitch)));
-    for (const [i, quest] of shown.entries())
-      drawQuestTracker(
-        ctx,
-        quest,
-        drawPet,
-        view.region.width / 2 + (i - (shown.length - 1) / 2) * pitch,
-        12,
-        quest === this.thanks?.quest,
-      );
+    for (const { quest, center, top, cancelAt } of this.trackers(quests, view))
+      drawQuestTracker(ctx, quest, drawPet, center, top, cancelAt === undefined);
     ctx.restore();
+  }
+
+  /** One layout for the canvas pictures and their adjacent DOM buttons. */
+  trackers(quests: readonly QuestView[], { region }: View) {
+    if (!quests.length) return [];
+    const thanks = this.thanks?.quest;
+    const active = questTrackers(quests);
+    const pitch = TRACKER_WIDTH + TRACKER_CANCEL_SIZE + 8;
+    const count = Math.max(1, Math.floor((region.width - 420) / pitch));
+    const shown = active.slice(0, count - (thanks && count > 1 ? 1 : 0));
+    if (thanks && shown.length < count) shown.unshift(thanks);
+    const top = region.y === 0 && region.width < 480 ? 64 : 12;
+    return shown.map((quest, index) => {
+      const middle = region.width / 2 + (index - (shown.length - 1) / 2) * pitch;
+      const narrow = region.width < pitch;
+      const center = quest === thanks || narrow ? middle : middle - TRACKER_CANCEL_SIZE / 2;
+      const right = center + TRACKER_WIDTH / 2;
+      const cancelAt =
+        quest === thanks
+          ? undefined
+          : narrow
+            ? { x: Math.min(right, region.width) - TRACKER_CANCEL_SIZE, y: top + 60 }
+            : { x: right, y: top + 8 };
+      return { quest, center, top, cancelAt };
+    });
   }
 }
 
@@ -551,4 +566,8 @@ export function questWobbleAge(gc: GameContext, questId: string): number | undef
 /** A view's quest overlays, inside `drawViewOverlays`' region for it. */
 export function drawQuestOverlays(gc: GameContext, view: View, alpha: number): void {
   playFor(gc).draw(gc, view, alpha);
+}
+
+export function questTrackerLayout(gc: GameContext, view: View) {
+  return playFor(gc).trackers(gc.stateView.quests, view);
 }

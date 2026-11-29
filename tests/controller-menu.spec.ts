@@ -1,4 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { GameTestHooks } from "../src/client/GameTestHooks.js";
+import { createDescriptor } from "../src/generation/GenerationDescriptor.js";
 
 test.use({ channel: "chromium", hasTouch: true });
 // Pad presses and the right-stick cursor advance per rendered frame. These cases
@@ -134,6 +136,72 @@ test("the Phone skips time with keyboard, standard controller, mouse and touch",
   await press(page, 11);
   await expect(phone).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test("a quest can be kept from its tracker or given up with a controller", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const generation = encodeURIComponent(JSON.stringify(createDescriptor("regional", 42)));
+  await page.goto(`${DECK_GAME}&generation=${generation}`);
+  await page.getByRole("button", { name: "New World", exact: true }).click();
+  const gameCanvas = page.locator('#game[data-ready="true"]');
+  await gameCanvas.waitFor();
+  const menu = page.getByTestId("world-menu");
+  await expect(menu).toBeHidden();
+  if (await page.getByTestId("editor-panel").isVisible()) await press(page, 4);
+  const location = await page.waitForFunction(() => {
+    const game = document.querySelector<HTMLCanvasElement & { __game: GameTestHooks }>(
+      "#game",
+    )?.__game;
+    if (!game) return undefined;
+    const { wx, wy } = game.stateView.playerEntity.position;
+    const distance = (at: { wx: number; wy: number }) => Math.hypot(at.wx - wx, at.wy - wy);
+    return game.stateView.quests
+      .filter((quest) => quest.kind === "lost-pet")
+      .sort((a, b) => distance(a.giver) - distance(b.giver))[0];
+  });
+  const quest = await location.jsonValue();
+  if (!quest) throw new Error("The lost-pet quest was not offered.");
+  await gameCanvas.evaluate(async (canvas, { wx, wy }) => {
+    const game = (canvas as HTMLCanvasElement & { __game: GameTestHooks }).__game;
+    await game.gcSendRequest({
+      type: "rcon",
+      requestId: game.nextRequestId++,
+      command: `tp ${wx - 14} ${wy + 12}`,
+    });
+  }, quest.giver);
+
+  const help = page.locator(".farm-control button");
+  await expect(help).toContainText("Help");
+  await help.tap();
+  const tracker = page.getByRole("button", { name: `Give up quest: ${quest.offer}` });
+  await tracker.tap();
+  const confirm = page.getByRole("dialog", { name: "Give up this quest?" });
+  await expect(confirm.getByRole("button", { name: "Keep quest" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  await expect(tracker).toBeVisible();
+
+  await press(page, 9);
+  await expect(menu).toBeVisible();
+  await focusWithPad(page, "Quests");
+  await press(page, 0);
+  const list = page.getByRole("dialog", { name: "Quests", exact: true });
+  await expect(list.getByRole("button", { name: "Back" })).toBeFocused();
+  await press(page, 13);
+  await expect(list.getByRole("button", { name: quest.offer })).toBeFocused();
+  await press(page, 0);
+  await expect(confirm.getByRole("button", { name: "Keep quest" })).toBeFocused();
+  await press(page, 13);
+  await expect(confirm.getByRole("button", { name: "Give up", exact: true })).toBeFocused();
+  await press(page, 0);
+  await expect(confirm).toBeHidden();
+  await expect(tracker).toBeHidden();
+  await expect(help).toContainText("Help");
+
+  await help.tap();
+  await tracker.tap();
+  await confirm.getByRole("button", { name: "Give up", exact: true }).tap();
+  await expect(tracker).toBeHidden();
 });
 
 test("right-stick cursor selects editor tools and map controls with A and RT", async ({ page }) => {

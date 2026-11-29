@@ -2245,6 +2245,7 @@ describe("the lost-pet quest of the town a new world starts in", () => {
         // Finished for good: nothing can be accepted again.
         await request(setup, "quest-accept", plan.id);
         await request(setup, "quest-step", plan.id);
+        await request(setup, "quest-cancel", plan.id);
         expect(quest()?.progress).toBe(3);
       } finally {
         await server.destroy();
@@ -2265,6 +2266,61 @@ describe("the lost-pet quest of the town a new world starts in", () => {
     120_000,
   );
 });
+
+it("lets a co-op player give up a partially completed quest and start it fresh after reload", async () => {
+  const seed = 42;
+  const setup = await openWorld(seed);
+  const { server, transport } = setup;
+  const kind = "collect";
+  let plan: QuestPlan;
+  try {
+    await wait(server, 90);
+    plan = planOf(seed, required(setup.quest(undefined, kind)));
+    const { id, giver } = plan;
+    await server.loadWorld(setup.meta.id, {
+      x: giver.wx / 16 - 1,
+      y: giver.wy / 16 + 2,
+      generation: setup.generation,
+    });
+    await wait(server, 30);
+    const player = server.getLocalSession().player;
+    setBodyPose(player, { wx: giver.wx - 14, wy: giver.wy + 12 });
+    expect(await request(setup, "quest-accept", id)).toBeUndefined();
+    const thing = required(stepOf(plan, 0).things?.[0]);
+    await walk(server, player, thing, 96);
+    await wait(server, 20);
+    expect(setup.quest(id, kind)).toMatchObject({ progress: 1, got: 1 });
+
+    transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+    await server.settle();
+    const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+    setBodyPose(guest.player, { wx: giver.wx - 128, wy: giver.wy });
+    const gems = gemsNear(server, giver);
+    const before = gems();
+    expect(await request(setup, "quest-cancel", id, 1)).toBeUndefined();
+    expect(await request(setup, "quest-cancel", id)).toBeUndefined();
+    expect(setup.quest(id, kind)).toMatchObject({ progress: 0 });
+    expect(setup.quest(id, kind)?.got).toBeUndefined();
+    expect(gems()).toBe(before);
+  } finally {
+    await server.destroy();
+  }
+
+  const reopened = await openWorld(seed, setup);
+  try {
+    await wait(reopened.server, 30);
+    expect(reopened.quest(plan.id, kind)).toMatchObject({ progress: 0 });
+    setBodyPose(reopened.server.getLocalSession().player, {
+      wx: plan.giver.wx - 14,
+      wy: plan.giver.wy + 12,
+    });
+    expect(await request(reopened, "quest-accept", plan.id)).toBeUndefined();
+    expect(reopened.quest(plan.id, kind)?.got).toBeUndefined();
+    expect(reopened.quest(plan.id, kind)?.progress).toBe(1);
+  } finally {
+    await reopened.server.destroy();
+  }
+}, 120_000);
 
 describe("the delivery of the town a new world starts in", () => {
   it.each([1, 42])(

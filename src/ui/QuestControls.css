@@ -1,0 +1,66 @@
+.quest-tracker-cancel {
+  position: fixed;
+  z-index: 89;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid #e9bf61;
+  border-radius: 8px;
+  background: #202b32;
+  color: #ffe59c;
+  font:
+    28px / 1 system-ui,
+    sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.quest-tracker-cancel:hover,
+.quest-tracker-cancel:focus-visible {
+  background: #435e63;
+  outline: 2px solid #ffe59c;
+  outline-offset: 2px;
+}
+
+.quest-tracker-cancel[data-hint]:not([data-hint=""])::after {
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #202b32;
+  color: #ffe59c;
+  font:
+    12px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  content: attr(data-hint);
+}
+
+.quest-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 20px;
+  border: 2px solid #9eb58d;
+  border-radius: 8px;
+  background: #172731;
+  color: #f1f5ed;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+
+.quest-dialog::backdrop {
+  background: #000a;
+}
+
+.quest-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.quest-dialog [role="status"]:empty {
+  display: none;
+}

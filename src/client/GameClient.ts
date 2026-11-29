@@ -48,6 +48,7 @@ import type { TouchButtons } from "../input/TouchButtons.js";
 import type { TouchJoystick } from "../input/TouchJoystick.js";
 import { interiorRealmId } from "../interiors/GameplayInterior.js";
 import type { PlayerProfile } from "../persistence/PlayerProfileStore.js";
+import { questStepNow } from "../quests/Quest.js";
 import { Camera } from "../rendering/Camera.js";
 import { DebugPanel } from "../rendering/DebugPanel.js";
 import { cameraPixelSnap } from "../rendering/PresentationSettings.js";
@@ -67,6 +68,7 @@ import type { IClientTransport } from "../transport/Transport.js";
 import { ChatHUD } from "../ui/ChatHUD.js";
 import { GemHUD } from "../ui/GemHUD.js";
 import { MainMenu } from "../ui/MainMenu.js";
+import { QuestControls } from "../ui/QuestControls.js";
 import { WorldMap } from "../ui/WorldMap.js";
 import { World } from "../world/World.js";
 import { takeAdminToken } from "./adminToken.js";
@@ -131,6 +133,8 @@ export class GameClient implements GameTestHooks {
   readonly touchButtons: TouchButtons;
   readonly tapMovement: TapMovement;
   private readonly chrome: GameMenuChrome;
+  private readonly questControls: QuestControls;
+  private readonly gameContext: GameContext;
   private readonly session: WorldSessionActions;
   private readonly router: ServerMessageRouter;
   readonly debugPanel: DebugPanel;
@@ -312,6 +316,21 @@ export class GameClient implements GameTestHooks {
     this.transport.onMessage((msg) => router.route(msg));
 
     this.placeControls = new PlaceControls(this.placeControlsHost(), this.actions);
+    this.gameContext = this.buildGameContext();
+    this.scenes.setContext(this.gameContext);
+    this.questControls = new QuestControls(
+      this.gameContext,
+      () =>
+        this.initDone &&
+        this.playInput.playActive() &&
+        !this.stateView.editorEnabled &&
+        !this.consoleUI.visible,
+      () => this.playInput.clearPlayInput(),
+    );
+    this.mainMenu.questAction = () =>
+      !this.stateView.editorEnabled && this.stateView.quests.some(questStepNow)
+        ? this.questControls.openList
+        : undefined;
     this.loop = new GameLoop({
       update: (dt) => this.update(dt),
       render: (alpha, presentationSeconds) => this.render(alpha, presentationSeconds),
@@ -351,9 +370,7 @@ export class GameClient implements GameTestHooks {
     document.addEventListener("keydown", unlockAudio);
     document.addEventListener("touchstart", unlockAudio);
 
-    // Build GameContext and wire it into the scene manager
-    const gc = this.buildGameContext();
-    this.scenes.setContext(gc);
+    const gc = this.gameContext;
     this.localPlayers = new LocalPlayers(gc, keyboardSide(this.profile?.keyboardSide));
     this.xr = createHeadset(gc, {
       loop: this.loop,
@@ -489,6 +506,7 @@ export class GameClient implements GameTestHooks {
     this.time.presentationSeconds = presentationSeconds;
     this.renderHost.beginFrame();
     this.scenes.render(alpha);
+    this.questControls.present();
     if (this.initDone && (this.startupWorldReady || this.scenes.has(MenuScene))) finishStartup();
     if (this.initDone) this.gemHUD.present(this.stateView, this.device.views.length === 1);
   }
@@ -519,6 +537,7 @@ export class GameClient implements GameTestHooks {
 
   destroy(): void {
     this.playInput.clearPlayInput();
+    this.questControls.destroy();
     this.chrome.optionsDialog.destroy();
     this.gemHUD.destroy();
     this.chrome.optionsButton?.remove();
@@ -717,7 +736,7 @@ export class GameClient implements GameTestHooks {
         return client.scenes.has(IdeaScene) || client.overlayOpen();
       },
       get inputBlocked() {
-        return client.playInput.inputBlocked;
+        return client.playInput.inputBlocked || client.questControls.visible;
       },
       get storagePaused() {
         return client.chrome.storagePaused;
@@ -880,7 +899,7 @@ export class GameClient implements GameTestHooks {
         return client.chrome.storagePaused;
       },
       get inputBlocked() {
-        return input.inputBlocked;
+        return input.inputBlocked || client.questControls.visible;
       },
       get excavatorMovement() {
         return client.placeControls.vehicle.excavatorMovement;

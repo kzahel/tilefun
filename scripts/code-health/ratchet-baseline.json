@@ -63,7 +63,7 @@
       "overLimit": 1
     },
     "src/client/GameClient.ts": {
-      "lines": 979,
+      "lines": 998,
       "worst": 0,
       "overLimit": 0
     },
@@ -637,6 +637,11 @@
       "worst": 30,
       "overLimit": 1
     },
+    "src/server/RealmQuests.ts": {
+      "lines": 628,
+      "worst": 0,
+      "overLimit": 0
+    },
     "src/server/RealmStreaming.ts": {
       "lines": 315,
       "worst": 31,
@@ -698,8 +703,8 @@
       "overLimit": 1
     },
     "src/ui/MainMenu.ts": {
-      "lines": 487,
-      "worst": 43,
+      "lines": 494,
+      "worst": 46,
       "overLimit": 1
     },
     "src/ui/WorldMap.ts": {
