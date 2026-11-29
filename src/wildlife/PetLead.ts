@@ -213,12 +213,7 @@ export function leadPet(
     lead.stalled = lead.detour = lead.tries = 0;
     delete lead.gaveUp;
   }
-  const point = target && nextStep(pet, target, lead, environment, dt);
-  const cruise =
-    target && gap(pet.position, target.position) > FOLLOW_GAP + STEP * 1.5 ? CATCH_UP : WALK;
-  const distance = point ? gap(pet.position, point) : 0;
-  const speed = followSpeed(distance, cruise, dt);
-  if (!point || !speed) {
+  if (!target || !walkTowardTarget(pet, ai, target, lead, environment, dt)) {
     // Waiting: stay put, and make this the place ordinary life resumes from.
     if (ai.motion || ai.state !== "rest") settleFauna(pet);
     if (!ahead) {
@@ -227,8 +222,24 @@ export function leadPet(
       delete ai.groupId;
     }
     ai.timer = 1;
-    return true;
   }
+  return true;
+}
+
+function walkTowardTarget(
+  pet: Entity,
+  ai: NonNullable<Entity["fauna"]>,
+  target: Entity,
+  lead: Lead,
+  environment: WildlifeEnvironment,
+  dt: number,
+): boolean {
+  const point = nextStep(pet, target, lead, environment, dt);
+  if (!point) return false;
+  const cruise = gap(pet.position, target.position) > FOLLOW_GAP + STEP * 1.5 ? CATCH_UP : WALK;
+  const distance = gap(pet.position, point);
+  const speed = followSpeed(distance, cruise, dt);
+  if (!speed) return false;
   // One continuous walk: the clip clock keeps running while the target moves ahead.
   // It wraps on the walk cycle, well inside the replicated 16-bit phase.
   const walk = faunaProfile(pet.type)?.clips[1];

@@ -2015,11 +2015,20 @@ describe("Mail round", () => {
     let postedBox: string;
     const beside = ({ wx, wy }: PositionComponent) => ({ wx, wy: wy + 24 });
     const flags = (quest: QuestView) =>
-      stops.map(({ wx, wy }) =>
-        collectQuestThings({ x: wx, y: wy, zoom: 1, viewportWidth: 400, viewportHeight: 400 }, [
-          quest,
-        ]).map(({ item }) => item),
-      );
+      collectWorldQuestThings([quest]).map(({ wx, wy, item, fixture, done }) => ({
+        wx,
+        wy,
+        item,
+        fixture,
+        done,
+      }));
+    const raisedFlags = (...indices: number[]) =>
+      indices.map((index) => ({
+        ...required(stops[index]),
+        item: "mailbox-flag",
+        fixture: true,
+        done: true,
+      }));
     try {
       const { server, transport } = setup;
       await wait(server, 90);
@@ -2050,7 +2059,7 @@ describe("Mail round", () => {
         ).toBeUndefined();
       };
       const inventory = () => host.gameplaySession.inventory ?? EMPTY_INVENTORY;
-      expect(flags(quest())).toEqual([[], [], []]);
+      expect(flags(quest())).toEqual([]);
       setBodyPose(player, required(first));
       expect(await request(setup, "quest-step", id)).toBeDefined();
       expect(await request(setup, "quest-accept", id)).toBeDefined();
@@ -2087,7 +2096,7 @@ describe("Mail round", () => {
       expect(await request(setup, "quest-step", id)).toBeUndefined();
       expect(await request(setup, "quest-step", id)).toBeDefined();
       expect(quest()).toMatchObject({ progress: 1, got: 4 });
-      expect(flags(quest())).toEqual([[], [], ["mailbox-flag"]]);
+      expect(flags(quest())).toEqual(raisedFlags(2));
       expect(itemCount(inventory(), PARCEL)).toBe(1);
       expect(questChoice(player, server.entityManager.entities, [quest()])).toBeUndefined();
       const postal = postalChoice(player, server.propManager.props, inventory())?.request;
@@ -2115,7 +2124,7 @@ describe("Mail round", () => {
       await wait(server, 30);
       expect(quest()).toMatchObject({ progress: 1, got: 4, holderId: host.player.id });
       expect(questCarried(quest())).toBe("letters");
-      expect(flags(quest())).toEqual([[], [], ["mailbox-flag"]]);
+      expect(flags(quest())).toEqual(raisedFlags(2));
       expect(
         server.propManager.props.find((prop) => prop.proceduralId === postedBox)?.position,
       ).toEqual(stops[2]);
@@ -2125,7 +2134,7 @@ describe("Mail round", () => {
       setBodyPose(guest.player, required(first));
       expect(await request(resumed, "quest-step", id, 1)).toBeUndefined();
       expect(quest()).toMatchObject({ progress: 1, got: 5 });
-      expect(flags(quest())).toEqual([["mailbox-flag"], [], ["mailbox-flag"]]);
+      expect(flags(quest())).toEqual(raisedFlags(0, 2));
       setBodyPose(host.player, required(second));
       const gems = gemsNear(server, required(stops[1]));
       const before = gems();
@@ -2143,7 +2152,7 @@ describe("Mail round", () => {
       await wait(reopened.server, 30);
       const saved = required(reopened.quest(id, "mail-round"));
       expect(saved.progress).toBe(2);
-      expect(flags(saved)).toEqual([["mailbox-flag"], ["mailbox-flag"], ["mailbox-flag"]]);
+      expect(flags(saved)).toEqual(raisedFlags(0, 1, 2));
     } finally {
       await reopened.server.destroy();
     }

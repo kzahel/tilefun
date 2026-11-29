@@ -288,17 +288,14 @@ test.describe("two pads", () => {
     }, count);
   async function press(page: Page, pad: number, button: number) {
     await page.evaluate(
-      ([p, b]) => {
+      async ([p, b]) => {
         const target = (window as unknown as Pads).testPads[p as number]?.buttons[b as number];
-        if (target) Object.assign(target, { pressed: true, value: 1 });
-      },
-      [pad, button],
-    );
-    await frames(page, 3);
-    await page.evaluate(
-      ([p, b]) => {
-        const target = (window as unknown as Pads).testPads[p as number]?.buttons[b as number];
-        if (target) Object.assign(target, { pressed: false, value: 0 });
+        if (!target) throw new Error(`Missing button ${b} on pad ${p}`);
+        // The game samples the pad on its already queued animation frame.
+        // Release in the same frame so a tap cannot become menu autorepeat under load.
+        Object.assign(target, { pressed: true, value: 1 });
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        Object.assign(target, { pressed: false, value: 0 });
       },
       [pad, button],
     );

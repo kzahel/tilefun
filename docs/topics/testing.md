@@ -2,6 +2,12 @@
 
 ## Local validation
 
+The mail-round test checks raised flags at their mailbox coordinates. Scene
+culling keeps nearby fixtures in range, so a view centered on one mailbox can
+also include flags from neighboring stops. Split-screen menu tests release
+mocked controller taps after one input frame to keep slow frames from turning a
+tap into a held direction.
+
 The tree-house view test supplies a source sheet and checks that all three
 camera representations contain geometry before it checks which one is visible.
 The held-body test places the dogs using the fitted collider width so the nudge

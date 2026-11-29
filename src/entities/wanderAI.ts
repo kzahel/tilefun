@@ -140,8 +140,7 @@ export function updateBehaviorAI(
 
   const dx = playerPos.wx - entity.position.wx;
   const dy = playerPos.wy - entity.position.wy;
-  const distSq = dx * dx + dy * dy;
-  const dist = Math.sqrt(distSq);
+  const dist = Math.sqrt(dx * dx + dy * dy);
 
   // --- Chase logic (hostile baddies) ---
   if (ai.chaseRange && ai.hostile && !ai.following) {
