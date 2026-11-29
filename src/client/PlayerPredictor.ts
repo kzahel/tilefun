@@ -8,15 +8,10 @@ import { PHYSICS_DT } from "../physics/PhysicsDefaults.js";
 import { type PhysicsGeometry, PhysicsScene } from "../physics/PhysicsScene.js";
 import type { MotionIntent } from "../physics/PhysicsState.js";
 import { MAX_PREDICTION_BODIES, type PhysicsState } from "../physics/PhysicsState.js";
-import {
-  CONTROL_HOLD_TICKS,
-  playerMotionIntent,
-  vehicleMotionIntent,
-} from "../physics/PlayerControls.js";
 import type { CameraPresentationTime } from "../rendering/CameraFollow.js";
 import type { Movement } from "../shared/Movement.js";
 import type { SharedScreenSpan } from "../shared/SharedScreenSpan.js";
-import { isDrivable } from "../traffic/VehicleSeats.js";
+import { hasInsideSeat } from "../traffic/VehicleSeats.js";
 import type { World } from "../world/World.js";
 import { CarrierPresentation } from "./CarrierPresentation.js";
 import { NearbyPredictionPresentation } from "./NearbyPredictionPresentation.js";
@@ -43,6 +38,7 @@ import {
 } from "./PredictionSnapshots.js";
 import { PredictionWork } from "./PredictionWork.js";
 import {
+  applySeatIntent,
   CoSeats,
   hasMovement,
   normalizedMovement,
@@ -487,7 +483,7 @@ export class PlayerPredictor {
         ? job.comparison?.bodies
         : undefined;
     this.vehicleRotation.reconcile(
-      this.drivenPresentationIds(job.request.player),
+      this.seatedPresentationIds(job.request.player),
       before,
       this.published,
       matched,
@@ -593,13 +589,7 @@ export class PlayerPredictor {
     const { seats, sharedScreen } = input ?? {};
     // Co-seats first so the primary seat's intent wins if a body collides.
     this.coSeats.intents(seats, this.bodies, this.motorIntents, scene.physicsTick);
-    const intent = controlled.type.startsWith("vehicle-v1:")
-      ? vehicleMotionIntent(controlled, movement)
-      : playerMotionIntent(movement);
-    this.motorIntents.set(controlled.id, {
-      ...intent,
-      controlUntil: scene.physicsTick + CONTROL_HOLD_TICKS,
-    });
+    applySeatIntent(controlled, movement, this.motorIntents, scene.physicsTick);
     const group =
       sharedScreen && seats
         ? { ids: [controlled.id, ...this.coSeats.bodyIds(seats.keys())], span: sharedScreen }
@@ -718,14 +708,14 @@ export class PlayerPredictor {
       this.coSeats.moving(this.published, this.scene)
     );
   }
-  /** A local seat stays on its car's timeline even in idle. Nearby bodies
+  /** A local seat stays on its vehicle's timeline even in idle. Nearby bodies
    * still need active play or solved contact to join predicted presentation. */
-  private drivenPresentationIds(player: Entity): number[] {
+  private seatedPresentationIds(player: Entity): number[] {
     const ids = this.coSeats.bodyIds().filter((id) => {
       const body = this.published.get(id);
-      return body && isDrivable(body);
+      return body && hasInsideSeat(body);
     });
-    if (this.predictedMount && isDrivable(this.predictedMount))
+    if (this.predictedMount && hasInsideSeat(this.predictedMount))
       ids.push(this.predictedMount.id, player.id);
     return ids;
   }
@@ -740,7 +730,7 @@ export class PlayerPredictor {
     if (!this.scene || !player) return null;
     if (
       !this.active &&
-      !(this.status === "ready" && this.drivenPresentationIds(player).length) &&
+      !(this.status === "ready" && this.seatedPresentationIds(player).length) &&
       !(this.status === "replaying" && this.lastPresentation.size)
     )
       return null;
@@ -783,7 +773,7 @@ export class PlayerPredictor {
     const local = new Set([player.id, player.parentId ?? player.id, ...this.coSeats.bodyIds()]);
     const component = this.active
       ? activePresentationIds(player, this.published, local)
-      : new Set(this.drivenPresentationIds(player));
+      : new Set(this.seatedPresentationIds(player));
     if (component.size) expandCoherentMembers(component, this.published, scene);
     const releasing = this.carriers.release(buffered, component, this.published, alpha, now);
     const supports = movingSupportIds(local, this.published, scene);

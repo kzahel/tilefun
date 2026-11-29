@@ -95,6 +95,7 @@ test("station recall and assisted train roof riding use ordinary game Worker aut
   // The car's north face is at carY - 12; jump assist needs a gap of at most 24px.
   await hold(["KeyS"], () => until("y", start.carY - 34));
   await hold(["KeyD"], () => until("x", start.carX - 193));
+  await expect(page.getByRole("button", { name: /^Board train/ })).toBeVisible();
   // The first recall provides eight seconds to board. Approach leaves bench
   // range, so do not request a redundant recall from beside the carriage.
   // Land near the middle of the roof ([carY - 12, carY + 12]).
@@ -273,7 +274,7 @@ test("station recall and assisted train roof riding use ordinary game Worker aut
   await expect.poll(() => page.workers().length).toBe(0);
 });
 
-test("embedded station keeps its bench start, paused reload and shared recall controls", async ({
+test("embedded station keeps its bench start and lets players call, board and leave the train", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -298,6 +299,23 @@ test("embedded station keeps its bench start, paused reload and shared recall co
   await canvas.focus();
   await page.keyboard.press("e");
   await expect(page.getByText("Poof! Your train is here.", { exact: true })).toBeVisible();
+  const board = page.getByRole("button", { name: /^Board train/ });
+  await page.keyboard.down("KeyS");
+  try {
+    await expect(board).toBeEnabled();
+  } finally {
+    await page.keyboard.up("KeyS");
+  }
+  await board.tap();
+  const exit = page.getByRole("button", { name: /^Get out/ });
+  await expect(exit).toBeEnabled();
+  const boardedX = Number(await canvas.getAttribute("data-player-x"));
+  await expect
+    .poll(async () => Number(await canvas.getAttribute("data-player-x")), { timeout: 15000 })
+    .toBeGreaterThan(boardedX + 30);
+  await canvas.focus();
+  await page.keyboard.press("e");
+  await expect(exit).toBeHidden();
   await page.getByRole("link", { name: "All tools", exact: true }).click();
   await expect.poll(() => page.workers().length).toBe(0);
   expect(errors).toEqual([]);

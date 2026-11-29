@@ -13371,7 +13371,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/ui/PlacePrompts.ts:167"
+          "source": "src/ui/PlacePrompts.ts:181"
         }
       ]
     },
@@ -13921,7 +13921,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/ui/PlacePrompts.ts:166"
+          "source": "src/ui/PlacePrompts.ts:180"
         }
       ]
     },
@@ -37439,7 +37439,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/PlayScene.ts:583"
+          "source": "src/scenes/PlayScene.ts:578"
         },
         {
           "system": "Gameplay",
@@ -37495,7 +37495,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/PlayScene.ts:583"
+          "source": "src/scenes/PlayScene.ts:578"
         },
         {
           "system": "Gameplay",
@@ -37547,7 +37547,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/PlayScene.ts:583"
+          "source": "src/scenes/PlayScene.ts:578"
         },
         {
           "system": "Gameplay",
@@ -40793,7 +40793,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/PlayScene.ts:500"
+          "source": "src/scenes/PlayScene.ts:495"
         },
         {
           "system": "Gameplay",
@@ -42151,7 +42151,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/ui/PlacePrompts.ts:167"
+          "source": "src/ui/PlacePrompts.ts:181"
         }
       ]
     },

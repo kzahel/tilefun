@@ -146,7 +146,7 @@ ground to place it parked, including in existing worlds without roads. **Vehicle
 → Delete** removes one by tapping its body. Placed vehicles stay parked after you
 get out and save their position, lights and occupied driver seat.
 
-In Play mode, stand beside a stopped vehicle and tap **Drive car / Drive train**
+In Play mode, stand beside a stopped road vehicle and tap **Drive car**
 or press your Interact key. Your character disappears inside. Other players can
 ride visibly on its roof. Cars use directional movement controls, including
 diagonals, or a Tap-to-move destination. The nose turns along a curved rolling path: it cannot
@@ -154,15 +154,12 @@ pivot at rest or slide sideways. Aim substantially behind the car to reverse at
 half speed; guide the direction around its side to turn forward. **Options → Car
 controls** also offers Up/Down forward/reverse with Left/Right steering for keys,
 controller and joystick. Tap and hold destinations still aim where to drive with
-either choice. Longer vehicles need wider turns. Trains stay on their track: up/right moves one way,
-down/left the other. In tap mode, tap the right/left half of the screen to start;
-tap the same side again to stop. In Hold to move, hold the right/left half
-to travel and lift to stop; cars steer toward the held finger. **Get out**
-stops and finds clear ground.
+either choice. Longer vehicles need wider turns. **Get out** stops the car and
+finds clear ground.
 Off-road cars stay parked and saved; cars on suitable roads resume traffic.
 See [vehicle driving](docs/tactical/087-player-driven-cars-and-trains.md). Driving keeps on-screen action buttons visible even on desktop:
-hold **Fast** or your side's Shift to go faster. Hold **Horn** (**Whistle** in
-trains) or your Jump key to sound it until you release.
+hold **Fast** or your side's Shift to go faster. Hold **Horn** or your Jump key
+to sound it until you release.
 Honking makes nearby people, cats, dogs and other animals briefly scatter away
 from the vehicle, then settle back to their usual behavior.
 Sportier cars drive faster; buses and heavy trucks accelerate more slowly. Driven
@@ -183,8 +180,10 @@ on departure and during the journey. Nearby trains sound louder; stopped trains 
 
 Waiting for a train? Go beside or onto a station bench in Play mode and tap
 **Call train** or press your Interact key. The same train appears at that station
-and waits eight seconds to let you board. If someone is driving or riding it,
-call again after they get off. The station track must be clear and intact.
+and waits eight seconds. Walk beside a stopped carriage and choose **Board train**
+or press Interact to ride inside on the scheduled service. Use **Get out** to
+leave the train. If someone is riding it, call again after they get off. The
+station track must be clear and intact.
 
 The editor tray uses at most half the visible screen, including its header and
 tabs. Swipe the category tabs horizontally and scroll the palette vertically;

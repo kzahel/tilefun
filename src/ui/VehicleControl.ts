@@ -90,7 +90,7 @@ export class VehicleControl {
     this.button.disabled = this.busy || locked;
     const hint = actionHint("enter_place", this.keyHint);
     this.button.textContent = `${choice.label}${hint ? ` · ${hint}` : ""}`;
-    if (choice.inside && !this.busy && !this.error)
+    if (choice.inside && !choice.ridingTrain && !this.busy && !this.error)
       this.status.textContent = drivingHint(movementMode, carDriving, this.keyHint);
     return !!this.request || !!equipment;
   }

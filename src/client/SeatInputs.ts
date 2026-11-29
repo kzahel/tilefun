@@ -7,6 +7,7 @@ import {
   vehicleMotionIntent,
 } from "../physics/PlayerControls.js";
 import type { Movement } from "../shared/Movement.js";
+import { isBoardableTrain } from "../traffic/VehicleSeats.js";
 
 /**
  * Other local seats on one device, replayed by the same predictor as the
@@ -31,6 +32,21 @@ export function hasMovement(movement: Movement): boolean {
     movement.jumpPressed ||
     movement.excavatorAction
   );
+}
+
+/** Train passengers replay the service's existing intent along with the other seats. */
+export function applySeatIntent(
+  body: Entity,
+  movement: Movement,
+  intents: Map<number, MotionIntent>,
+  physicsTick: number,
+): boolean {
+  if (isBoardableTrain(body)) return false;
+  const intent = body.type.startsWith("vehicle-v1:")
+    ? vehicleMotionIntent(body, movement)
+    : playerMotionIntent(movement);
+  intents.set(body.id, { ...intent, controlUntil: physicsTick + CONTROL_HOLD_TICKS });
+  return true;
 }
 
 /** Per-replay held movement and jump edges for co-seats, mirroring the primary seat. */
@@ -172,11 +188,8 @@ export class CoSeats {
   ): void {
     for (const [seat, movement] of seats ?? []) {
       const body = bodies.get(this.bodies.get(seat) ?? -1);
-      if (!body) continue;
-      const vehicle = body.type.startsWith("vehicle-v1:");
-      const intent = vehicle ? vehicleMotionIntent(body, movement) : playerMotionIntent(movement);
-      intents.set(body.id, { ...intent, controlUntil: physicsTick + CONTROL_HOLD_TICKS });
-      if (!vehicle) updatePlayerSpriteFromInput(body, movement);
+      if (!body || !applySeatIntent(body, movement, intents, physicsTick)) continue;
+      if (!body.type.startsWith("vehicle-v1:")) updatePlayerSpriteFromInput(body, movement);
     }
   }
 

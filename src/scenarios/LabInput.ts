@@ -9,10 +9,11 @@ import {
   seatButtons,
   seatPresses,
 } from "../input/SeatComposer.js";
+import { NEUTRAL_MOVEMENT } from "../input/SeatInput.js";
 import { TouchButtons } from "../input/TouchButtons.js";
 import { TouchJoystick } from "../input/TouchJoystick.js";
 import { DEFAULT_CAR_DRIVING } from "../traffic/CarControls.js";
-import { occupiedVehicle } from "../traffic/VehicleSeats.js";
+import { vehicleSeatState } from "../traffic/VehicleSeats.js";
 
 /** Interim lab adapter (226 slice 2; the game view replaces it in slice 3): the
  * game's keys, pads, touch controls and seat composition on one lab canvas. */
@@ -54,17 +55,20 @@ export class LabInput {
     )
       controllerInput.sample(navigator.getGamepads?.() ?? [], performance.now());
     const { actions, seat } = this;
-    this.buttons.enabled = this.showButtons;
-    const vehicle = occupiedVehicle(view.playerEntity, view.entities);
-    if (seat.board(vehicle, actions.isHeld("vehicle_lights"), actions.isHeld("vehicle_style")))
+    const { occupied, vehicle, ridingTrain } = vehicleSeatState(view.playerEntity, view.entities);
+    this.buttons.enabled = this.showButtons && !ridingTrain;
+    this.joystick.enabled = !ridingTrain;
+    if (seat.board(occupied, actions.isHeld("vehicle_lights"), actions.isHeld("vehicle_style")))
       this.buttons.reset();
     Object.assign(this.buttons, seatButtons(vehicle, view.playerEntity));
     const steering = DEFAULT_CAR_DRIVING === "steering";
-    const manual = actions.getMovement(normalizesDiagonal(vehicle, steering));
+    const manual = ridingTrain
+      ? NEUTRAL_MOVEMENT
+      : actions.getMovement(normalizesDiagonal(vehicle, steering));
     const jumpPressed = this.jumped;
     this.jumped = false;
     const facing = view.playerEntity.sprite?.direction;
-    const situation = { vehicle, locked: false, steering, joystick: true, facing };
+    const situation = { vehicle, locked: ridingTrain, steering, joystick: true, facing };
     return seat.tick(
       { manual, steered: manual, ...seatPresses(actions), jumpPressed },
       situation,

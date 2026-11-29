@@ -1,4 +1,5 @@
 import type { ClientStateView } from "../client/ClientStateView.js";
+import type { Entity } from "../entities/Entity.js";
 import { farmChoice, farmGateChoice } from "../farming/FarmInteraction.js";
 import { postalChoice } from "../farming/PostalInteraction.js";
 import { buildingRecipe } from "../generation/regional/BuildingRecipes.js";
@@ -19,8 +20,8 @@ import { bedChoice } from "../sky/BedSleep.js";
 import { isExcavator } from "../traffic/Excavator.js";
 import { isForklift } from "../traffic/Forklift.js";
 import { isMobileCrane } from "../traffic/MobileCrane.js";
-import { occupiedVehicle } from "../traffic/VehicleSeats.js";
-import { driveCandidate, type EquipmentRequest, equipmentPrompt } from "./VehicleEquipment.js";
+import { boardingDistance, isBoardableTrain, occupiedSeat } from "../traffic/VehicleSeats.js";
+import { boardingCandidate, type EquipmentRequest, equipmentPrompt } from "./VehicleEquipment.js";
 
 /**
  * The E/F place choices of one seat (226): the vehicle it can get into or out of, a
@@ -70,24 +71,25 @@ export type WorkArmKind = "crane" | "excavator" | "forklift";
 export interface VehicleChoice {
   /** Get in or out, or call a train; null when there is none or it is not allowed. */
   readonly request: VehicleRequest | null;
-  /** "Get out", "Call train" or "Drive car". */
+  /** Label for the current seat or station action. */
   readonly label: string;
   /** The one contextual equipment action (right a car, dump bed, tow, transporter). */
   readonly equipment: { request: EquipmentRequest; label: string } | null;
   /** The target; a message about it is stale once this changes. */
   readonly key: string;
-  /** The seat is in a vehicle (its driving hints show). */
+  /** The player is inside a vehicle. */
   readonly inside: boolean;
+  readonly ridingTrain?: boolean;
   readonly workArm?: { id: number; kind: WorkArmKind };
 }
 
 export function vehicleChoice(view: PlaceView, allowed: boolean): VehicleChoice {
   const p = view.playerEntity,
     entities = view.entities,
-    current = occupiedVehicle(p, entities);
-  const candidate =
+    current = occupiedSeat(p, entities);
+  const nearby =
     current ??
-    driveCandidate(
+    boardingCandidate(
       p,
       entities,
       (entity) =>
@@ -98,7 +100,8 @@ export function vehicleChoice(view: PlaceView, allowed: boolean): VehicleChoice 
         }),
     );
   const equipment = equipmentPrompt(view, allowed);
-  const bench = !current && !candidate ? nearestStationBench(p, view.props) : undefined;
+  const bench = current ? undefined : stationBench(view, nearby);
+  const candidate = bench ? undefined : nearby;
   const key = current
     ? `inside:${current.id}`
     : candidate
@@ -109,24 +112,35 @@ export function vehicleChoice(view: PlaceView, allowed: boolean): VehicleChoice 
           ? `station:${bench.id}`
           : "";
   const request = allowed && !view.editorEnabled ? seatRequest(current, candidate, bench) : null;
-  const label = current
-    ? "Get out"
-    : bench
-      ? "Call train"
-      : candidate && isForklift(candidate)
-        ? "Drive forklift"
-        : "Drive car";
   const armKind = current && workArmKind(current);
   return {
     request,
-    label,
+    label: seatLabel(!!current, candidate, !!bench),
     equipment,
     key,
     inside: !!current,
+    ...(isBoardableTrain(current) && { ridingTrain: true }),
     ...(allowed && !view.editorEnabled && current && armKind && !equipment
       ? { workArm: { id: current.id, kind: armKind } }
       : {}),
   };
+}
+
+/** Let the bench call the service while the player is closer to it than the carriage. */
+function stationBench(view: PlaceView, vehicle: Entity | undefined) {
+  if (vehicle && !isBoardableTrain(vehicle)) return undefined;
+  const player = view.playerEntity;
+  const bench = nearestStationBench(player, view.props);
+  return bench && (!vehicle || boardingDistance(player, bench) < boardingDistance(player, vehicle))
+    ? bench
+    : undefined;
+}
+
+function seatLabel(inside: boolean, candidate: Entity | undefined, atBench: boolean): string {
+  if (inside) return "Get out";
+  if (atBench) return "Call train";
+  if (isBoardableTrain(candidate)) return "Board train";
+  return candidate && isForklift(candidate) ? "Drive forklift" : "Drive car";
 }
 
 function workArmKind(entity: { type: string }): WorkArmKind | undefined {

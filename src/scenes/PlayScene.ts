@@ -13,7 +13,7 @@ import type { DeviceSeats, SeatFrame } from "../session/DeviceSeats.js";
 import { composeDeviceTick } from "../session/DeviceTick.js";
 import { sharedScreenSpan } from "../session/SharedScreenCamera.js";
 import type { SharedScreenSpan } from "../shared/SharedScreenSpan.js";
-import { occupiedVehicle } from "../traffic/VehicleSeats.js";
+import { vehicleSeatState } from "../traffic/VehicleSeats.js";
 import type { IClientTransport } from "../transport/Transport.js";
 import {
   firstPersonAim,
@@ -229,9 +229,10 @@ export class PlayScene implements GameScene {
     // own input sets, and every seat's command shares the sequence.
     const seats = gc.session.seats;
     const host = seats.host;
-    const vehicle = occupiedVehicle(gc.stateView.playerEntity, gc.stateView.entities);
+    const { playerEntity, entities } = gc.stateView;
+    const { occupied, vehicle, ridingTrain } = vehicleSeatState(playerEntity, entities);
     const boarded = host.composer.board(
-      vehicle,
+      occupied,
       gc.actions.isHeld("vehicle_lights"),
       gc.actions.isHeld("vehicle_style"),
     );
@@ -240,12 +241,12 @@ export class PlayScene implements GameScene {
       gc.touchHold?.reset();
       gc.touchButtons.reset();
     }
-    Object.assign(gc.touchButtons, seatButtons(vehicle, gc.stateView.playerEntity));
+    Object.assign(gc.touchButtons, seatButtons(vehicle, playerEntity));
     const doorBusy = isTransitionBusy(gc);
     const held = !!gc.storagePaused || doorBusy;
     const inputLocked = held || !!gc.inputBlocked;
     const excavatorMovement = inputLocked ? undefined : gc.excavatorMovement;
-    const hostLocked = inputLocked || !!excavatorMovement;
+    const hostLocked = inputLocked || !!excavatorMovement || ridingTrain;
     gc.touchButtons.enabled = !hostLocked;
     if (hostLocked) gc.touchButtons.reset();
     gc.touchJoystick.enabled = (gc.touchMovement ?? "joystick") === "joystick" && !hostLocked;
@@ -255,7 +256,7 @@ export class PlayScene implements GameScene {
     }
     this.detectHit(gc);
     const steering = gc.carDriving === "steering";
-    const firstPerson = firstPersonTick(gc, dt, vehicle);
+    const firstPerson = firstPersonTick(gc, dt, occupied);
     const manual = firstPersonMovement(
       gc,
       firstPerson,
@@ -267,12 +268,10 @@ export class PlayScene implements GameScene {
     );
     let steered =
       !hostLocked && gc.touchMovement === "tap" && gc.tapMovement
-        ? gc.tapMovement.sample(gc.stateView.playerEntity.position, manual, dt, vehicle ? 24 : 0)
+        ? gc.tapMovement.sample(playerEntity.position, manual, dt, vehicle ? 24 : 0)
         : manual;
     if (!hostLocked && gc.touchMovement === "hold")
-      steered =
-        gc.touchHold?.sample(gc.stateView.playerEntity.position, manual, vehicle ? 24 : 0) ??
-        manual;
+      steered = gc.touchHold?.sample(playerEntity.position, manual, vehicle ? 24 : 0) ?? manual;
     const seq = nextInputSequence(gc.transport);
     const frames: SeatFrame[] = [
       {
@@ -283,7 +282,7 @@ export class PlayScene implements GameScene {
           locked: hostLocked,
           steering,
           joystick: (gc.touchMovement ?? "joystick") === "joystick",
-          facing: gc.stateView.playerEntity.sprite?.direction,
+          facing: playerEntity.sprite?.direction,
           look: firstPersonAim(gc, firstPerson),
         },
       },
@@ -293,23 +292,19 @@ export class PlayScene implements GameScene {
     const tick = composeDeviceTick(frames, seq, dt, excavatorMovement);
     for (const message of tick.before) gc.transport.send(message);
     if (inputLocked) gc.audioManager.stopHorns();
-    gc.audioManager.updateSirens(
-      gc.stateView.entities,
-      gc.stateView.playerEntity.position,
-      !inputLocked,
-    );
+    gc.audioManager.updateSirens(entities, playerEntity.position, !inputLocked);
     gc.audioManager.updateCarEngine(
       vehicle,
       !inputLocked && !gc.debugPanel.paused && !document.hidden,
     );
     gc.audioManager.updateTrains(
-      gc.stateView.entities,
-      gc.stateView.playerEntity.position,
+      entities,
+      playerEntity.position,
       !inputLocked && !gc.debugPanel.paused,
     );
     gc.audioManager.updateCreatureCalls(
-      gc.stateView.entities,
-      gc.stateView.playerEntity.position,
+      entities,
+      playerEntity.position,
       !inputLocked && !gc.debugPanel.paused && !document.hidden,
       gc.stateView.sky?.now?.time,
     );

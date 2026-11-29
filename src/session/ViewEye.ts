@@ -10,7 +10,7 @@ import {
   type FirstPersonEye,
   type FirstPersonLook,
 } from "../rendering/firstperson/FirstPersonCamera.js";
-import { occupiedVehicle } from "../traffic/VehicleSeats.js";
+import { occupiedSeat } from "../traffic/VehicleSeats.js";
 
 const EYE_FRACTION = 0.85;
 const CHASE_DISTANCE = 96;
@@ -46,7 +46,7 @@ export function seatFocus(
   entities: readonly Entity[],
   alpha: number,
 ): { x: number; y: number; z: number } {
-  return displayed(occupiedVehicle(body, entities) ?? body, alpha);
+  return displayed(occupiedSeat(body, entities) ?? body, alpha);
 }
 
 /**
@@ -62,7 +62,7 @@ export function seatEye(
   alpha: number,
   behind = false,
 ): ViewEye {
-  const vehicle = occupiedVehicle(body, entities);
+  const vehicle = occupiedSeat(body, entities);
   if (vehicle) {
     const target = displayed(vehicle, alpha);
     target.z += (vehicle.collider?.physicalHeight ?? 24) * 0.6;

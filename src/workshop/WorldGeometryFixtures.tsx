@@ -294,8 +294,8 @@ export function GeometryIntro({ fixture }: { fixture: string }) {
         D-pad down rights an overturned car or works stopped equipment (dump bed, tow, ramp).
         {fixture === "car-dynamics" &&
           " Main lane: bridge ascent/descent. South: jump ramp. North: narrow tipping ledge and overlapping cars. Ramp and roof starts let you jump in place to inspect shadows and landing dust. "}
-        At a station bench, E / Interact calls the train; nearby vehicle roofs give a higher jump.
-        Bed, tow and transport starts set up each machine.
+        Use Interact at the bench to call the train. Walk to a stopped carriage to board. Bed, tow
+        and transport starts set up each machine.
       </p>
     </>
   );

@@ -1,19 +1,46 @@
 import { isBoat } from "../boats/Boat.js";
 import { getEntityAABB } from "../entities/collision.js";
 import type { Entity } from "../entities/Entity.js";
+import type { Prop } from "../entities/Prop.js";
 import { rotateBodyVector } from "../physics/BodyRotation.js";
+import { isTrain } from "../railway/Train.js";
 import { isVehicle, vehicleBodySize } from "./Vehicle.js";
 
-/** Boats/rail controls are deferred; every land model has the same basic seat. */
+/** Every road vehicle has the same basic driver seat. */
 export function isDrivable(entity: Entity): boolean {
   return isVehicle(entity) && !isBoat(entity);
 }
-export function occupiedVehicle(player: Entity, entities: readonly Entity[]): Entity | undefined {
+
+/** A service carriage carries passengers while its route continues to drive it. */
+export function isBoardableTrain(entity: Entity | undefined): boolean {
+  return entity?.physicsGroupId !== undefined && isTrain(entity);
+}
+
+export function hasInsideSeat(entity: Entity): boolean {
+  return isDrivable(entity) || isBoardableTrain(entity);
+}
+
+export function occupiedSeat(player: Entity, entities: readonly Entity[]): Entity | undefined {
   return player.parentId === undefined
     ? undefined
-    : entities.find((e) => e.id === player.parentId && isDrivable(e));
+    : entities.find((e) => e.id === player.parentId && hasInsideSeat(e));
 }
-export function boardingDistance(player: Entity, vehicle: Entity): number {
+
+export function occupiedVehicle(player: Entity, entities: readonly Entity[]): Entity | undefined {
+  const seat = occupiedSeat(player, entities);
+  return seat && isDrivable(seat) ? seat : undefined;
+}
+
+export function vehicleSeatState(player: Entity | undefined, entities: readonly Entity[]) {
+  const occupied = player && occupiedSeat(player, entities);
+  const ridingTrain = isBoardableTrain(occupied);
+  return { occupied, vehicle: ridingTrain ? undefined : occupied, ridingTrain };
+}
+
+export function boardingDistance(
+  player: Entity,
+  vehicle: Pick<Entity | Prop, "position" | "collider">,
+): number {
   if (!vehicle.collider) return Infinity;
   const b = getEntityAABB(vehicle.position, vehicle.collider);
   return Math.hypot(

@@ -13,7 +13,7 @@ import { regionPoint } from "../input/ViewRect.js";
 import { PlayScene } from "../scenes/PlayScene.js";
 import type { View } from "../session/View.js";
 import type { CarDrivingStyle } from "../traffic/CarControls.js";
-import { occupiedVehicle } from "../traffic/VehicleSeats.js";
+import { isBoardableTrain, occupiedSeat } from "../traffic/VehicleSeats.js";
 import type { IClientTransport } from "../transport/Transport.js";
 import type { RemoteStateView } from "./ClientStateView.js";
 import type { FirstPersonControl } from "./FirstPersonControl.js";
@@ -251,7 +251,8 @@ export class PlayInputController {
     )
       return;
     const { stateView } = this.host;
-    const vehicle = occupiedVehicle(stateView.playerEntity, stateView.entities);
+    const vehicle = occupiedSeat(stateView.playerEntity, stateView.entities);
+    if (isBoardableTrain(vehicle)) return;
     const eligible =
       !vehicle &&
       stateView.entities.some((e) =>

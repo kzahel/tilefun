@@ -10,6 +10,7 @@ import { decodeServerMessage, encodeServerMessage } from "../shared/binaryCodec.
 import { applyEntityDelta, diffEntitySnapshots } from "../shared/entityDelta.js";
 import { required } from "../shared/required.js";
 import { deserializeEntity, serializeEntity } from "../shared/serialization.js";
+import { vehicleChoice } from "../ui/PlacePrompts.js";
 import { createTrain, createTrainCarriages, TRAIN_CARRIAGES } from "./Train.js";
 
 const idle = { dx: 0, dy: 0, jump: false, sprinting: false };
@@ -164,6 +165,78 @@ it("recalls the generated station service, travels, persists and rejects an occu
     s.realm.entityManager.remove(car.id, true);
     await s.reload();
     expect(required(s.realm.railways).services.size).toBe(0);
+  } finally {
+    await s.close();
+  }
+}, 30000);
+
+it("boards stopped carriages, keeps service motion with passengers, and restores the inside seat", async () => {
+  const recipe = cityTrainRecipe();
+  recipe.guest = createPlayer(recipe.player.position.wx, recipe.player.position.wy);
+  const s = await ScenarioSession.create(recipe);
+  try {
+    const service = required(
+      [...required(s.realm.railways).services.values()].find((train) =>
+        train.cars.some(
+          (car) =>
+            Math.hypot(
+              car.position.wx - recipe.player.position.wx,
+              car.position.wy - recipe.player.position.wy,
+            ) < 160,
+        ),
+      ),
+    );
+    const car = required(service.cars[0]);
+    const board = { kind: "enter-vehicle", entityId: car.id } as const;
+    const p = s.player.player;
+    teleportBody(p, { wx: car.position.wx, wy: car.position.wy - 90, wz: 0 });
+    await expect(s.command(board)).rejects.toThrow("Stand beside");
+    const beside = { wx: car.position.wx, wy: car.position.wy - 30, wz: 0 };
+    teleportBody(p, beside);
+    await s.step(idle);
+    const choice = () =>
+      vehicleChoice(
+        {
+          playerEntity: s.player.player,
+          entities: s.realm.entityManager.entities,
+          props: s.realm.propManager.props,
+          editorEnabled: s.player.editorEnabled,
+          interior: null,
+          serverPlayerPosition: s.player.player.position,
+        },
+        true,
+      );
+    expect(choice()).toMatchObject({
+      label: "Board train",
+      request: { type: "enter-vehicle", entityId: car.id },
+    });
+    const boardingSpot = { ...p.position, wz: p.wz ?? 0 };
+    await s.command(board);
+    expect(choice()).toMatchObject({ label: "Get out", inside: true, equipment: null });
+    expect(p.collider).toBeNull();
+    const guest = required(s.guest);
+    teleportBody(guest.player, beside);
+    await s.command({ ...board, seat: 1 });
+    expect(guest.player.parentId).toBe(car.id);
+    const x = car.position.wx;
+    service.record.dwell = 0;
+    const walk = { ...idle, dx: -1, dy: -1, jump: true };
+    for (let i = 0; i < 45; i++) await s.step(walk);
+    expect(car.position.wx).toBeGreaterThan(x + 15);
+    expect(p.position).toEqual(car.position);
+    expect(guest.player.position).toEqual(car.position);
+    expect(s.player.gameplaySession.lastSafePosition).toEqual(boardingSpot);
+    await s.command({ kind: "exit-vehicle", seat: 1 });
+    expect(guest.player.collider).toBeTruthy();
+    await expect(s.command({ ...board, seat: 1 })).rejects.toThrow("Wait for the vehicle to stop");
+    const identity = car.proceduralId;
+    await s.reload();
+    const restored = required(s.realm.vehicles.get(s.player));
+    expect(restored.proceduralId).toEqual(identity);
+    expect(s.player.player.parentId).toBe(restored.id);
+    await s.command({ kind: "exit-vehicle" });
+    expect(s.player.player.parentId).toBeUndefined();
+    expect(s.player.player.collider).toBeTruthy();
   } finally {
     await s.close();
   }

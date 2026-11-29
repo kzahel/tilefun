@@ -1,5 +1,12 @@
 # Generated railways and retained train assets
 
+In Play, stand beside a stopped carriage and choose **Board train** with a tap,
+your Interact key, or controller Y. Co-op players can board the same carriage.
+Passengers ride inside while the service follows its route and normal station
+stops. **Get out** finds a clear spot beside the carriage when possible. Saving
+and reopening restores the inside seat when the saved carriage is available.
+World Geometry uses the game's prompt and seat logic.
+
 [228](../tactical/228-rail-network-loops-and-junctions.md) is the parent plan for
 a wider network, city loops past the speedway, switchable junctions and track
 variety. Phase 1 links every admissible east-neighbour town pair (previously only
@@ -38,8 +45,8 @@ motion and explicit relocation clears it. Frame `0x13` carries this replay state
 reload co-op endpoints together.
 
 
-Status: regional network (228 phase 1) delivered for play review on top of the 218 services, recall and roof riding; inside driving/manual whistle remain deferred.
-Updated: 2026-11-07.
+Status: regional network (228 phase 1), station recall, roof riding and inside passenger boarding are available. Manual driving and whistles remain deferred.
+Updated: 2026-11-29.
 
 [218](../tactical/218-traffic-and-rail-gameplay-recovery.md) restores up to four
 active generated services using approved native train banks. Each carriage is a
@@ -139,13 +146,8 @@ including co-op with someone already aboard.
 
 ## Player driving
 
-Current state: players cannot occupy trains (`occupiedVehicle` returns only
-`vehicle-v1:` entities since `8f405aaf`), and
-[226](../tactical/226-player-views-and-local-split-screen.md) slice 2 deleted the
-unreachable client train-driving input (half-screen tap latch and hold, the
-Whistle label, train exceptions in steering/reverse). Reinstating inside driving
-needs that input back on the shared per-seat composition. The record below is
-the 087 delivery.
+The shared-physics migration retired manual driving. [226](../tactical/226-player-views-and-local-split-screen.md)
+slice 2 removed its client input. The record below describes the 087 delivery.
 
 In **Hold to move**, hold the left/right screen half to travel and lift to stop.
 The newest held world finger chooses the side; [touch movement](touch-movement.md)

@@ -21,9 +21,15 @@ import {
 } from "../traffic/EmergencyVehicle.js";
 import { endShoppingVisit } from "../traffic/ShoppingVisits.js";
 import { boardingHeightLimit } from "../traffic/Transporter.js";
-import { isVehicle, isVehicleOverturned } from "../traffic/Vehicle.js";
+import { isVehicleOverturned } from "../traffic/Vehicle.js";
 import { vehiclePerformance } from "../traffic/VehiclePerformance.js";
-import { boardingDistance, isDrivable, vehicleVerticalDistance } from "../traffic/VehicleSeats.js";
+import {
+  boardingDistance,
+  hasInsideSeat,
+  isBoardableTrain,
+  isDrivable,
+  vehicleVerticalDistance,
+} from "../traffic/VehicleSeats.js";
 import { CollisionFlag } from "../world/TileRegistry.js";
 import { HORN_STARTLE_COOLDOWN, HORN_STARTLE_RADIUS, reactToHorn } from "./HornReaction.js";
 import type { PlayerSession } from "./PlayerSession.js";
@@ -32,12 +38,12 @@ import { safeArrival } from "./SafeArrival.js";
 
 /** Inside seats use ordinary replicated parenting/mount identity. Roof riders are independent. */
 export class VehicleControl {
-  private drivers = new Map<
+  private occupants = new Map<
     number,
     {
       session: PlayerSession;
       vehicle: Entity;
-      /** Where the driver stood before boarding: the guaranteed way back out. */
+      /** Where the player stood before boarding: the guaranteed way back out. */
       boarded?: ExitPlacement;
       lastHorn?: number;
       lastHornEvent?: number;
@@ -48,8 +54,8 @@ export class VehicleControl {
   constructor(readonly realm: Realm) {}
   private horns: VehicleHornMessage[] = [];
   honk(session: PlayerSession, active = true): void {
-    const driver = this.drivers.get(session.player.id);
-    if (!driver || typeof active !== "boolean") return;
+    const driver = this.occupants.get(session.player.id);
+    if (!driver || !isDrivable(driver.vehicle) || typeof active !== "boolean") return;
     if (active && (session.editorEnabled || session.transitioning || session.retired)) return;
     const now = this.realm.worldAPI.time;
     if (active) driver.lastHorn = now;
@@ -82,9 +88,10 @@ export class VehicleControl {
     return horns;
   }
   get(session: PlayerSession): Entity | undefined {
-    return this.drivers.get(session.player?.id)?.vehicle;
+    return this.occupants.get(session.player?.id)?.vehicle;
   }
   available(id: number): boolean {
+    if (isBoardableTrain(this.realm.entityManager.byId.get(id))) return true;
     const state = this.realm.vehicleRegistry?.states.get(id);
     return !!state && isDrivable(state.entity) && state.driverId === undefined;
   }
@@ -107,30 +114,28 @@ export class VehicleControl {
     const r = this.realm,
       vehicle = r.entityManager.byId.get(id);
     const car = r.vehicleRegistry?.states.get(id);
-    if (!vehicle || !isDrivable(vehicle) || !vehicle.collider || !car)
+    const train = isBoardableTrain(vehicle);
+    if (!vehicle?.collider || !(train || (car && isDrivable(vehicle))))
       throw Error("Vehicle unavailable.");
-    if (car.driverId !== undefined) throw Error("Someone is already driving.");
+    if (car?.driverId !== undefined) throw Error("Someone is already driving.");
     if (r.quests.blocksDriving(vehicle)) throw Error("This car needs a tow.");
     if (vehicle.towedBy !== undefined || vehicle.transportedBy !== undefined)
       throw Error("Release this car from its truck first.");
-    if (
-      !restore &&
-      (session.editorEnabled ||
-        session.transitioning ||
-        session.retired ||
-        session.gameplaySession.mountId !== null ||
-        boardingDistance(session.player, vehicle) > 32 ||
-        Math.abs((session.player.wz ?? 0) - (vehicle.wz ?? 0)) >
-          boardingHeightLimit(vehicle, r.entityManager.entities))
-    )
-      throw Error("Stand beside the vehicle to enter.");
-    if (!restore && Math.hypot(vehicle.velocity?.vx ?? 0, vehicle.velocity?.vy ?? 0) > 3)
-      throw Error("Wait for the vehicle to stop.");
+    if (!restore) this.checkBoarding(session, vehicle);
     if (r.saveManager?.pressured) throw Error("Saving is delayed. Please try again shortly.");
-    if (r.vehicleRegistry) endShoppingVisit(r.vehicleRegistry, car);
-    r.vehicleRegistry?.takeControl(car, session.player.id);
+    if (car && r.vehicleRegistry) {
+      endShoppingVisit(r.vehicleRegistry, car);
+      r.vehicleRegistry.takeControl(car, session.player.id);
+    }
     const p = session.player;
-    const boarded = restore ? undefined : { position: { ...p.position }, wz: p.wz ?? 0 };
+    const safe = restore
+      ? session.gameplaySession.lastSafePosition
+      : { ...p.position, wz: p.wz ?? 0 };
+    const boarded =
+      (!restore || train) && safe
+        ? { position: { wx: safe.wx, wy: safe.wy }, wz: safe.wz ?? 0 }
+        : undefined;
+    if (train && safe) session.gameplaySession.lastSafePosition = safe;
     p.parentId = id;
     p.localOffsetX = p.localOffsetY = 0;
     p.jumpZ = 0;
@@ -142,10 +147,27 @@ export class VehicleControl {
     session.lastProcessedInputSeq = session.inputQueue.at(-1)?.seq ?? session.lastProcessedInputSeq;
     session.inputQueue = [];
     session.controls.reset(session.lastProcessedInputSeq);
-    this.drivers.set(p.id, { session, vehicle, ...(boarded ? { boarded } : {}) });
+    this.occupants.set(p.id, { session, vehicle, ...(boarded ? { boarded } : {}) });
     this.sync();
     r.savePlayerData(session);
   }
+
+  private checkBoarding(session: PlayerSession, vehicle: Entity): void {
+    const p = session.player;
+    if (
+      session.editorEnabled ||
+      session.transitioning ||
+      session.retired ||
+      session.gameplaySession.mountId !== null ||
+      boardingDistance(p, vehicle) > 32 ||
+      Math.abs((p.wz ?? 0) - (vehicle.wz ?? 0)) >
+        boardingHeightLimit(vehicle, this.realm.entityManager.entities)
+    )
+      throw Error("Stand beside the vehicle to enter.");
+    if (Math.hypot(vehicle.velocity?.vx ?? 0, vehicle.velocity?.vy ?? 0) > 3)
+      throw Error("Wait for the vehicle to stop.");
+  }
+
   recover(session: PlayerSession, id: number) {
     const car = this.realm.vehicleRegistry?.states.get(id),
       vehicle = car?.entity;
@@ -188,8 +210,10 @@ export class VehicleControl {
   stop(session: PlayerSession): void {
     const vehicle = this.get(session);
     if (!vehicle) return;
-    vehicle.motionIntent = { vx: 0, vy: 0 };
-    if (vehicle.sprite) vehicle.sprite.moving = false;
+    if (isDrivable(vehicle)) {
+      vehicle.motionIntent = { vx: 0, vy: 0 };
+      if (vehicle.sprite) vehicle.sprite.moving = false;
+    }
     session.inputQueue = [];
     session.controls.reset(session.lastProcessedInputSeq);
   }
@@ -202,7 +226,7 @@ export class VehicleControl {
     // return the player to where they boarded, or (after a reload into the
     // seat) onto the roof regardless.
     const placement = this.exitPlacement(session.player, vehicle) ??
-      this.drivers.get(session.player.id)?.boarded ?? {
+      this.occupants.get(session.player.id)?.boarded ?? {
         position: { ...vehicle.position },
         wz: (vehicle.wz ?? 0) + (vehicle.collider?.physicalHeight ?? 0),
       };
@@ -220,12 +244,12 @@ export class VehicleControl {
     session.lastProcessedInputSeq = session.inputQueue.at(-1)?.seq ?? session.lastProcessedInputSeq;
     session.inputQueue = [];
     session.controls.reset(session.lastProcessedInputSeq);
-    this.drivers.delete(p.id);
+    this.occupants.delete(p.id);
     this.realm.entityManager.spatialHash.update(p);
     this.realm.savePlayerData(session);
   }
   sync(): void {
-    for (const { session, vehicle, lastHorn, honking } of [...this.drivers.values()]) {
+    for (const { session, vehicle, lastHorn, honking } of [...this.occupants.values()]) {
       if (!this.realm.entityManager.byId.has(vehicle.id)) {
         this.exit(session);
         continue;
@@ -277,7 +301,7 @@ export class VehicleControl {
     };
     const level = ground(LEVEL_EXIT_GAPS, true);
     if (level) return level;
-    if (isVehicle(vehicle)) {
+    if (hasInsideSeat(vehicle)) {
       const roof = this.clearSpot(
         collider,
         blockers,

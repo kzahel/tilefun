@@ -6,7 +6,7 @@ import type { ClientMessage } from "../shared/protocol.js";
 import type { RequestMessage, RequestResponse } from "../shared/requests.js";
 import type { SharedScreenSpan } from "../shared/SharedScreenSpan.js";
 import { isForklift } from "../traffic/Forklift.js";
-import { occupiedVehicle } from "../traffic/VehicleSeats.js";
+import { vehicleSeatState } from "../traffic/VehicleSeats.js";
 import { ClientSeat } from "./ClientSeat.js";
 import { IdleFollow } from "./IdleFollow.js";
 
@@ -146,14 +146,14 @@ export class DeviceSeats {
       .map((seat) => {
         const id = world.seats.entities.get(seat.seat);
         const body = world.serverEntities.find((e) => e.id === id);
-        const vehicle = body && occupiedVehicle(body, world.serverEntities);
+        const { occupied, vehicle, ridingTrain } = vehicleSeatState(body, world.serverEntities);
         const input = seat.input;
         seat.composer.board(
-          vehicle,
+          occupied,
           input?.held("vehicle_lights") ?? false,
           input?.held("vehicle_style") ?? false,
         );
-        const sample = input?.sample(locked, vehicle) ?? neutralSample();
+        const sample = input?.sample(locked || ridingTrain, vehicle) ?? neutralSample();
         const steering = input?.steering ?? false;
         const facing = body?.sprite?.direction;
         const workingForks =
@@ -163,7 +163,7 @@ export class DeviceSeats {
           sample: workingForks ? neutralSample() : sample,
           situation: {
             vehicle,
-            locked: locked || !!workingForks,
+            locked: locked || ridingTrain || !!workingForks,
             steering,
             joystick: false,
             facing,

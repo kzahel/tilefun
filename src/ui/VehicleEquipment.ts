@@ -1,4 +1,3 @@
-import { isBoat } from "../boats/Boat.js";
 import type { ClientStateView } from "../client/ClientStateView.js";
 import type { Entity } from "../entities/Entity.js";
 import { hasDumpBed } from "../traffic/DumpBed.js";
@@ -9,8 +8,10 @@ import { isVehicleOverturned } from "../traffic/Vehicle.js";
 import { EQUIPMENT_LABELS, type EquipmentAction } from "../traffic/VehicleEquipment.js";
 import {
   boardingDistance,
+  hasInsideSeat,
+  isBoardableTrain,
   isDrivable,
-  occupiedVehicle,
+  occupiedSeat,
   vehicleVerticalDistance,
 } from "../traffic/VehicleSeats.js";
 
@@ -39,15 +40,16 @@ function nearest(
 
 /** The nearest stopped, upright, empty vehicle the player can get into. Cars held
  * by a tow truck or transporter stay closed; a car on a deck is reached from the ground. */
-export function driveCandidate(
+export function boardingCandidate(
   player: Entity,
   entities: readonly Entity[],
   unavailable?: (vehicle: Entity) => boolean,
 ): Entity | undefined {
+  if (player.parentId !== undefined) return undefined;
   return entities
     .filter(
       (e) =>
-        isDrivable(e) &&
+        hasInsideSeat(e) &&
         !isVehicleOverturned(e) &&
         (e.towedBy ?? e.transportedBy) === undefined &&
         Math.hypot(e.velocity?.vx ?? 0, e.velocity?.vy ?? 0) <= 3 &&
@@ -55,7 +57,7 @@ export function driveCandidate(
         boardingDistance(player, e) <= 32 &&
         Math.abs((e.wz ?? 0) - (player.wz ?? 0)) <= boardingHeightLimit(e, entities) &&
         !unavailable?.(e) &&
-        !entities.some((other) => other.parentId === e.id),
+        (isBoardableTrain(e) || !entities.some((other) => other.parentId === e.id)),
     )
     .sort((a, b) => boardingDistance(player, a) - boardingDistance(player, b) || a.id - b.id)[0];
 }
@@ -79,12 +81,11 @@ export function equipmentPrompt(
 ): { request: EquipmentRequest; label: string } | null {
   const player = view.playerEntity,
     entities = view.entities,
-    current = occupiedVehicle(player, entities);
-  if (!allowed || view.editorEnabled) return null;
+    current = occupiedSeat(player, entities);
+  if (!allowed || view.editorEnabled || isBoardableTrain(current)) return null;
   const recovery =
-    current ??
-    nearest(player, entities, (e) => isDrivable(e) && !isBoat(e) && isVehicleOverturned(e), 16);
-  if (recovery && !isBoat(recovery) && isVehicleOverturned(recovery))
+    current ?? nearest(player, entities, (e) => isDrivable(e) && isVehicleOverturned(e), 16);
+  if (recovery && isVehicleOverturned(recovery))
     return { request: { type: "recover-vehicle", entityId: recovery.id }, label: "Right car" };
   const truck = current
     ? current

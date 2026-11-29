@@ -9,6 +9,7 @@ import type { MotionIntent, SharedScreenGroup } from "../physics/PhysicsState.js
 import { playerMotionIntent, vehicleMotionIntent } from "../physics/PlayerControls.js";
 import type { Movement } from "../shared/Movement.js";
 import { vehicleLinks } from "../traffic/VehicleLinks.js";
+import { isBoardableTrain } from "../traffic/VehicleSeats.js";
 import { isWildlife } from "../wildlife/WildlifeKinds.js";
 import { CollisionFlag } from "../world/TileRegistry.js";
 import type { World } from "../world/World.js";
@@ -162,7 +163,7 @@ export class RealmPhysics {
       const controlled = vehicle ?? mount ?? session.player;
       shared.get(session.connectionId)?.ids.push(controlled.id);
       const movement = controls.get(session.player.id);
-      if (!movement) continue;
+      if (!movement || isBoardableTrain(controlled)) continue;
       intents.set(controlled.id, {
         ...(vehicle ? vehicleMotionIntent(vehicle, movement) : playerMotionIntent(movement)),
         controlUntil: (this.scene?.physicsTick ?? 0) + (controlTicks.get(session.player.id) ?? 0),
@@ -189,6 +190,7 @@ export class RealmPhysics {
     );
     for (const session of activeSessions) {
       const p = session.player;
+      if (isBoardableTrain(this.realm.vehicles.get(session))) continue;
       updateLastSafePosition(session, onWater);
       const supportId = scene.bodyState(p.id)?.supportId;
       const support = this.realm.entityManager.byId.get(supportId ?? -1);

@@ -17,7 +17,7 @@ import {
 } from "../../traffic/EmergencyVehicle.js";
 import { roofSupport } from "../../traffic/RoofSupport.js";
 import { isVehicle } from "../../traffic/Vehicle.js";
-import { isDrivable } from "../../traffic/VehicleSeats.js";
+import { hasInsideSeat } from "../../traffic/VehicleSeats.js";
 import { faunaProfile } from "../../wildlife/Fauna.js";
 import { forageType, isCarryable, sourceType } from "../../wildlife/ForageResources.js";
 import { isRoadkill, ROADKILL_FADE_SECONDS, ROADKILL_SCALE_Y } from "../../wildlife/Roadkill.js";
@@ -186,7 +186,7 @@ function firstById(entities: readonly Entity[], match: (e: Entity) => unknown) {
 
 function indexEntities({ entities, depth }: EntityStage): EntityIndex {
   return {
-    insideParents: new Set(entities.filter((e) => isDrivable(e) && !isBoat(e)).map((e) => e.id)),
+    insideParents: new Set(entities.filter(hasInsideSeat).map((e) => e.id)),
     roofs: firstById(depth.movingRoofs, () => true),
     boats: firstById(entities, isBoat),
     fauna: firstById(entities, (p) => faunaProfile(p.type)),
