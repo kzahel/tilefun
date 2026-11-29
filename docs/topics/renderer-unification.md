@@ -148,8 +148,8 @@ keeps the chase camera, and a headset keeps the wearer's own eyes.
   to 0.9 rad a second; running at or away from it does not, and a seat that
   turned the camera itself is left alone for 1.5 s.
 - **Aim and overlays.** The player aims where it faces, as top-down, so there is
-  no crosshair or first-person hand. World quest markers are not drawn, as in
-  first person.
+  no crosshair or first-person hand. Quest marks, paint and effects stand in
+  the 3D scene as for every camera; edge marks are placed through its eye.
 
 Rooms have no ceiling, so the camera looks in over wall tops it clears and is
 pulled in by the ones it does not. Camera collision does not consider furniture,
@@ -814,8 +814,9 @@ changed by this investigation.
   page's frame, holds 90 Hz is not measured.
 - Edges in the headset (252): the shared context has no multisampling, so the
   eyes show hard edges. Turning it on changes the fixed view's context as well.
-- A HUD inside a session (252, 230): prompts, gems, markers and chat are HTML or
-  the 2D overlay canvas, and a session shows neither.
+- A HUD inside a session (252, 230): prompts, gems, quest edge marks and chip,
+  and chat are HTML or the 2D overlay canvas, and a session shows neither.
+  Quest marks, paint and effects in the world are in the scene and show.
 - The page atlas inside a session (252): on the Quest 3 a framebuffer copy of
   the atlas misses pages written since the session began; it grows by drawing
   there. The cause was not found, and other copies of that kind inside a session

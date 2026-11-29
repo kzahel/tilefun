@@ -110,7 +110,9 @@ a spotted owl's crown and a glowing pet's collar and fireflies are also in the
 play's burst state, `FirstPersonQuestEffects` draws them). Steam, water and
 sand are lit by the scene; stars, sparks, rings and glows shine by themselves,
 drawn after the night tint, and nearer things hide both. The dirt load rides
-in the dump truck's bed as a world item (`collectWorldQuestHeld`).
+in the dump truck's bed as a world item (`collectWorldQuestHeld`). The screen
+overlay (`QuestPlay.draw`) keeps only edge marks and the tracker chip;
+`scenes/questOverlay.test.ts` guards that.
 
 Carried, handed, standing and ground-placed quest items — including apples,
 flowers, branches, lamps, campfires, dig marks, pulsing pickup rings and picnic
@@ -289,7 +291,7 @@ front path. If both sides of the path are occupied, the gardener waits beside it
 
 The planner picks an open grass spot with a clear approach and gives nearby
 furniture and quest locations four tiles of room. The tree is drawn with the
-other quest objects in top-down play and has no collider.
+other quest objects in every camera and has no collider.
 
 ## Light the lanterns
 
@@ -1667,15 +1669,11 @@ have two people with different quests.
 - **People can be pushed.** A player walking into a waiting neighbour moves
   them, and they walk back only after their wait (up to 30 seconds). A pushed
   neighbour's prompt can be the nearest one. This is true of every quest.
-- **The blanket is drawn over the scene**, like the other marks: it covers a
-  player who walks across it, and first person and headset views do not show it.
 - **The picnic gives the same five gems** as a high five.
 
 - **Helping someone who fell down** was asked for and is not built: people have
   no lying or sitting pose, so a fallen neighbour cannot be shown. The high
   five is the one-press quest in its place.
-- **Things on the ground are drawn over the scene**, like the other marks: not
-  in first person or a headset, and a tree or a player does not hide them.
 - **Things can lie on a park's paved path or court**; nothing checks the ground
   under them beyond prop walls.
 - **Easy quests give the same five gems** as the long errands.
@@ -1686,45 +1684,15 @@ have two people with different quests.
 
 - **Owner and child play review** of the whole loop, including the spoken lines
   on the child's device. Speech is English only.
-- **World marks and mailbox flags** appear in top-down views through the fixed
-  camera's projection. First-person and headset views draw the chip and prompts.
-- **Campfire** uses the same top-down projection for its sticks and fire circle.
-  Physical controller, touch and audible speech, chimes and crackle await
-  hands-on review.
-- **Buried treasure** uses the top-down quest overlay for its X marks, holes
-  and chest. First-person and headset views show the chip and prompt. Physical
-  controller, touch and audible feedback await hands-on review.
-- **Ball on the water** uses the top-down overlay for the ball and edge mark.
-  Physical controller, touch and audible feedback await hands-on review.
-- **The right flower** uses the top-down overlay for flowers, rings, wobble
-  and pot. First-person and headset views show the chip and prompt. Physical
-  controller, touch, audible feedback and child play review remain open.
-- **Hens are out** draws the hen and gate marks in top-down play. Physical
-  controller, touch, audible feedback and child play review remain open.
-- **Sort the pallet** draws the square and world marks in top-down play.
-  The chip remains visible in first person and headsets. Physical controller,
-  touch and audible feedback still await hands-on play.
-- **Smoke!** draws the bin, smoke, spray and bystander hearts in top-down
-  play. The chip and action prompt also use the existing first-person UI.
-  Physical controller, touch, audible feedback and owner play review remain
-  open.
-- **Tow it home** uses top-down world marks and steam. The chip and driving
-  prompt also use the existing first-person UI. Physical controller, touch,
-  audible feedback and child play review remain open.
-- **Fill the hole** draws its pile, load and patch in top-down play. First
-  person and headsets have the chip and prompts. Physical controller, audible
-  feedback and child play review remain open.
-- **One lap** draws its crossings, edge arrow and finish flag in top-down
-  play. First person and headsets have the chip and prompts. Physical
-  controller and touch play, audible feedback and child play review remain open.
-- **Big jump** draws its arch, apex stars and saved flag in the top-down
-  view. First person and headsets have the chip and prompts. Physical
-  controller and touch driving, audible feedback and child play review
-  remain open.
-- **School bus run** shows the children's faces on the chip and uses
-  the top-down world marks. Physical controller and touch driving,
-  first-person and headset play, audible feedback and family play review
-  remain open.
+- **Hands-on review of the newer quests.** Campfire, buried treasure, ball on
+  the water, the right flower, hens are out, sort the pallet, Smoke!, tow it
+  home, fill the hole, one lap, big jump and the school bus run show their
+  marks, paint and effects in every camera, but were checked in captures only.
+  Physical controller and touch play, audible feedback (speech, chimes,
+  crackle, spray) and child or family play review remain open; first-person and
+  headset play of the bus run was not tried.
+- **Headsets have no screen overlay**, so they show no edge marks toward what
+  is out of view and no tracker chip; world marks are their only guide.
 - **Mailbox flags stay at their planned locations.** Editing a mailbox out of
   the world leaves its quest stop usable and the flag can still be raised there.
   Earlier development saves apply their posted bits to the new list of stops.
@@ -1735,8 +1703,7 @@ have two people with different quests.
   newer dog coats were authored for a very slow walk, so their feet slide.
 - **Deleting the giver or the dog in Edit** leaves the quest unfinishable.
 - **Some walks are long** (up to about 3,000 world pixels each way in a city).
-- **A carried item is drawn over the scene**, like the other marks: above the
-  player's head in top-down views only, and not hidden by a roof or a tree. The
+- **A carried item floats over the player's head** in every camera; the
   player's own body does not hold it.
 - **The cat climbs down in its sitting pose**, sliding along the trunk; it has
   no climbing clip here. The ladder is a drawn picture, not a prop: nobody

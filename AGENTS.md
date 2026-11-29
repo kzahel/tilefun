@@ -49,6 +49,9 @@ new appearances. Keep explicit sprite choices available. [253](docs/tactical/253
 retirement and qualification. Shared terrain rasters, page atlases, vehicle body
 images and the immutable review raster stay; do not remove them as legacy world
 passes. Update the owning topic when a renderer contract changes.
+Anything at a place in the world (quest marks, paint, effects, items) belongs in
+the 3D scene for every camera, lit or self-lit and hidden by nearer things; the
+2D overlay canvas is for screen-only UI such as edge marks, chips and prompts.
 
 Engine changes must account for affected embedded labs. Read
 [embedded engine labs](docs/topics/embedded-engine-labs.md) before changing shared
