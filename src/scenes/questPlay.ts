@@ -27,19 +27,12 @@ import {
   type DrawPet,
   drawQuestBursts,
   drawQuestMarkers,
-  drawQuestSpreads,
-  drawQuestThings,
   drawQuestTracker,
   PET_ASPECT,
   type QuestBurst,
   TRACKER_WIDTH,
 } from "../ui/QuestMarkerArt.js";
-import {
-  collectQuestMarkers,
-  collectQuestSpreads,
-  collectQuestThings,
-  questTrackers,
-} from "../ui/QuestMarkers.js";
+import { collectQuestMarkers, questTrackers } from "../ui/QuestMarkers.js";
 import { drawOwlRipples } from "../ui/QuestOwlArt.js";
 import { drawQuestTowSteam } from "../ui/QuestTowArt.js";
 import { faunaProfile } from "../wildlife/Fauna.js";
@@ -456,6 +449,13 @@ class QuestPlay {
     return this.thanks?.quest.id;
   }
 
+  wobbleAge(questId: string, now: number): number | undefined {
+    const miss = this.misses.get(questId);
+    if (!miss) return undefined;
+    const age = (now - miss.from) / WOBBLE_SECONDS;
+    return age < 1 ? age : undefined;
+  }
+
   /** One view's quest overlays, drawn inside its region: world markers in a
    * top-down view, and the tracker chip in every view. */
   draw(gc: GameContext, view: View, alpha: number): void {
@@ -476,14 +476,6 @@ class QuestPlay {
       drawQuestDeliverySquares(ctx, view.camera, quests);
       drawQuestTowSteam(ctx, view.camera, quests, stateView.entities, alpha, gc.time.elapsed);
       drawOwlRipples(ctx, view.camera, quests, stateView.entities, gc.time.elapsed, alpha);
-      drawQuestSpreads(ctx, collectQuestSpreads(view.camera, quests));
-      const things = collectQuestThings(view.camera, quests, (id) => {
-        const miss = this.misses.get(id);
-        if (!miss) return undefined;
-        const age = (gc.time.elapsed - miss.from) / WOBBLE_SECONDS;
-        return age < 1 ? age : undefined;
-      });
-      drawQuestThings(ctx, things, gc.time.elapsed);
       drawQuestDirtLoads(ctx, view.camera, quests, stateView.entities, alpha);
       const body =
         view.seat === 0 ? stateView.presentedPlayerEntity : presentedSeatBody(session, view.seat);
@@ -549,6 +541,11 @@ export function updateQuestPlay(gc: GameContext): void {
 /** Quest currently showing its post-completion celebration, if any. */
 export function thankedQuestId(gc: GameContext): string | undefined {
   return plays.get(gc)?.thankedId;
+}
+
+/** Age (0..1) of a match quest's friendly retry wobble, or undefined once settled. */
+export function questWobbleAge(gc: GameContext, questId: string): number | undefined {
+  return plays.get(gc)?.wobbleAge(questId, gc.time.elapsed);
 }
 
 /** A view's quest overlays, inside `drawViewOverlays`' region for it. */

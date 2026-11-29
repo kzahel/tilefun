@@ -6,6 +6,7 @@ import { CHUNK_SIZE_PX, VIEW_BACKDROP_CSS } from "../../config/constants.js";
 import type { Entity } from "../../entities/Entity.js";
 import type { Prop } from "../../entities/Prop.js";
 import type { WorldQuestHeld } from "../../quests/QuestHeld.js";
+import type { WorldQuestSpread, WorldQuestThing } from "../../quests/QuestWorldItems.js";
 import type { Atmosphere } from "../../sky/Atmosphere.js";
 import type { World } from "../../world/World.js";
 import { observerInsideRoom, roomObserver } from "../collectScene.js";
@@ -53,8 +54,8 @@ import {
   texturedMesh,
 } from "./FirstPersonPropMeshes.js";
 import { type PropSurface, surfaceUnder } from "./FirstPersonProps.js";
-import { FirstPersonQuestHeld } from "./FirstPersonQuestHeld.js";
 import { FirstPersonQuestTrails, type QuestTrailSource } from "./FirstPersonQuestTrails.js";
+import { FirstPersonQuestWorld } from "./FirstPersonQuestWorld.js";
 import { FirstPersonRoomScene } from "./FirstPersonRoomScene.js";
 import { BlobShadows, DynamicShadows, plainShadow, SunShadows } from "./FirstPersonShadows.js";
 import {
@@ -124,15 +125,12 @@ export interface FirstPersonFrame {
   readonly underlay?: readonly OverlayDraw[] | undefined;
   /** Play's particles and surface marks for this frame (`EffectQuads`). */
   readonly effects?: readonly EffectItem[] | undefined;
-  /** Outdoor top-down quest trails and the view's position for choosing a route. */
   readonly questTrails?: QuestTrailSource | undefined;
-  /** World-space carried, handed and standing quest items. */
   readonly questHeld?: readonly WorldQuestHeld[] | undefined;
-  /** Presentation time in seconds for animated world-space quest items. */
+  readonly questThings?: readonly WorldQuestThing[] | undefined;
+  readonly questSpreads?: readonly WorldQuestSpread[] | undefined;
   readonly presentationTime?: number | undefined;
-  /** The sky over the view: night's tint, rain and lightning. None is a clear day. */
   readonly atmosphere?: Atmosphere | undefined;
-  /** Headset render: both eyes through head pose from a room placed in the world. */
   readonly headset?: HeadsetFrame | undefined;
 }
 
@@ -253,12 +251,11 @@ export class FirstPersonView {
   );
   private readonly faces = new MergedFaces();
   private readonly questTrails = new FirstPersonQuestTrails(this.groundRoot);
-  private readonly questHeld = new FirstPersonQuestHeld(this.worldRoot);
-  /** The frame's pages as cards ask for them. */
+  private readonly questWorld = new FirstPersonQuestWorld(this.worldRoot, (material) =>
+    this.lit(material, "body"),
+  );
   private readonly cardPages = new RecentPages();
   private readonly billboards: MovingCards;
-  /** The frame's actor cards that cast, facing the sun: drawn only into the
-   * dynamic shadow map. */
   private readonly shadowCards: MovingCards;
   private readonly cards: PropCardBatches;
   private readonly blobs: BlobShadows;
@@ -266,10 +263,7 @@ export class FirstPersonView {
   private readonly effects: EffectQuads;
   private readonly underlay: FirstPersonUnderlay;
   private readonly decks = new DeckMaterials((material) => this.lit(material, "faces"));
-  /** Room props' two views (tree houses), by chunk key and prop id: the top-down
-   * camera shows the inside one while the frame's observer is in one of its
-   * rooms, as the fixed view does (`observerInsideRoom`), each picture's pieces
-   * on their planes. First person shows the volumes. */
+  /** Room props' two views (tree houses) by chunk key and prop id. */
   private readonly roomViews = new Map<
     string,
     {
@@ -472,11 +466,13 @@ export class FirstPersonView {
       this.stats.grass = this.grass.count;
       this.effects.fill(frame.effects || [], this.cardRight.value, this.lamps);
       this.stats.effects = this.effects.count;
-      this.questHeld.update(
-        frame.questHeld,
+      this.questWorld.update(
+        frame.questThings,
+        frame.questSpreads,
         this.cardRight.value,
         frame.presentationTime ?? 0,
         !!topDown,
+        frame.questHeld,
       );
       this.atlas.value = pages.atlas;
       if (this.propMeshes.buildings.show(!!topDown)) this.sun.invalidate();
@@ -919,7 +915,7 @@ export class FirstPersonView {
     this.cards.dispose();
     this.ground.dispose();
     this.questTrails.dispose();
-    this.questHeld.dispose();
+    this.questWorld.dispose();
     this.faces.dispose();
     this.blobs.dispose();
     this.effects.dispose();

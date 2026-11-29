@@ -54,6 +54,7 @@ import type { QuestGate } from "../quests/QuestGates.js";
 import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { questNightLights } from "../quests/QuestLights.js";
 import { questTrails } from "../quests/QuestTrail.js";
+import { collectWorldQuestSpreads, collectWorldQuestThings } from "../quests/QuestWorldItems.js";
 import { railAlignment } from "../railway/RailPath.js";
 import { RailwayPlanner } from "../railway/RailwayPlanner.js";
 import { playAtmosphere } from "../scenes/playAtmosphere.js";
@@ -64,14 +65,31 @@ import { required } from "../shared/required.js";
 import { DAY_SECONDS } from "../sky/Sky.js";
 import { DUMP_BED } from "../traffic/DumpBed.js";
 import { isForklift } from "../traffic/Forklift.js";
-import {
-  collectQuestMarkers,
-  collectQuestSpreads,
-  collectQuestThings,
-} from "../ui/QuestMarkers.js";
+import { collectQuestMarkers } from "../ui/QuestMarkers.js";
 import { createFauna } from "../wildlife/Fauna.js";
 import { GameServer } from "./GameServer.js";
 import { isEntityOnWater } from "./RealmPhysics.js";
+
+const viewCull = (v: {
+  x: number;
+  y: number;
+  zoom: number;
+  viewportWidth: number;
+  viewportHeight: number;
+}) => {
+  const halfW = v.viewportWidth / (6 * v.zoom);
+  const halfH = v.viewportHeight / (6 * v.zoom);
+  return { left: v.x - halfW, right: v.x + halfW, top: v.y - halfH, bottom: v.y + halfH };
+};
+const collectQuestThings = (
+  v: { x: number; y: number; zoom: number; viewportWidth: number; viewportHeight: number },
+  quests: readonly QuestView[],
+  wobbleAge?: (questId: string) => number | undefined,
+) => collectWorldQuestThings(quests, { wobbleAge, cull: viewCull(v) });
+const collectQuestSpreads = (
+  v: { x: number; y: number; zoom: number; viewportWidth: number; viewportHeight: number },
+  quests: readonly QuestView[],
+) => collectWorldQuestSpreads(quests, { cull: viewCull(v) });
 
 type Setup = Awaited<ReturnType<typeof createTestSetup>>;
 
@@ -2884,8 +2902,8 @@ describe("the nursery's Plant a tree quest", () => {
       const quest = () => required(resumed.quest(id, "plant-tree"));
       expect(quest()).toMatchObject({ progress: 1, holderId: host.player.id });
       expect(questCarried(quest())).toBe("sapling");
-      expect(collectQuestThings(parkView(), [quest()])).toEqual([
-        { done: false, x: 400, y: 300, size: 48 },
+      expect(collectQuestThings(parkView(), [quest()])).toMatchObject([
+        { done: false, wx: site.wx, wy: site.wy, size: 16 },
       ]);
 
       transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
@@ -2919,8 +2937,8 @@ describe("the nursery's Plant a tree quest", () => {
       await wait(reopened.server, 30);
       const saved = required(reopened.quest(id, "plant-tree"));
       expect(saved.progress).toBe(2);
-      expect(collectQuestThings(parkView(), [saved])).toEqual([
-        { item: "young-tree", done: true, x: 400, y: 300, size: 96 },
+      expect(collectQuestThings(parkView(), [saved])).toMatchObject([
+        { item: "young-tree", done: true, wx: site.wx, wy: site.wy, size: 32 },
       ]);
     } finally {
       await reopened.server.destroy();

@@ -1,16 +1,12 @@
-import { PIXEL_SCALE } from "../config/constants.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import {
-  type QuestItem,
   type QuestStepView,
   type QuestView,
   questDone,
   questGot,
   questOffered,
-  questPartBits,
   questPartDone,
   questStepNow,
-  questThingResult,
   questWants,
 } from "../quests/Quest.js";
 import { nextQuestGate } from "../quests/QuestGates.js";
@@ -355,157 +351,6 @@ function apart(markers: QuestMarker[]): QuestMarker[] {
     placed.push(marker);
   }
   return placed;
-}
-
-/** One of a step's things on the ground: still to do, or done and staying (a watered flower). */
-export interface QuestThing {
-  /** A place may show just its ring until a picture is left there. */
-  item?: QuestItem;
-  /** A fixture sits still while waiting. */
-  fixed?: true;
-  /** A fixture is visible before its step is active. */
-  hideRing?: boolean;
-  /** Age of a friendly retry wobble, as a fraction of its duration. */
-  wobble?: number;
-  x: number;
-  y: number;
-  size: number;
-  done: boolean;
-}
-
-/** Done things that stay where they are; the rest are gone once done. */
-const STAYS: ReadonlySet<QuestItem> = new Set(["flower"]);
-
-/**
- * The things of steps that have several: each one lying where it is until it is
- * done, from the moment its quest is on offer, so what is asked for is in
- * sight. Watered flowers stay in bloom for good.
- */
-export function collectQuestThings(
-  view: RenderView,
-  quests: readonly QuestView[],
-  wobbleAge?: (questId: string) => number | undefined,
-): QuestThing[] {
-  const scale = PIXEL_SCALE * view.zoom;
-  const draw: PlaceThing = (at, worldSize, thing, z = 0) => {
-    const { sx: x, sy: y } = projectWorld(view, at.wx, at.wy, z);
-    const size = worldSize * scale;
-    const inView = (at: number, extent: number) => at >= -size && at <= extent + size;
-    return inView(x, view.viewportWidth) && inView(y, view.viewportHeight)
-      ? [{ x, y, size, ...thing }]
-      : [];
-  };
-  return quests.flatMap((quest) =>
-    quest.steps.flatMap((step, i) => stepThings(quest, step, i + 1, draw, wobbleAge)),
-  );
-}
-
-type PlaceThing = (
-  at: PositionComponent,
-  size: number,
-  thing: Omit<QuestThing, "x" | "y" | "size">,
-  z?: number,
-) => QuestThing[];
-
-function stepThings(
-  quest: QuestView,
-  step: QuestStepView,
-  number: number,
-  draw: PlaceThing,
-  wobbleAge?: (questId: string) => number | undefined,
-): QuestThing[] {
-  const past = quest.progress > number;
-  const now = quest.progress === number;
-  if (step.match) {
-    const miss = now ? quest.matchMiss : undefined;
-    return step.match.options.flatMap(({ at, item }, option) => {
-      if (past && item === step.item) return [];
-      const wobble = miss?.option === option ? wobbleAge?.(quest.id) : undefined;
-      return draw(at, 18, {
-        item,
-        done: false,
-        fixed: true,
-        hideRing: past,
-        ...(wobble === undefined ? {} : { wobble }),
-      });
-    });
-  }
-  if ((step.do === "give" || step.do === "escort") && step.result?.at) {
-    const { at, size, item } = step.result;
-    return past ? draw(at, size, { item, done: true }) : [];
-  }
-  if (step.do === "use" && (step.result || step.resultsInOrder))
-    return usedThingPictures(quest, step, number, draw);
-  return lying(step).flatMap(({ item, things, from }) =>
-    things.flatMap((at, n) => {
-      const done = past || (now && questGot(quest, from + n));
-      return !done || STAYS.has(item) ? draw(at, 12, { item, done }) : [];
-    }),
-  );
-}
-
-/** A use step's fixtures and the pictures left at their places. */
-function usedThingPictures(
-  quest: QuestView,
-  step: QuestStepView,
-  number: number,
-  draw: PlaceThing,
-) {
-  const past = quest.progress > number;
-  const now = quest.progress === number;
-  const { result } = step;
-  if (step.things)
-    return step.things.flatMap((at, n) => {
-      const done = past || (now && questGot(quest, n));
-      const picture = done ? questThingResult(quest, step, number, n) : undefined;
-      const size = picture?.size ?? result?.size ?? 16;
-      if (step.fixtureHeight !== undefined)
-        return picture ? draw(at, size, { item: picture.item, done }, step.fixtureHeight) : [];
-      const item = done ? picture?.item : step.item;
-      return draw(at, size, { ...(item ? { item } : {}), done, fixed: true });
-    });
-  if (!result) return [];
-  const at = result.at ?? step.at;
-  if (past) return draw(at, result.size, { item: result.item, done: true });
-  if (step.item)
-    return draw(at, result.size, {
-      item: step.item,
-      done: false,
-      fixed: true,
-      hideRing: !now || step.bedUse?.action === "tip",
-    });
-  return now ? draw(step.at, 16, { done: false }) : [];
-}
-
-/** A step's things on the ground and the first bit of `got` they answer to:
- * its own, or those of a list's `collect` parts. */
-function lying(step: QuestStepView) {
-  if (step.things && step.item) return [{ item: step.item, things: step.things, from: 0 }];
-  const bits = questPartBits(step);
-  return (step.parts ?? []).flatMap((part, i) =>
-    part.things ? [{ item: part.item, things: part.things, from: bits[i]?.from ?? 0 }] : [],
-  );
-}
-
-/** A quest's blanket on the ground: bare until the quest is done, then laid. */
-export interface QuestSpread {
-  x: number;
-  y: number;
-  /** World scale: pixel scale times zoom. */
-  scale: number;
-  laid: boolean;
-}
-
-export function collectQuestSpreads(view: RenderView, quests: readonly QuestView[]): QuestSpread[] {
-  const scale = PIXEL_SCALE * view.zoom;
-  return quests.flatMap((quest) => {
-    if (quest.kind !== "picnic" || !quest.spread) return [];
-    const { sx: x, sy: y } = projectWorld(view, quest.spread.wx, quest.spread.wy, 0);
-    const far = 40 * scale;
-    if (x < -far || x > view.viewportWidth + far || y < -far || y > view.viewportHeight + far)
-      return [];
-    return [{ x, y, scale, laid: questDone(quest) }];
-  });
 }
 
 const finder = (entities: readonly Entity[]) => (id: number | undefined) =>

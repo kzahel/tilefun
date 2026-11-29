@@ -11,6 +11,7 @@ import { furnitureAsset, INTERIOR_WALL_TYPE } from "../interiors/GameplayInterio
 import { compileGameplayRoom, initialRoom } from "../interiors/GameplayRoom.js";
 import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { questNightLights } from "../quests/QuestLights.js";
+import { collectWorldQuestSpreads, collectWorldQuestThings } from "../quests/QuestWorldItems.js";
 import { collectWorldSprites, SURFACE_RECEIVER_MIN_ZOOM } from "../rendering/collectScene.js";
 import { entityHeading } from "../rendering/EntityMeshPose.js";
 import { type FirstPersonEye, NORTH_YAW } from "../rendering/firstperson/FirstPersonCamera.js";
@@ -37,7 +38,7 @@ import { seatEntity } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import type { SkyClockView } from "../sky/Sky.js";
 import { playAtmosphere } from "./playAtmosphere.js";
-import { thankedQuestId } from "./questPlay.js";
+import { questWobbleAge, thankedQuestId } from "./questPlay.js";
 
 /**
  * Seat 0's view while play shows it in first person (249), per fixed tick: apply
@@ -296,6 +297,8 @@ export interface Play3dSource {
   readonly sky?: SkyClockView | undefined;
   /** Quest currently in its post-completion celebration (keeps standing items like ladders). */
   readonly thankedQuestId?: string | undefined;
+  /** Retry wobble age (0..1) for a match quest's wrong pick. */
+  readonly questWobbleAge?: ((questId: string) => number | undefined) | undefined;
 }
 
 /**
@@ -339,6 +342,7 @@ export function renderFirstPerson(
     // Building shows the world in plain daylight, so painted colours read true.
     sky: stateView.editorEnabled ? undefined : stateView.sky.now,
     thankedQuestId: thankedQuestId(gc),
+    questWobbleAge: (questId) => questWobbleAge(gc, questId),
   };
   const interior = currentInterior(gc, control);
   const headset = from.headset && gc.xr;
@@ -429,7 +433,7 @@ function drawSeen(
       grass,
       effects,
       questTrails: outdoorQuestTrails(source, view, topDown, interior),
-      questHeld: worldQuestHeld(source, entities, alpha, grid, from.own),
+      ...worldQuestProps(source, entities, alpha, grid, from.cull, from.own),
       presentationTime: source.presentationTime,
       // The fixed view's cutaway: the view's body and its own slab fades, so
       // switching renderers keeps a fade where it was.
@@ -471,20 +475,34 @@ function drawSeen(
   return drawn || !!headset;
 }
 
-function worldQuestHeld(
-  { state, thankedQuestId: thanked }: Play3dSource,
+function worldQuestProps(
+  { state, thankedQuestId: thanked, questWobbleAge: wobbleAge }: Play3dSource,
   entities: readonly Entity[],
   alpha: number,
   pixelGrid: number | undefined,
+  cull: Seen["cull"],
   excludeEntityId: number | undefined,
 ) {
-  if (state.editorEnabled || !state.quests?.length) return undefined;
-  return collectWorldQuestHeld(state.quests, entities, alpha, {
-    thanked,
-    world: state.world,
-    pixelGrid,
-    excludeEntityId,
-  });
+  if (state.editorEnabled || !state.quests?.length) return {};
+  return {
+    questHeld: collectWorldQuestHeld(state.quests, entities, alpha, {
+      thanked,
+      world: state.world,
+      pixelGrid,
+      excludeEntityId,
+    }),
+    questThings: collectWorldQuestThings(state.quests, {
+      wobbleAge,
+      world: state.world,
+      cull,
+      pixelGrid,
+    }),
+    questSpreads: collectWorldQuestSpreads(state.quests, {
+      world: state.world,
+      cull,
+      pixelGrid,
+    }),
+  };
 }
 
 function outdoorQuestTrails(

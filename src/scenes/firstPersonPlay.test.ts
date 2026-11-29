@@ -641,18 +641,40 @@ describe("top-down play in the 3D scene", () => {
       ],
     };
     const otherQuest = { ...quest, id: "q:other", holderId: 12, handed: "cake" as const };
+    const picnicQuest = {
+      id: "q:picnic",
+      kind: "picnic" as const,
+      offer: "",
+      picture: "picnic",
+      progress: 0,
+      giver: { wx: 420, wy: 260 },
+      spread: { wx: 440, wy: 280 },
+      steps: [
+        {
+          do: "collect" as const,
+          spot: "place" as const,
+          at: { wx: 430, wy: 270 },
+          item: "apple" as const,
+          things: [{ wx: 430, wy: 270 }],
+          trail: [],
+          line: "",
+        },
+      ],
+    };
     Object.assign(gc.stateView, {
       entities: [holder, other],
-      quests: [quest, otherQuest],
+      quests: [quest, otherQuest, picnicQuest],
       world: { ...gc.stateView.world, getHeightAt: () => 0 },
     });
     sync();
 
-    // Top-down includes both players' held items anchored in world space.
+    // Top-down includes held items, ground things and picnic blankets in world space.
     expect(renderFirstPerson(gc, view, 1)).toBe(true);
     expect(frames[0]?.questHeld?.map((h) => h.item)).toEqual(["present", "cake"]);
+    expect(frames[0]?.questThings?.map((t) => t.item)).toEqual(["apple"]);
+    expect(frames[0]?.questSpreads).toMatchObject([{ wx: 440, wy: 280, laid: false }]);
 
-    // First-person eye view excludes the viewer's own body (own=9) while keeping other players' items.
+    // First-person eye view excludes the viewer's own body (own=9) while keeping other players' items and ground props.
     view.policy = {
       ...view.policy,
       eye: () => ({ x: 400, y: 260, z: 16, yaw: 0, pitch: 0, own: 9 }),
@@ -661,10 +683,14 @@ describe("top-down play in the 3D scene", () => {
     sync();
     expect(renderFirstPerson(gc, view, 1)).toBe(true);
     expect(frames[1]?.questHeld?.map((h) => h.item)).toEqual(["cake"]);
+    expect(frames[1]?.questThings?.map((t) => t.item)).toEqual(["apple"]);
+    expect(frames[1]?.questSpreads).toHaveLength(1);
 
-    // Building mode hides held quest items.
+    // Building mode hides world quest items.
     (gc.stateView as { editorEnabled: boolean }).editorEnabled = true;
     expect(renderFirstPerson(gc, view, 1)).toBe(true);
     expect(frames[2]?.questHeld).toBeUndefined();
+    expect(frames[2]?.questThings).toBeUndefined();
+    expect(frames[2]?.questSpreads).toBeUndefined();
   });
 });

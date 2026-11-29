@@ -4,13 +4,9 @@ import { createPerson1 } from "../entities/Person.js";
 import type { QuestView } from "../quests/Quest.js";
 import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { questTrails, trailMarks } from "../quests/QuestTrail.js";
+import { collectWorldQuestSpreads, collectWorldQuestThings } from "../quests/QuestWorldItems.js";
 import { createFauna } from "../wildlife/Fauna.js";
-import {
-  collectQuestMarkers,
-  collectQuestSpreads,
-  collectQuestThings,
-  questTrackers,
-} from "./QuestMarkers.js";
+import { collectQuestMarkers, questTrackers } from "./QuestMarkers.js";
 
 const marks = (quests: readonly QuestView[]) => questTrails(quests).flatMap(trailMarks);
 
@@ -72,13 +68,13 @@ it("marks each unfinished mailbox and routes each viewer to their closest unfini
   expect(markers).toHaveLength(2);
   for (const marker of markers)
     expect(marker).toMatchObject({ glyph: "?", tone: "gold", offscreen: false });
-  expect(collectQuestThings(view(0, 0), [{ ...quest, progress: 0 }])).toEqual([]);
-  expect(collectQuestThings(view(0, 0), [active])).toEqual([
-    expect.objectContaining({ done: true, item: "mailbox-flag" }),
+  expect(collectWorldQuestThings([{ ...quest, progress: 0 }])).toEqual([]);
+  expect(collectWorldQuestThings([active])).toEqual([
+    expect.objectContaining({ done: true, item: "mailbox-flag", fixture: true }),
   ]);
   const done = { ...quest, progress: 2 };
   expect(target(done, giver)).toBeUndefined();
-  expect(collectQuestThings(view(0, 0), [done])).toHaveLength(3);
+  expect(collectWorldQuestThings([done])).toHaveLength(3);
 });
 
 const TRAIL = [
@@ -418,7 +414,7 @@ describe("several things in sight", () => {
     ],
   });
   const shown = (q: QuestView) =>
-    collectQuestThings(view(0, 0), [q]).map((thing) => (thing.done ? "done" : "todo"));
+    collectWorldQuestThings([q]).map((thing) => (thing.done ? "done" : "todo"));
 
   it("lie where they are from the offer on, and go as each is picked up or cleared", () => {
     for (const item of ["apple", "branch"] as const) {
@@ -426,9 +422,13 @@ describe("several things in sight", () => {
       expect(shown(quest(item, 1, 0b010))).toEqual(["todo", "todo"]);
       expect(shown(quest(item, 2))).toEqual([]);
     }
-    const [first] = collectQuestThings(view(0, 0), [quest("apple", 1)]);
-    expect(first).toMatchObject({ item: "apple", x: 400 + 32 * 3, done: false });
-    expect(collectQuestThings(view(2000, 0), [quest("apple", 1)])).toEqual([]);
+    const [first] = collectWorldQuestThings([quest("apple", 1)]);
+    expect(first).toMatchObject({ item: "apple", wx: 32, wy: 10, done: false });
+    expect(
+      collectWorldQuestThings([quest("apple", 1)], {
+        cull: { left: 1800, right: 2200, top: -100, bottom: 100 },
+      }),
+    ).toEqual([]);
   });
 
   it("stay in bloom once watered, for good", () => {
@@ -549,9 +549,9 @@ describe("a list's marks", () => {
   });
 
   it("shows the apples until each is picked up, and all that is held side by side", () => {
-    expect(collectQuestThings(view(0, 0), [picnic(0)])).toHaveLength(3);
-    expect(collectQuestThings(view(0, 0), [picnic(1, 0b01010)])).toHaveLength(2);
-    expect(collectQuestThings(view(0, 0), [picnic(2)])).toHaveLength(0);
+    expect(collectWorldQuestThings([picnic(0)])).toHaveLength(3);
+    expect(collectWorldQuestThings([picnic(1, 0b01010)])).toHaveLength(2);
+    expect(collectWorldQuestThings([picnic(2)])).toHaveLength(0);
     const holder: Entity = { ...createPerson1(10, 10), id: 9 };
     const held = collectWorldQuestHeld([picnic(2)], [holder], 1);
     expect(held.map((thing) => thing.item)).toEqual(["apple", "cake"]);
@@ -559,9 +559,13 @@ describe("a list's marks", () => {
   });
 
   it("draws the blanket from the offer on, laid once the picnic is done", () => {
-    expect(collectQuestSpreads(view(0, 0), [picnic(0)])).toMatchObject([{ laid: false }]);
-    expect(collectQuestSpreads(view(0, 0), [picnic(3)])).toMatchObject([{ laid: true }]);
-    expect(collectQuestSpreads(view(2000, 0), [picnic(3)])).toEqual([]);
+    expect(collectWorldQuestSpreads([picnic(0)])).toMatchObject([{ laid: false }]);
+    expect(collectWorldQuestSpreads([picnic(3)])).toMatchObject([{ laid: true }]);
+    expect(
+      collectWorldQuestSpreads([picnic(3)], {
+        cull: { left: 1800, right: 2200, top: -100, bottom: 100 },
+      }),
+    ).toEqual([]);
     // Done: hearts over whoever asked and the friend who came.
     const done = collectQuestMarkers(
       view(0, 0),

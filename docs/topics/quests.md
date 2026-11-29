@@ -79,11 +79,13 @@ In outdoor top-down play, paw prints and gold dots sit on the terrain. People,
 vehicles, trees and roofs can cover them. The trail follows the height of each
 ground tile, while the arrow at the edge of the screen stays visible.
 
-Carried, handed and standing quest items (such as a present over a player's
-head, a neighbour's handoff item or a ladder leaning on its tree) render in the
-unified 3D world scene relative to their character or place rather than in the
-2D screen overlay, so buildings, trees, walls and vehicles occlude them with
-their character.
+Carried, handed, standing and ground-placed quest items — including apples,
+flowers, branches, lamps, campfires, dig marks, pulsing pickup rings and picnic
+blankets — render in the unified 3D world scene rather than in the 2D screen
+overlay. Flat ground marks and blankets lie on the terrain beneath actors and
+grass, upright items depth-sort with characters, buildings, trees and vehicles,
+and non-glowing items receive sun shadows and night atmosphere lighting while
+glowing items stay self-lit.
 
 When a quest offers an action beside a building entrance, Interact takes the
 quest action. The doorway still works on foot.
@@ -1301,9 +1303,11 @@ have two people with different quests.
   `ui/QuestMarkerArt.ts` (drawing) and `ui/QuestItemArt.ts` (each item's picture); `scenes/questPlay.ts` (sounds, speech,
   per-view overlays). `FarmControl.ts` and the guest prompt renderer in
   `scenes/playViews.ts` can draw the quest's item beside its action and input hint.
-- `quests/QuestHeld.ts` places carried, handed and standing quest items in world
-  space relative to their character or place, and `FirstPersonQuestHeld.ts`
-  renders them as depth-tested billboards in the unified 3D scene.
+- `quests/QuestHeld.ts` and `quests/QuestWorldItems.ts` place carried, handed,
+  standing and ground-placed quest items and picnic blankets in world space;
+  `FirstPersonQuestHeld.ts` and `FirstPersonQuestWorld.ts` render them in the
+  unified 3D scene using a shared `QuestItemArtCache.ts` with sun shadows for
+  non-glowing items.
 - `quests/QuestTargets.ts` finds the nearest unfinished thing for prompts,
   authority and guidance. `quests/QuestTrail.ts` selects the route and spaces
   the trail marks. `FirstPersonQuestTrails.ts`
@@ -1319,9 +1323,12 @@ have two people with different quests.
 
 ## Validation
 
-- `quests/QuestHeld.test.ts`, `rendering/firstperson/FirstPersonQuestHeld.test.ts`
-  and `scenes/firstPersonPlay.test.ts` cover world-space held item anchors,
-  head/roof clearance, depth-tested 3D billboards, animation caching and
+- `quests/QuestHeld.test.ts`, `quests/QuestWorldItems.test.ts`,
+  `rendering/firstperson/FirstPersonQuestHeld.test.ts`,
+  `rendering/firstperson/FirstPersonQuestWorld.test.ts` and
+  `scenes/firstPersonPlay.test.ts` cover world-space held/ground/blanket
+  anchors, head/roof clearance, flat ground ordering, depth-tested 3D
+  billboards, sun-shadow vs emissive lighting, animation caching and
   first-person own-body exclusion.
 - `rendering/firstperson/FirstPersonQuestTrails.test.ts` covers tile heights,
   chunk eviction, progress and geometry reuse. A Chromium pixel check confirmed

@@ -11,7 +11,7 @@ import {
 } from "../quests/Quest.js";
 import { nextQuestGate } from "../quests/QuestGates.js";
 import { drawQuestItem, GOLD, GREY, INK } from "./QuestItemArt.js";
-import type { QuestMarker, QuestSpread, QuestThing } from "./QuestMarkers.js";
+import type { QuestMarker } from "./QuestMarkers.js";
 import { drawQuestSpray } from "./QuestSprayArt.js";
 import { drawStarlightShower } from "./QuestStarArt.js";
 
@@ -75,105 +75,6 @@ export function drawQuestPromptPicture(
   if (mark === "?") glyph(ctx, mark, x + 28, y + 1, 15, GOLD);
   else heart(ctx, x + 28, y + 1, 13);
   ctx.restore();
-}
-
-/**
- * Things lying about in the world, scaled with it: each one still to do sits on
- * a pulsing gold ring, so it reads as something to go to.
- */
-export function drawQuestThings(ctx: Ctx, things: readonly QuestThing[], time: number): void {
-  for (const [i, { item: type, x, y, size, done, fixed, hideRing, wobble }] of things.entries()) {
-    if (done && (type === "firefly-jar" || type === "starlight-stand")) {
-      ctx.fillStyle = "#35270f60";
-      ctx.beginPath();
-      ctx.ellipse(x, y, size * 0.34, size * 0.12, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (!done && !hideRing) {
-      const pulse = 0.5 + 0.5 * Math.sin(time * 4 + i);
-      ctx.save();
-      ctx.globalAlpha = 0.45 + 0.4 * pulse;
-      ctx.beginPath();
-      ctx.ellipse(
-        x,
-        y,
-        size * (0.62 + 0.1 * pulse),
-        size * (0.3 + 0.05 * pulse),
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.lineWidth = Math.max(2, size / 9);
-      ctx.strokeStyle = GOLD;
-      ctx.stroke();
-      ctx.restore();
-    }
-    // Standing on the ground: its foot at the place, bobbing a little while it waits.
-    const bobAmount = type === "firefly" ? 0.2 : 0.08;
-    const bob =
-      done || fixed || type === "star-shard"
-        ? 0
-        : Math.abs(Math.sin(time * 3 + i)) * size * bobAmount;
-    const sway =
-      wobble === undefined ? 0 : Math.sin(wobble * Math.PI * 6) * (1 - wobble) * size * 0.23;
-    if (type)
-      drawQuestItem(
-        ctx,
-        type,
-        x + sway,
-        y - size * (type === "sand-x" ? 0.04 : 0.5) - bob,
-        size,
-        !done,
-        type === "firefly" || type === "star-shard" ? time + i * 0.7 : time,
-      );
-  }
-}
-
-/** A red and white checked blanket, 48 by 30 world pixels. */
-const BLANKET = { width: 48, height: 30, cols: 8, rows: 5 } as const;
-
-/**
- * Picnic blankets on the ground, scaled with the world: bare while the picnic
- * is being gathered, then laid with a cake, apples and plates for good.
- */
-export function drawQuestSpreads(ctx: Ctx, spreads: readonly QuestSpread[]): void {
-  for (const { x, y, scale, laid } of spreads) {
-    const width = BLANKET.width * scale,
-      height = BLANKET.height * scale;
-    const left = x - width / 2,
-      top = y - height / 2;
-    ctx.save();
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(2, scale);
-    ctx.strokeStyle = INK;
-    ctx.strokeRect(left, top, width, height);
-    for (let row = 0; row < BLANKET.rows; row++)
-      for (let col = 0; col < BLANKET.cols; col++) {
-        ctx.fillStyle = (row + col) % 2 ? "#fff6dc" : "#e8404f";
-        ctx.fillRect(
-          left + (col * width) / BLANKET.cols,
-          top + (row * height) / BLANKET.rows,
-          width / BLANKET.cols + 0.5,
-          height / BLANKET.rows + 0.5,
-        );
-      }
-    ctx.restore();
-    if (!laid) continue;
-    const size = 11 * scale;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(x + side * 17 * scale, y + 6 * scale, 5 * scale, 3 * scale, 0, 0, Math.PI * 2);
-      ctx.lineWidth = Math.max(1.5, scale * 0.6);
-      ctx.strokeStyle = INK;
-      ctx.stroke();
-      ctx.fillStyle = "#ffffff";
-      ctx.fill();
-    }
-    drawQuestItem(ctx, "cake", x, y - 5 * scale, size * 1.2);
-    drawQuestItem(ctx, "apple", x - 15 * scale, y - 6 * scale, size * 0.7);
-    drawQuestItem(ctx, "apple", x + 14 * scale, y - 7 * scale, size * 0.7);
-    drawQuestItem(ctx, "apple", x + 6 * scale, y + 7 * scale, size * 0.7);
-  }
 }
 
 /** A pop where something has just been done: `age` runs from 0 to 1. */

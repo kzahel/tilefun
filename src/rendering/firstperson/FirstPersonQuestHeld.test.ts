@@ -36,7 +36,11 @@ function stubCanvas() {
 it("places world-space depth-tested billboards relative to the character and reuses cached art", () => {
   const { getDraws } = stubCanvas();
   const root = new THREE.Group();
-  const held = new FirstPersonQuestHeld(root);
+  const shaded = new WeakSet<THREE.Material>();
+  const held = new FirstPersonQuestHeld(root, (material) => {
+    shaded.add(material);
+    return material;
+  });
   const item: WorldQuestHeld = { item: "present", wx: 100, wy: 50, z: 36, spread: 0, size: 12 };
   const fireflies: WorldQuestHeld = {
     item: "firefly-jar",
@@ -72,6 +76,8 @@ it("places world-space depth-tested billboards relative to the character and reu
     expect(colorMat.depthTest).toBe(true);
     expect(colorMat.depthWrite).toBe(false);
     expect(colorMat.depthFunc).toBe(THREE.LessEqualDepth);
+    // Non-glowing carried items receive sun shadows.
+    expect(shaded.has(colorMat)).toBe(true);
     // Strictly before fading cutaway decks (renderOrder 3..4).
     expect(colorMesh.renderOrder).toBeGreaterThanOrEqual(2);
     expect(colorMesh.renderOrder).toBeLessThan(3);
@@ -93,6 +99,8 @@ it("places world-space depth-tested billboards relative to the character and reu
     held.update([fireflies], { x: 0, y: 1 }, 0, false);
     expect(held.count).toBe(1);
     expect(getDraws()).toBe(2);
+    // Glowing firefly jar uses the unshaded emissive material.
+    expect(shaded.has(colorMesh.material as THREE.Material)).toBe(false);
     expect(pos.getX(0)).toBeCloseTo(120);
     expect(pos.getY(0)).toBeCloseTo(60 + 6.5 - 18);
     expect(pos.getY(2)).toBeCloseTo(60 + 6.5 + 18);
