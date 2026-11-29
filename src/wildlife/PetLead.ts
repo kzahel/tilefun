@@ -1,4 +1,5 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
+import { followSpeed } from "../entities/followSpeed.js";
 import { gap } from "../shared/gap.js";
 import { faunaProfile } from "./Fauna.js";
 import { restoreFaunaPose, settleFauna } from "./faunaInteractions.js";
@@ -69,7 +70,7 @@ function followTarget(pet: Entity, leader: Entity, ahead?: readonly Entity[]) {
 
 /** A straight step the planner allows: dry, level and clear of walls. */
 function clearStep(pet: Entity, dx: number, dy: number, environment: WildlifeEnvironment) {
-  if (Math.hypot(dx, dy) < 1) return undefined;
+  if (dx === 0 && dy === 0) return undefined;
   const { wx, wy } = pet.position;
   const surface = pet.groundZ ?? pet.wz ?? 0;
   const clear = [0.25, 0.5, 0.75, 1].every((t) => {
@@ -213,7 +214,11 @@ export function leadPet(
     delete lead.gaveUp;
   }
   const point = target && nextStep(pet, target, lead, environment, dt);
-  if (!target || !point) {
+  const cruise =
+    target && gap(pet.position, target.position) > FOLLOW_GAP + STEP * 1.5 ? CATCH_UP : WALK;
+  const distance = point ? gap(pet.position, point) : 0;
+  const speed = followSpeed(distance, cruise, dt);
+  if (!point || !speed) {
     // Waiting: stay put, and make this the place ordinary life resumes from.
     if (ai.motion || ai.state !== "rest") settleFauna(pet);
     if (!ahead) {
@@ -224,7 +229,6 @@ export function leadPet(
     ai.timer = 1;
     return true;
   }
-  const speed = gap(pet.position, target.position) > FOLLOW_GAP + STEP * 1.5 ? CATCH_UP : WALK;
   // One continuous walk: the clip clock keeps running while the target moves ahead.
   // It wraps on the walk cycle, well inside the replicated 16-bit phase.
   const walk = faunaProfile(pet.type)?.clips[1];
@@ -235,7 +239,7 @@ export function leadPet(
   delete ai.actionElapsed;
   ai.motion = {
     elapsed,
-    duration: elapsed + gap(pet.position, point) / speed + 0.04,
+    duration: elapsed + distance / speed + 0.04,
     escaping: false,
     workSpeed: speed,
   };

@@ -1127,6 +1127,10 @@ have two people with different quests.
   releases that animal from the line to its durable habitat. The last
   arrival completes the step at its planned place. Each follower's last
   position, resident id and called/home flags are in `sync-quests`.
+- Called friends, lantern escorts and led animals ease their speed as they
+  close the gap. This keeps their walk cycles running at a steady player pace
+  and lets them settle beside a stopped player. A shared-physics regression
+  records follower speed and walk state at half and full walking pace.
 - **A spread is drawn quest state.** The blanket is a picture on the ground
   from the offer on, and laid once the quest is done, for good.
 - **Things on the ground are quest state, not entities.** They are drawn from

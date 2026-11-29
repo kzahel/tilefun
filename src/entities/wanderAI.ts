@@ -1,6 +1,7 @@
 import { BALL_SCARE_SPEED_MULT } from "../config/constants.js";
 import type { AiPlanningScheduler } from "../server/AiPlanningScheduler.js";
 import { Direction, type Entity } from "./Entity.js";
+import { followSpeed } from "./followSpeed.js";
 
 /**
  * Update wander AI for an entity. Transitions between idle and walking.
@@ -196,9 +197,9 @@ export function updateBehaviorAI(
       return;
     }
     const followDist = ai.followDistance ?? 20;
-    if (dist > followDist) {
+    const speed = followSpeed(dist - followDist, ai.chaseSpeed ?? ai.speed * 1.5, dt);
+    if (speed > 0) {
       ai.state = "following";
-      const speed = ai.chaseSpeed ?? ai.speed * 1.5;
       vel.vx = (dx / dist) * speed;
       vel.vy = (dy / dist) * speed;
       if (entity.sprite) {

@@ -1,5 +1,6 @@
 import { aabbsOverlap, getEntityAABB, sweptAabbsOverlap } from "../entities/collision.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
+import { followSpeed } from "../entities/followSpeed.js";
 import { directionFromVelocity } from "../entities/wanderAI.js";
 import { gap } from "../shared/gap.js";
 import type { WildlifeEnvironment } from "../wildlife/WildlifeEnvironment.js";
@@ -27,13 +28,16 @@ export function escortWalk(
   const ai = person.wanderAI;
   if (!ai) return;
   ai.following = !!leader;
-  if (!leader || (!home && gap(person.position, leader.position) <= FOLLOW_GAP + 1)) {
+  const from = person.position;
+  const distance = leader ? gap(from, leader.position) : 0;
+  const cruise = distance > 48 ? CATCH_UP : WALK;
+  const pace = home ? cruise : followSpeed(distance - FOLLOW_GAP, cruise, dt);
+  if (!leader || !pace) {
     walk.next = undefined;
     driveWalk(person, ai, person.position, 0);
     return;
   }
   const clear = clearWalk(person, bodies, ground);
-  const from = person.position;
   const target = home ?? shortOf(from, leader.position, FOLLOW_GAP);
   const direct = clear(from, target);
   walk.replan = (walk.replan ?? 0) - dt;
@@ -43,9 +47,8 @@ export function escortWalk(
     walk.replan = 0.25;
   }
   const step = direct ? target : walk.next;
-  const speed = gap(from, leader.position) > 48 ? CATCH_UP : WALK;
   if (!step || (!direct && !clear(from, step))) driveWalk(person, ai, from, 0);
-  else driveWalk(person, ai, step, Math.min(speed, gap(from, step) / dt));
+  else driveWalk(person, ai, step, Math.min(pace, gap(from, step) / dt));
 }
 
 function shortOf(from: PositionComponent, target: PositionComponent, distance: number) {
