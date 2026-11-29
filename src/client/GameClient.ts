@@ -378,13 +378,12 @@ export class GameClient implements GameTestHooks {
       resize: () => this.resize(),
     });
     // Register console cvars and commands
-    registerClientConsole(gc, this.netEmulatedTransport);
+    registerClientConsole(gc, this.netEmulatedTransport, this.profile);
     this.firstPerson.viewDistance = viewDistance(this.profile?.firstPersonViewDistance);
     this.firstPerson.controls = firstPersonControls(
       this.profile?.firstPersonControls,
       this.profile ? "mouse" : "simple",
     );
-    if (this.profile?.firstPerson) this.consoleEngine.cvars.get("r_firstperson")?.set(true);
     this.pushStartScene();
 
     showStartupStage(

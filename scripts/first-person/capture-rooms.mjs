@@ -45,7 +45,7 @@ try {
   const arrival = await page.evaluate(async (kind) => {
     const { createDescriptor } = await import("/tilefun/src/generation/GenerationDescriptor.ts");
     const { DenseDistrictSource } = await import(
-      "/tilefun/src/generation/regional/DenseDistrictPlanner.ts"
+      "/tilefun/src/generation/regional/DenseDistrictSource.ts"
     );
     const { regionalWorld } = await import("/tilefun/src/generation/regional/WorldDescriptor.ts");
     const lot = new DenseDistrictSource(regionalWorld(2026), true)
@@ -104,8 +104,10 @@ try {
   const options = async (distance, enable = false) => {
     await page.locator(`button[aria-label="Options"]`).click();
     if (enable)
-      await page.getByRole("checkbox", { name: "First-person view (experiment)" }).check();
-    await page.getByRole("combobox", { name: "First-person view distance" }).selectOption(distance);
+      await page.getByRole("combobox", { name: "View", exact: true }).selectOption("first");
+    await page
+      .getByRole("combobox", { name: "First/third-person view distance" })
+      .selectOption(distance);
     await page.getByText("View distance saved for this player.").waitFor();
     await page.getByRole("button", { name: "Back to game" }).click();
   };

@@ -24,8 +24,14 @@ export interface CameraPolicy {
   forSeat?(seat: number): CameraPolicy;
   /** A 3D eye for this framing (249), inside the replica's presentation: the seat's
    * own eyes, or a chase camera when it drives. A policy without one frames only
-   * the fixed view. Undefined until the seat's body is streamed. */
-  eye?(session: DeviceSession, look: FirstPersonLook, alpha: number): ViewEye | undefined;
+   * the fixed view. `behind` asks for third person: a camera behind the seat's
+   * player on foot. Undefined until the seat's body is streamed. */
+  eye?(
+    session: DeviceSession,
+    look: FirstPersonLook,
+    alpha: number,
+    behind?: boolean,
+  ): ViewEye | undefined;
   /** The body this framing follows, as displayed: the seat's player, or the
    * vehicle it rides (252: a tabletop centres on it). Game axes, world pixels. */
   focus?(session: DeviceSession, alpha: number): { x: number; y: number; z: number } | undefined;
@@ -33,13 +39,20 @@ export interface CameraPolicy {
 
 /** The eye of a seat's presented body. */
 function eyeOfSeat(seat: number) {
-  return (session: DeviceSession, look: FirstPersonLook, alpha: number): ViewEye | undefined => {
+  return (
+    session: DeviceSession,
+    look: FirstPersonLook,
+    alpha: number,
+    behind?: boolean,
+  ): ViewEye | undefined => {
     const { replica } = session;
     const body =
       seat === 0
         ? (replica.presentedPlayerEntity ?? replica.playerEntity)
         : seatEntity(session, seat);
-    return body && body.id !== -1 ? seatEye(body, replica.entities, look, alpha) : undefined;
+    return body && body.id !== -1
+      ? seatEye(body, replica.entities, look, alpha, behind)
+      : undefined;
   };
 }
 
@@ -152,6 +165,9 @@ export class View {
   /** First person (249): the seat's look while this view shows its player's eye in
    * the 3D scene; null for the fixed top-down view. */
   look: FirstPersonLook | null = null;
+  /** Third person: the look is shown from a camera behind the seat's player, not
+   * through its eyes. Only read while `look` is set. */
+  thirdPerson = false;
   /** The latest display frame drew this view in first person in the 3D scene.
    * Controls, streaming interest and overlays follow what is on screen, not the
    * chosen kind: the fixed view still draws while the 3D scene loads, in the

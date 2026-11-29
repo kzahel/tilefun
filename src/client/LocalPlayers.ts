@@ -1,3 +1,4 @@
+import { nextPlayerView, PLAYER_VIEW_LABELS } from "../config/playerView.js";
 import type { GameContext } from "../core/GameScene.js";
 import { ActionManager } from "../input/ActionManager.js";
 import { controllerInput } from "../input/ControllerInput.js";
@@ -319,8 +320,8 @@ export class LocalPlayers implements PadPool {
     return undefined;
   }
 
-  /** Each guest switches its own view between top-down and first person (249);
-   * seat 0's choice is in Options. */
+  /** Each guest steps its own view through top-down, first person and third
+   * person (249); seat 0's choice is in Options. */
   private viewActions(): { label: string; run: () => void }[] {
     const { mainMenu, session, firstPerson } = this.gc;
     if (!firstPerson || session.sharedScreen) return [];
@@ -328,14 +329,14 @@ export class LocalPlayers implements PadPool {
       .list()
       .filter((seat) => seat.seat !== 0)
       .map(({ seat }) => {
-        const on = firstPerson.seatActive(seat);
+        const next = nextPlayerView(firstPerson.seatView(seat));
         return {
-          label: `${playerName(seat)}: ${on ? "top-down view" : "first-person view"}`,
+          label: `${playerName(seat)}: ${PLAYER_VIEW_LABELS[next].toLowerCase()} view`,
           run: () => {
             const facing = seatEntity(session, seat)?.sprite?.direction;
-            firstPerson.setSeat(
+            firstPerson.setSeatView(
               seat,
-              !on,
+              next,
               facing === undefined ? undefined : directionHeading(facing),
             );
             if (mainMenu.visible) mainMenu.openPage("home");

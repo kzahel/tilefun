@@ -14,6 +14,7 @@ import { questNightLights } from "../quests/QuestLights.js";
 import { collectWorldQuestSpreads, collectWorldQuestThings } from "../quests/QuestWorldItems.js";
 import { collectWorldSprites, SURFACE_RECEIVER_MIN_ZOOM } from "../rendering/collectScene.js";
 import { entityHeading } from "../rendering/EntityMeshPose.js";
+import { BOOM_HIDES_BODY, CameraBoom, orbitEye } from "../rendering/firstperson/CameraBoom.js";
 import { type FirstPersonEye, NORTH_YAW } from "../rendering/firstperson/FirstPersonCamera.js";
 import type { HeadsetFrame } from "../rendering/firstperson/FirstPersonCameras.js";
 import type { EffectItem } from "../rendering/firstperson/FirstPersonEffects.js";
@@ -36,12 +37,13 @@ import type { View3dHost } from "../rendering/View3dHost.js";
 import type { SeatFrame } from "../session/DeviceSeats.js";
 import { seatEntity } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
+import type { ViewEye } from "../session/ViewEye.js";
 import type { SkyClockView } from "../sky/Sky.js";
 import { playAtmosphere } from "./playAtmosphere.js";
 import { questWobbleAge, thankedQuestId } from "./questPlay.js";
 
 /**
- * Seat 0's view while play shows it in first person (249), per fixed tick: apply
+ * Seat 0's view while play shows it in first or third person (249), per fixed tick: apply
  * its look input and drop tap/hold destinations (they aim through the fixed
  * camera). Returns undefined whenever the fixed view is shown.
  */
@@ -85,6 +87,7 @@ export function firstPersonMovement<T extends { dx: number; dy: number }>(
     gc.actions?.keyboardMoving;
   const manual = keyboardTurn ? gc.firstPerson.keyTurn(view, input, dt) : input;
   const turned = gc.firstPerson.movement(view, manual);
+  if (!vehicle && !gc.xr?.immersive) gc.firstPerson.follow(view, turned, dt);
   // First person in a headset walks: full stick speed reads as a run there.
   return gc.xr?.walking && !vehicle
     ? { ...turned, dx: turned.dx * XR_WALK, dy: turned.dy * XR_WALK }
@@ -125,6 +128,7 @@ export function turnGuestFrames(gc: GameContext, frames: SeatFrame[], dt: number
       vehicle ? entityHeading(vehicle) : undefined,
     );
     if (!(vehicle && steering)) manual = control.movement(view, manual);
+    if (!vehicle) control.follow(view, manual, dt);
     frame.sample = { ...frame.sample, manual, steered: manual };
     frame.situation = { ...frame.situation, look: control.forward(view) };
   }
@@ -191,7 +195,8 @@ export function wantsFirstPerson(gc: GameContext, view: View): boolean {
 /** What a 3D view shows this frame: where it looks from, and what is collected. */
 interface Seen {
   readonly eye: FirstPersonEye;
-  /** The viewer's own body, left out of its own first-person view. */
+  /** The viewer's own body, left out of its own first-person view (and of a
+   * third-person view whose camera has been pushed into it). */
   readonly own: number | undefined;
   readonly cull: { left: number; right: number; top: number; bottom: number };
   readonly drawRadius: number;
@@ -205,8 +210,33 @@ interface Seen {
 const TOP_DOWN_CULL_SIDE = 96;
 const TOP_DOWN_CULL_BELOW = 384;
 
-/** The seat's eye in first person; the view's own fixed camera for top-down (251),
- * already presented for this display frame. */
+/** Each third-person view's boom, kept between frames. */
+const booms = new WeakMap<View, CameraBoom>();
+
+/**
+ * A third-person eye at the end of its boom (`CameraBoom`), shortened where the
+ * world comes between the camera and the player. A boom too short to stand
+ * clear of the body hides it, so the view becomes the player's own eyes.
+ */
+function boomed(gc: GameContext, view: View, eye: ViewEye): ViewEye {
+  const { boom } = eye;
+  if (!boom) {
+    booms.get(view)?.reset();
+    return eye;
+  }
+  const camera = booms.get(view) ?? new CameraBoom();
+  booms.set(view, camera);
+  const { world, props } = gc.stateView;
+  const seconds = gc.time?.presentationSeconds ?? 0;
+  const length = camera.reach(world, props, boom.pivot, boom.look, seconds);
+  return {
+    ...orbitEye(boom.pivot, boom.look, length),
+    own: length < BOOM_HIDES_BODY ? boom.body : undefined,
+  };
+}
+
+/** The seat's eye in first or third person; the view's own fixed camera for
+ * top-down (251), already presented for this display frame. */
 function seen(
   gc: GameContext,
   control: FirstPersonControl,
@@ -223,8 +253,9 @@ function seen(
     return seenInHeadset && { ...seenInHeadset, own: seenInHeadset.eye.own, topDown: undefined };
   }
   if (view.look) {
-    const eye = view.policy.eye?.(gc.session, view.look, alpha);
-    if (!eye) return undefined;
+    const found = view.policy.eye?.(gc.session, view.look, alpha, view.thirdPerson);
+    if (!found) return undefined;
+    const eye = boomed(gc, view, found);
     const lifted = { ...eye, z: eye.z + control.lift };
     const { drawRadius } = control;
     return {

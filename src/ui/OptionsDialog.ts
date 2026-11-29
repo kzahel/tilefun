@@ -5,6 +5,12 @@ import {
   type FirstPersonViewDistance,
   viewDistance,
 } from "../config/firstPersonViewDistance.js";
+import {
+  PLAYER_VIEW_LABELS,
+  PLAYER_VIEWS,
+  type PlayerView,
+  playerView,
+} from "../config/playerView.js";
 import type { ActionName } from "../input/ActionMap.js";
 import { keyboardHint } from "../input/InputHints.js";
 import {
@@ -30,7 +36,7 @@ export class OptionsDialog {
   private keyboard = document.createElement("select");
   private keyboardHelp = document.createElement("p");
   private carStyle = document.createElement("select");
-  private firstPerson = document.createElement("input");
+  private playerView = document.createElement("select");
   private firstPersonHelp = document.createElement("p");
   private firstPersonControls = document.createElement("select");
   private firstPersonControlsHelp = document.createElement("p");
@@ -43,7 +49,7 @@ export class OptionsDialog {
     private closed: () => void,
     private selectPinch: (enabled: boolean) => Promise<void>,
     private selectCar: (style: CarDrivingStyle) => Promise<void>,
-    private selectFirstPerson: (enabled: boolean) => Promise<void>,
+    private selectPlayerView: (view: PlayerView) => Promise<void>,
     private selectDistance: (distance: FirstPersonViewDistance) => Promise<void>,
     private selectFirstPersonControls: (controls: FirstPersonControls) => Promise<void>,
     private selectWildlifeModels: (enabled: boolean) => Promise<void>,
@@ -116,18 +122,20 @@ export class OptionsDialog {
       void this.chooseCar();
     };
     const view = document.createElement("label");
-    view.className = "options-pinch";
-    this.firstPerson.type = "checkbox";
-    this.firstPerson.setAttribute("aria-describedby", "options-view-help");
-    this.firstPerson.onchange = () => {
-      void this.chooseFirstPerson();
+    view.className = "options-driving";
+    view.append("View ", this.playerView);
+    this.playerView.setAttribute("aria-label", "View");
+    this.playerView.setAttribute("aria-describedby", "options-view-help");
+    for (const kind of PLAYER_VIEWS)
+      this.playerView.add(new Option(PLAYER_VIEW_LABELS[kind], kind));
+    this.playerView.onchange = () => {
+      void this.choosePlayerView();
     };
-    view.append(this.firstPerson, "First-person view (experiment)");
     this.firstPersonHelp.id = "options-view-help";
     const firstPersonControls = document.createElement("label");
     firstPersonControls.className = "options-driving";
-    firstPersonControls.append("First-person controls ", this.firstPersonControls);
-    this.firstPersonControls.setAttribute("aria-label", "First-person controls");
+    firstPersonControls.append("First/third-person controls ", this.firstPersonControls);
+    this.firstPersonControls.setAttribute("aria-label", "First/third-person controls");
     this.firstPersonControls.setAttribute("aria-describedby", "options-first-person-controls-help");
     this.firstPersonControls.add(new Option("Simple keyboard", "simple"));
     this.firstPersonControls.add(new Option("Keyboard + mouse", "mouse"));
@@ -137,8 +145,8 @@ export class OptionsDialog {
     this.firstPersonControlsHelp.id = "options-first-person-controls-help";
     const distance = document.createElement("label");
     distance.className = "options-driving";
-    distance.append("First-person view distance ", this.distance);
-    this.distance.setAttribute("aria-label", "First-person view distance");
+    distance.append("First/third-person view distance ", this.distance);
+    this.distance.setAttribute("aria-label", "First/third-person view distance");
     for (const [value, text] of [
       ["near", "Near (fastest)"],
       ["medium", "Medium"],
@@ -231,7 +239,7 @@ export class OptionsDialog {
     opener: HTMLElement | null,
     pinchZoom: boolean,
     carDriving: CarDrivingStyle = DEFAULT_CAR_DRIVING,
-    firstPerson = false,
+    view: PlayerView = "top",
     distance: FirstPersonViewDistance = DEFAULT_VIEW_DISTANCE,
     controls: FirstPersonControls = "simple",
     wildlifeModels = true,
@@ -248,7 +256,7 @@ export class OptionsDialog {
       new Option(`Right · ${keyboardSideLabel("right")}`, "right"),
     );
     this.keyboard.value = side;
-    this.firstPerson.checked = firstPerson;
+    this.playerView.value = view;
     this.distance.value = distance;
     this.firstPersonControls.value = controls;
     this.showWildlifeModels(wildlifeModels);
@@ -256,7 +264,7 @@ export class OptionsDialog {
     this.updateKeyboardHelp();
     // Key labels follow the player's layout, which may be learned during play.
     const k = keyLabel;
-    this.firstPersonHelp.textContent = `${k("KeyV")} switches first-person view until you reload; this box is the saved choice. A controller's right stick looks around in either control mode. With touch Joystick, drag on the left half to move and on the right half to look around.`;
+    this.firstPersonHelp.textContent = `${k("KeyV")} steps through the views until you reload; this is the saved choice. Third person follows behind your character. In first and third person a controller's right stick looks around in either control mode. With touch Joystick, drag on the left half to move and on the right half to look around.`;
     if (!this.visible) this.dialog.showModal();
     activateMenu(this.dialog, () => this.hide(), false);
     this.cards.find((c) => c.dataset.mode === mode)?.focus();
@@ -309,7 +317,7 @@ export class OptionsDialog {
       this.keyboard,
       this.pinch,
       this.carStyle,
-      this.firstPerson,
+      this.playerView,
       this.firstPersonControls,
       this.distance,
       this.wildlifeModels,
@@ -343,11 +351,11 @@ export class OptionsDialog {
       () => this.pinch,
     );
   }
-  private chooseFirstPerson(): Promise<void> {
+  private choosePlayerView(): Promise<void> {
     return this.save(
-      () => this.selectFirstPerson(this.firstPerson.checked),
+      () => this.selectPlayerView(playerView(this.playerView.value)),
       "View saved for this player.",
-      () => this.firstPerson,
+      () => this.playerView,
     );
   }
   private chooseDistance(): Promise<void> {
@@ -369,7 +377,7 @@ export class OptionsDialog {
       this.firstPersonControls.value === "simple"
         ? `${forward} walk forward/back. ${sideways} turn. Hold forward and turn to walk in a curve.`
         : `${forward} walk forward/back. ${sideways} strafe. Click the world to look around with the mouse. Press Escape to release it.`;
-    this.controls.textContent = `A / ${k("jump")} Jump · X / ${k("use_item")} Use held item (hold to charge) · Y / ${k("enter_place")} Interact · RT / ${shift} Fast · D-pad ← → / ${k("hotbar_previous")} ${k("hotbar_next")} Pick item (hold to keep stepping) · D-pad ↑ / ${k("hotbar_swap")} Last item. Driving: RB / ${k("honk")} Horn · D-pad ↑ / ${k("vehicle_lights")} Lights · D-pad → / ${k("vehicle_style")} Siren style. LB / Tab Build–Play · View / ${k("toggle_world_map")} Map · Menu / Escape Pause. Right stick moves the cursor over the world and tools (in first person it looks around); A or RT selects. In menus: A Select · B Back. While building: RT Paint · LT Erase · Y Tools.`;
+    this.controls.textContent = `A / ${k("jump")} Jump · X / ${k("use_item")} Use held item (hold to charge) · Y / ${k("enter_place")} Interact · RT / ${shift} Fast · D-pad ← → / ${k("hotbar_previous")} ${k("hotbar_next")} Pick item (hold to keep stepping) · D-pad ↑ / ${k("hotbar_swap")} Last item. Driving: RB / ${k("honk")} Horn · D-pad ↑ / ${k("vehicle_lights")} Lights · D-pad → / ${k("vehicle_style")} Siren style. LB / Tab Build–Play · View / ${k("toggle_world_map")} Map · Menu / Escape Pause. Right stick moves the cursor over the world and tools (in first and third person it looks around); A or RT selects. In menus: A Select · B Back. While building: RT Paint · LT Erase · Y Tools.`;
   }
   private chooseKeyboardSide(): Promise<void> {
     this.updateKeyboardHelp();
@@ -383,7 +391,7 @@ export class OptionsDialog {
     this.updateKeyboardHelp();
     return this.save(
       () => this.selectFirstPersonControls(firstPersonControls(this.firstPersonControls.value)),
-      "First-person controls saved for this player.",
+      "First/third-person controls saved for this player.",
       () => this.firstPersonControls,
     );
   }

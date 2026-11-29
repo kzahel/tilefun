@@ -1,17 +1,22 @@
+import { playerView } from "../config/playerView.js";
 import { registerClientCommands } from "../console/clientCommands.js";
 import { registerClientCVars } from "../console/clientCVars.js";
+import { cvarPlayerView, setCVarPlayerView } from "../console/PlayerViewCVars.js";
 import { registerServerCommandStubs } from "../console/serverCommandStubs.js";
 import type { GameContext } from "../core/GameScene.js";
+import type { PlayerProfile } from "../persistence/PlayerProfileStore.js";
 import { directionHeading } from "../rendering/firstperson/FirstPersonCamera.js";
 import type { NetEmulatedClientTransport } from "../transport/NetEmulatedClientTransport.js";
 
 /**
  * Register client cvars and commands on the game console and wire the cvars
- * to network emulation, camera zoom and the debug panel.
+ * to network emulation, camera zoom and the debug panel. `profile` is the
+ * selected player's saved view of play.
  */
 export function registerClientConsole(
   gc: GameContext,
   netEmulatedTransport: NetEmulatedClientTransport,
+  profile?: Pick<PlayerProfile, "playerView" | "firstPerson"> | null,
 ): void {
   const engine = gc.console;
   const clientCVars = registerClientCVars(engine);
@@ -51,14 +56,33 @@ export function registerClientConsole(
     clientCVars.r_show3d.set(checked);
   });
 
-  // Experimental first-person view (tactical 229): Options (saved per player), V key,
-  // console and ?view=fps all set this cvar.
-  clientCVars.r_firstperson.onChange((val) => {
+  // Seat 0's view (tactical 229): Options (saved per player), the V key, the
+  // console, ?view=fps and ?view=third all set these two cvars (`PlayerViewCVars`).
+  // Turning one on turns the other off; with both off the view is top-down.
+  const applyPlayerView = () => {
     const sprite = gc.stateView.playerEntity.sprite;
-    gc.firstPerson?.setActive(val, sprite ? directionHeading(sprite.direction) : undefined);
+    gc.firstPerson?.setSeatView(
+      0,
+      cvarPlayerView(engine.cvars),
+      sprite ? directionHeading(sprite.direction) : undefined,
+    );
+  };
+  clientCVars.r_firstperson.onChange((val) => {
+    if (val) clientCVars.r_thirdperson.set(false);
+    applyPlayerView();
   });
-  if (new URLSearchParams(location.search).get("view") === "fps")
-    clientCVars.r_firstperson.set(true);
+  clientCVars.r_thirdperson.onChange((val) => {
+    if (val) clientCVars.r_firstperson.set(false);
+    applyPlayerView();
+  });
+  // The saved choice; a profile from before third person has only `firstPerson`.
+  setCVarPlayerView(
+    engine.cvars,
+    playerView(profile?.playerView, profile?.firstPerson ? "first" : "top"),
+  );
+  const startView = new URLSearchParams(location.search).get("view");
+  if (startView === "fps") clientCVars.r_firstperson.set(true);
+  if (startView === "third") clientCVars.r_thirdperson.set(true);
   clientCVars.r_fpshadows.onChange((val) => {
     if (gc.firstPerson) gc.firstPerson.shadows = val;
   });

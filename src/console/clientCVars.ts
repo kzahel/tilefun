@@ -22,6 +22,7 @@ export interface ClientCVars {
   cl_verticalfollow: CVar<boolean>;
   r_show3d: CVar<boolean>;
   r_firstperson: CVar<boolean>;
+  r_thirdperson: CVar<boolean>;
   r_fpshadows: CVar<boolean>;
   r_pixelcars3d: CVar<boolean>;
   r_groundnearest: CVar<boolean>;
@@ -188,7 +189,16 @@ export function registerClientCVars(engine: ConsoleEngine): ClientCVars {
 
   const r_firstperson = engine.cvars.register<boolean>({
     name: "r_firstperson",
-    description: "Experimental first-person play view (V toggles; ?view=fps enables)",
+    description: "First-person play view (V steps through the views; ?view=fps enables)",
+    type: "boolean",
+    defaultValue: false,
+    category: "r",
+  });
+
+  const r_thirdperson = engine.cvars.register<boolean>({
+    name: "r_thirdperson",
+    description:
+      "Third-person play view: a camera behind the player (V steps through the views; ?view=third enables)",
     type: "boolean",
     defaultValue: false,
     category: "r",
@@ -273,6 +283,7 @@ export function registerClientCVars(engine: ConsoleEngine): ClientCVars {
     cl_verticalfollow,
     r_show3d,
     r_firstperson,
+    r_thirdperson,
     r_fpshadows,
     r_pixelcars3d,
     r_groundnearest,

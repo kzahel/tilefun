@@ -3,6 +3,7 @@ import { FootstepSystem } from "../audio/FootstepSystem.js";
 import type { RemoteStateView } from "../client/ClientStateView.js";
 import { nextInputSequence, observeInputSequence } from "../client/InputSequence.js";
 import { isTransitionBusy } from "../client/SleepPresentation.js";
+import { stepCVarPlayerView } from "../console/PlayerViewCVars.js";
 import type { GameContext, GameScene } from "../core/GameScene.js";
 import { ENTITY_DEFS } from "../entities/EntityDefs.js";
 import { normalizesDiagonal, seatButtons, seatPresses } from "../input/SeatComposer.js";
@@ -480,11 +481,10 @@ export class PlayScene implements GameScene {
         }),
       );
     }
-    // Experimental first-person view (tactical 229); the cvar owns the state.
+    // Top-down, first person, third person (tactical 229); the cvars own the state.
     this.zoomUnsubs.push(
       gc.actions.on("toggle_first_person", () => {
-        const view = gc.console.cvars.get("r_firstperson");
-        view?.set(view.get() !== true);
+        stepCVarPlayerView(gc.console.cvars);
       }),
     );
   }

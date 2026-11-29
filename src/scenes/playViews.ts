@@ -129,10 +129,13 @@ export function drawViewOverlays(gc: GameContext, alpha: number): void {
         ctx.clip();
         ctx.translate(x, y);
       }
-      // Markers are placed through the fixed camera; a 3D view gets its aiming mark.
+      // Markers are placed through the fixed camera. First person gets its aiming
+      // mark and hand; third person shows the player, who aims where it faces.
       if (view.drawn3d) {
-        drawCrosshair(ctx, width, height);
-        drawHeldItem(gc, view);
+        if (!view.thirdPerson) {
+          drawCrosshair(ctx, width, height);
+          drawHeldItem(gc, view);
+        }
       } else {
         const own = view.sharedScreen ? -1 : seatEntityId(gc, view.seat);
         drawPlayerMarkers({ ctx, camera: view.camera, stateView: gc.stateView }, alpha, own);

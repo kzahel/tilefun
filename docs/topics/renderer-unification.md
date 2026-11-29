@@ -119,8 +119,41 @@ wanted as well, and a third renderer is not.
 The unified scene is mandatory, including software WebGL. The player-facing
 choice was removed in `71f1e81d`; 253 removes `r_topdown3d`, the classic-view
 Debug checkbox, the software fallback and `?rooms3d=0`. Retired `?view=fixed`
-links now get unified drawing. `?view=fps`, per-seat first-person selection and
-camera settings still choose cameras on this scene.
+links now get unified drawing. `?view=fps`, `?view=third`, per-seat view
+selection and camera settings still choose cameras on this scene.
+
+### Third person
+
+Each seat chooses top-down, first person or third person (2026-11-29). Seat 0
+steps through them with V, or saves one in **Options → View** (`playerView` in
+the profile; an older profile's `firstPerson` flag still means first person).
+`r_firstperson` and `r_thirdperson` own seat 0's live choice, at most one on;
+guests step through the same three from the world menu.
+
+Third person is first person's look shown from behind: the same `View.look`,
+look devices, camera-relative movement, fog, view distance and streaming
+interest, with `View.thirdPerson` set. On foot the eye orbits the player's head
+on a 72 px boom (`CameraBoom`), tilted 0.3 rad down for a level look. Driving
+keeps the chase camera, and a headset keeps the wearer's own eyes.
+
+- **Obstructions.** The boom is tested every 3 px against raised ground,
+  buildings, walls and decks (the physics colliders, read from the replica), and
+  ends at the last clear point. It shortens at once and is let out at 160 px a
+  second. Posts and trunks narrower than 24 px, passable colliders and moving
+  bodies do not shorten it. Under 16 px the player's body is hidden, so a player
+  with their back to a wall sees through their own eyes.
+- **Look.** Pitch is limited to −0.9…0.8 rad, short of the overhead and
+  under-the-ground ends. Looking up brings the camera in along the ground.
+- **Follow.** Running across the view swings the camera behind the player at up
+  to 0.9 rad a second; running at or away from it does not, and a seat that
+  turned the camera itself is left alone for 1.5 s.
+- **Aim and overlays.** The player aims where it faces, as top-down, so there is
+  no crosshair or first-person hand. World quest markers are not drawn, as in
+  first person.
+
+Rooms have no ceiling, so the camera looks in over wall tops it clears and is
+pulled in by the ones it does not. Camera collision does not consider furniture,
+vehicles or tree canopies.
 
 Loading, module failure and lost graphics show an opaque UI frame. Restoring
 WebGL resumes the scene without restarting the world. A failed module can be

@@ -39441,11 +39441,11 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/client/LocalPlayers.ts:244"
+          "source": "src/client/LocalPlayers.ts:245"
         },
         {
           "system": "Gameplay",
-          "source": "src/client/LocalPlayers.ts:247"
+          "source": "src/client/LocalPlayers.ts:248"
         },
         {
           "system": "Gameplay",
@@ -39589,7 +39589,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/QuestEscortWalk.ts:85"
+          "source": "src/server/QuestEscortWalk.ts:88"
         },
         {
           "system": "Gameplay",
@@ -40979,7 +40979,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/client/LocalPlayers.ts:26"
+          "source": "src/client/LocalPlayers.ts:27"
         }
       ]
     },
@@ -41001,7 +41001,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/client/LocalPlayers.ts:26"
+          "source": "src/client/LocalPlayers.ts:27"
         }
       ]
     },
@@ -41023,7 +41023,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/client/LocalPlayers.ts:26"
+          "source": "src/client/LocalPlayers.ts:27"
         }
       ]
     },
@@ -41045,7 +41045,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/client/LocalPlayers.ts:26"
+          "source": "src/client/LocalPlayers.ts:27"
         }
       ]
     },
@@ -42577,7 +42577,7 @@
         },
         {
           "system": "Editor",
-          "source": "src/scenes/firstPersonPlay.ts:338"
+          "source": "src/scenes/firstPersonPlay.ts:369"
         },
         {
           "system": "Gameplay",

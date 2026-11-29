@@ -6,7 +6,12 @@ import {
   type FirstPersonViewDistance,
   VIEW_DISTANCES,
 } from "../config/firstPersonViewDistance.js";
+import type { PlayerView } from "../config/playerView.js";
 import { loadWildlifeModels } from "../config/wildlifeModels.js";
+import {
+  THIRD_PERSON_PITCH_MAX,
+  THIRD_PERSON_PITCH_MIN,
+} from "../rendering/firstperson/CameraBoom.js";
 import {
   angleDelta,
   cameraRelativeMovement,
@@ -34,6 +39,10 @@ const STICK_PITCH_RATE = 1.6;
 const KEY_YAW_RATE = 2.4;
 /** Driving cameras swing back behind the vehicle after this long without manual look. */
 const VEHICLE_FOLLOW_DELAY_MS = 1500;
+/** Third person on foot: running across the view swings the camera round behind
+ * the player at up to this rate (radians a second at full speed, straight
+ * sideways). Running at or away from the camera does not turn it. */
+const RUN_FOLLOW_RATE = 0.9;
 
 /** A seat's look device this tick: a stick (right is +dx, down is +dy). */
 export interface LookStick {
@@ -42,13 +51,14 @@ export interface LookStick {
 }
 
 /**
- * First person for a device's seats (229, per seat since 249). Each seat chooses
- * its view kind; a seat's view then carries its look (`View.look`) and draws
- * through its own 3D scene. This owner keeps the choices, the lazily loaded
- * scenes, the settings every 3D view shares, and seat 0's mouse look.
+ * First and third person for a device's seats (229, per seat since 249). Each
+ * seat chooses its view kind; a first- or third-person seat's view then carries
+ * its look (`View.look`, with `View.thirdPerson` for the camera behind the
+ * player) and draws through its own 3D scene. This owner keeps the choices, the
+ * lazily loaded scenes, the settings every 3D view shares, and seat 0's mouse look.
  *
- * `View.drawn3d` is the per-frame answer to "is this seat shown in first
- * person?". Camera-relative movement, look input, streaming interest and pointer
+ * `View.drawn3d` is the per-frame answer to "is this seat shown through its own
+ * look?". Camera-relative movement, look input, streaming interest and pointer
  * lock all follow it. Loading, failed modules and lost graphics clear it while
  * an explicit UI frame keeps ordinary controls.
  */
@@ -97,8 +107,10 @@ export class FirstPersonControl {
   readonly frame = new SceneFrame({
     allCars3d: new URLSearchParams(location.search).has("allcars3d"),
   });
-  /** Seats that chose first person, with the heading their view starts at. */
+  /** Seats that chose first or third person, with the heading their view starts at. */
   private readonly chosen = new Map<number, number>();
+  /** Those of them that chose third person. */
+  private readonly behind = new Set<number>();
   /** The heading a headset session holds seat 0's 3D view at; see `hold`. */
   private held: number | undefined;
   private readonly scenes = new Map<View, FirstPersonView>();
@@ -150,13 +162,32 @@ export class FirstPersonControl {
 
   /** One seat's choice between top-down and first-person cameras. */
   setSeat(seat: number, value: boolean, heading = NORTH_YAW): void {
-    if (value === this.chosen.has(seat) || (value && this.disposed)) return;
-    if (value) this.chosen.set(seat, heading);
-    else this.chosen.delete(seat);
+    this.setSeatView(seat, value ? "first" : "top", heading);
+  }
+
+  /**
+   * One seat's choice of camera. Entering first or third person from top-down
+   * faces `heading`; changing between them keeps the seat's look.
+   */
+  setSeatView(seat: number, kind: PlayerView, heading = NORTH_YAW): void {
+    const value = kind !== "top";
+    if (value && this.disposed) return;
+    const third = kind === "third";
+    if (value === this.chosen.has(seat) && third === this.behind.has(seat)) return;
+    if (value && !this.chosen.has(seat)) this.chosen.set(seat, heading);
+    else if (!value) this.chosen.delete(seat);
+    if (third) this.behind.add(seat);
+    else this.behind.delete(seat);
     if (seat === 0) this.listen(value);
     // The seat's views change kind now, not at the next tick: a display frame may
     // come first (a menu over play draws without ticking).
     for (const view of this.views) if (view.seat === seat) this.apply(view);
+  }
+
+  /** The camera a seat chose. */
+  seatView(seat: number): PlayerView {
+    if (!this.chosen.has(seat)) return "top";
+    return this.behind.has(seat) ? "third" : "first";
   }
 
   /**
@@ -181,11 +212,12 @@ export class FirstPersonControl {
     return this.chosen.get(seat) ?? (seat === 0 ? this.held : undefined);
   }
 
+  /** The seat chose first or third person. */
   seatActive(seat: number): boolean {
     return this.chosen.has(seat);
   }
 
-  /** Seat 0 chose first person. */
+  /** Seat 0 chose first or third person. */
   get active(): boolean {
     return this.chosen.has(0);
   }
@@ -201,7 +233,8 @@ export class FirstPersonControl {
     return this.host?.look ?? this.idle;
   }
 
-  /** True when the latest play frame drew seat 0's view in first person. */
+  /** True when the latest play frame drew seat 0's view through its own look,
+   * in first or third person. */
   get drawing(): boolean {
     return !!this.host?.drawn3d;
   }
@@ -231,6 +264,13 @@ export class FirstPersonControl {
     } else if (!view.look) view.look = { yaw: heading, pitch: 0 };
     // A guest's view is made again after leaving play: it resumes this heading.
     else if (this.chosen.has(view.seat)) this.chosen.set(view.seat, view.look.yaw);
+    // A headset's hold shows the seat's own eyes, whatever the seat chose.
+    const third =
+      !!view.look && this.behind.has(view.seat) && !(view.seat === 0 && this.held !== undefined);
+    if (third !== view.thirdPerson) {
+      view.thirdPerson = third;
+      if (view.look) view.look.pitch = this.pitch(view, view.look.pitch);
+    }
     view.interestRadius = view.drawn3d ? this.drawRadius : undefined;
   }
 
@@ -271,8 +311,16 @@ export class FirstPersonControl {
   turn(view: View, yaw: number, pitch: number): void {
     if (!view.look) return;
     view.look.yaw += yaw;
-    view.look.pitch = clampPitch(view.look.pitch + pitch);
+    view.look.pitch = this.pitch(view, view.look.pitch + pitch);
     this.lastManualLook.set(view, performance.now());
+  }
+
+  /** A look pitch within the view's range: third person stops short of straight
+   * up and down, where its camera would be under the ground or over the head. */
+  private pitch(view: View, pitch: number): number {
+    return view.thirdPerson
+      ? Math.max(THIRD_PERSON_PITCH_MIN, Math.min(THIRD_PERSON_PITCH_MAX, pitch))
+      : clampPitch(pitch);
   }
 
   /** Seat 0's right-side touch drag; independent of the keyboard control scheme. */
@@ -293,6 +341,21 @@ export class FirstPersonControl {
       look.yaw += angleDelta(vehicleHeading, look.yaw) * (1 - Math.exp(-3 * dt));
   }
 
+  /**
+   * Third person on foot, per tick: the camera swings round behind a player who
+   * runs across the view (`move` is the seat's movement in world axes), unless
+   * the seat turned the camera itself a moment ago.
+   */
+  follow(view: View, move: { dx: number; dy: number }, dt: number): void {
+    const look = view.look;
+    if (!look || !view.drawn3d || !view.thirdPerson || !(move.dx || move.dy)) return;
+    const last = this.lastManualLook.get(view) ?? -Infinity;
+    if (performance.now() - last <= VEHICLE_FOLLOW_DELAY_MS) return;
+    const speed = Math.min(1, Math.hypot(move.dx, move.dy));
+    const across = Math.sin(angleDelta(Math.atan2(move.dy, move.dx), look.yaw));
+    look.yaw += across * speed * RUN_FOLLOW_RATE * dt;
+  }
+
   /** A seat with no look device turns with left and right instead of strafing. */
   keyTurn<T extends { dx: number; dy: number }>(view: View, input: T, dt: number): T {
     if (!view.look || !view.drawn3d) return input;
@@ -310,9 +373,10 @@ export class FirstPersonControl {
     return { ...input, ...cameraRelativeMovement(input.dx, input.dy, view.look.yaw) };
   }
 
-  /** Horizontal look direction, for actions that aim where the seat is looking. */
+  /** Horizontal look direction, for actions that aim where the seat is looking.
+   * None in third person: its player aims where it faces, as top-down. */
   forward(view: View): { x: number; y: number } | undefined {
-    if (!view.look || !view.drawn3d) return undefined;
+    if (!view.look || !view.drawn3d || view.thirdPerson) return undefined;
     const dir = lookDirection(view.look.yaw, 0);
     return { x: dir.x, y: dir.y };
   }

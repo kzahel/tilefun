@@ -89,6 +89,16 @@ describe("camera policies", () => {
     expect(chase?.own).toBeUndefined();
     expect(chase?.x).toBeLessThan(100);
     expect(chase?.pitch).toBeLessThan(0);
+    // Third person on foot: a boom from the player's head, with its body drawn.
+    delete player.parentId;
+    const behind = followSeat().eye?.(device, look, 1, true);
+    expect(behind?.own).toBeUndefined();
+    expect(behind?.boom).toMatchObject({ pivot: { x: 100, y: 200 }, look, body: 3 });
+    expect(behind?.x).toBeLessThan(100);
+    expect(behind?.z).toBeGreaterThan(behind?.boom?.pivot.z ?? Infinity);
+    // Third person keeps the chase camera when its player drives.
+    player.parentId = car.id;
+    expect(followSeat().eye?.(device, look, 1, true)).toEqual(chase);
     // No body yet (the placeholder), and a fixed diagnostic camera has no eye.
     replica.presentedPlayerEntity = { ...player, id: -1 };
     expect(followSeat().eye?.(device, look, 1)).toBeUndefined();

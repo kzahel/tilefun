@@ -93,7 +93,8 @@ spawning and driving are deferred after the shared physics reset.
 [Lake generation and motorboat status](docs/topics/boats.md).
 
 The game uses one WebGL2 scene for its pixel top-down view, first person,
-driving cameras, split screen and headsets. All 45 authored vehicle models load
+third person, driving cameras, split screen and headsets. V steps through the
+three views. All 45 authored vehicle models load
 as needed; sprites cover models that are still loading or unavailable.
 Tilefun requires WebGL2; browsers without it get a "Tilefun needs WebGL2" screen.
 The 3D collision view remains a separate debug overlay.

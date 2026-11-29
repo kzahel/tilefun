@@ -120,6 +120,58 @@ describe("first-person play input", () => {
     expect(view.look?.yaw).toBe(NORTH_YAW);
   });
 
+  it("third person keeps the seat's look, a narrower pitch and the player's own aim", () => {
+    const { control, gc, view, sync } = setup();
+    control.setActive(true, 0); // first person, facing east
+    sync();
+    control.markDrawn(view);
+    control.turn(view, 0.5, 1.2);
+    expect(control.forward(view)).toBeDefined();
+    control.setSeatView(0, "third", NORTH_YAW);
+    expect(control.seatView(0)).toBe("third");
+    // The same look from behind the player, pitched within the orbit's range.
+    expect(view.thirdPerson).toBe(true);
+    expect(view.look?.yaw).toBeCloseTo(0.5);
+    expect(view.look?.pitch).toBeCloseTo(0.8);
+    control.turn(view, 0, -5);
+    expect(view.look?.pitch).toBeCloseTo(-0.9);
+    // Movement is still turned by the camera; throws follow the player's facing.
+    expect(firstPersonMovement(gc, view, undefined, forward).dx).toBeCloseTo(Math.cos(0.5));
+    expect(firstPersonAim(gc, view)).toBeUndefined();
+    control.setSeatView(0, "first");
+    expect([view.thirdPerson, view.look?.yaw]).toEqual([false, 0.5]);
+    control.setSeatView(0, "top");
+    expect([control.seatView(0), view.look, view.thirdPerson]).toEqual(["top", null, false]);
+  });
+
+  it("third person swings behind a player who runs across the view", () => {
+    const { control, gc, view, sync } = setup();
+    control.setSeatView(0, "third", NORTH_YAW);
+    sync();
+    control.markDrawn(view);
+    const right = { ...forward, dx: 1, dy: 0 };
+    firstPersonMovement(gc, view, undefined, right, 0.1);
+    const swung = view.look?.yaw ?? 0;
+    expect(swung).toBeGreaterThan(NORTH_YAW);
+    expect(swung).toBeLessThan(NORTH_YAW + 0.2);
+    // Running at or away from the camera leaves it alone, as does driving.
+    firstPersonMovement(gc, view, undefined, forward, 0.1);
+    firstPersonMovement(gc, view, undefined, { ...forward, dy: 1 }, 0.1);
+    const car = createVehicle("compact-1", 0, 0, Direction.Up);
+    firstPersonMovement({ ...gc, carDriving: "direction" }, view, car, right, 0.1);
+    expect(view.look?.yaw).toBeCloseTo(swung, 9);
+    // A seat that just turned the camera keeps it where it put it.
+    control.turn(view, 0.3, 0);
+    firstPersonMovement(gc, view, undefined, right, 0.1);
+    expect(view.look?.yaw).toBeCloseTo(swung + 0.3, 9);
+    // First person never swings.
+    control.setSeatView(0, "first");
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 5000);
+    firstPersonMovement(gc, view, undefined, right, 0.1);
+    expect(view.look?.yaw).toBeCloseTo(swung + 0.3, 9);
+    vi.restoreAllMocks();
+  });
+
   it("keeps ordinary controls until a frame was actually drawn in first person", () => {
     const { control, gc, cancelled, view, sync } = setup();
     view.camera.zoom = 2;

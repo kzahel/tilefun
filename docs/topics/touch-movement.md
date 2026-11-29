@@ -25,8 +25,8 @@ controller semantics and packaged acceptance.
 
 ## First-person joystick
 
-While seat 0's view is drawn in first person, Joystick divides that view at its
-horizontal midpoint: a finger starting on the left moves relative to the camera
+While seat 0's view is drawn in first or third person, Joystick divides that view
+at its horizontal midpoint: a finger starting on the left moves relative to the camera
 on foot, and a finger starting on the right drags the camera's yaw and pitch.
 Driving retains the chosen car controls.
 Both work simultaneously, in either finger order and with either keyboard control

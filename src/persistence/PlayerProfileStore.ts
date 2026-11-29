@@ -1,5 +1,6 @@
 import type { FirstPersonControls } from "../config/firstPersonControls.js";
 import type { FirstPersonViewDistance } from "../config/firstPersonViewDistance.js";
+import type { PlayerView } from "../config/playerView.js";
 import type { KeyboardSide } from "../input/KeyboardSchemes.js";
 import type { TouchMovementMode } from "../input/TapMovement.js";
 import { generateUUID } from "../shared/uuid.js";
@@ -15,8 +16,10 @@ export interface PlayerProfile {
   pinchZoom?: boolean;
   carDriving?: CarDrivingStyle;
   keyboardSide?: KeyboardSide;
-  /** Experimental first-person play view (tactical 229). */
+  /** Before `playerView`: true chose first person. Read for profiles saved then. */
   firstPerson?: boolean;
+  /** The player's view of play: top-down, first person or third person. */
+  playerView?: PlayerView;
   /** First-person fog and streaming distance (tactical 230). */
   firstPersonViewDistance?: FirstPersonViewDistance;
   /** Keyboard turning or mouse look for this player's first-person view. */
@@ -33,6 +36,7 @@ const UPDATABLE_FIELDS = [
   "carDriving",
   "keyboardSide",
   "firstPerson",
+  "playerView",
   "firstPersonViewDistance",
   "firstPersonControls",
 ] as const;

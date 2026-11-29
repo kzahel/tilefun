@@ -2,6 +2,7 @@ import type { AudioManager } from "../audio/AudioManager.js";
 import { saveDynamicShadows } from "../config/dynamicShadows.js";
 import { saveWildlifeModels } from "../config/wildlifeModels.js";
 import type { ConsoleEngine } from "../console/ConsoleEngine.js";
+import { cvarPlayerView, setCVarPlayerView } from "../console/PlayerViewCVars.js";
 import type { SceneManager } from "../core/SceneManager.js";
 import { captureIdea, type IdeaSnapshot } from "../ideas/captureIdea.js";
 import { ideaToast } from "../ideas/IdeaDialog.js";
@@ -103,11 +104,11 @@ export class GameMenuChrome {
         if (host.profile) host.profile.carDriving = style;
         await this.saveProfile({ carDriving: style });
       },
-      async (enabled) => {
-        // The cvar owns the live state (V key, console, ?view=fps); the profile remembers it.
-        host.consoleEngine.cvars.get("r_firstperson")?.set(enabled);
-        if (host.profile) host.profile.firstPerson = enabled;
-        await this.saveProfile({ firstPerson: enabled });
+      async (view) => {
+        // The cvars own the live state (V key, console, ?view=); the profile remembers it.
+        setCVarPlayerView(host.consoleEngine.cvars, view);
+        if (host.profile) host.profile.playerView = view;
+        await this.saveProfile({ playerView: view });
       },
       async (distance) => {
         host.firstPerson.viewDistance = distance;
@@ -182,7 +183,7 @@ export class GameMenuChrome {
       opener,
       this.playInput.pinchZoom,
       this.playInput.carDriving,
-      this.host.consoleEngine.cvars.get("r_firstperson")?.get() === true,
+      cvarPlayerView(this.host.consoleEngine.cvars),
       this.host.firstPerson.viewDistance,
       this.host.firstPerson.controls,
       this.host.firstPerson.wildlifeModels,

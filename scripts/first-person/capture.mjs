@@ -81,9 +81,9 @@ try {
       return g.gcSendRequest({ type: "rcon", requestId: g.nextRequestId++, command });
     }, command);
   for (const command of (option("rcon", "") || "").split(";").filter(Boolean)) await rcon(command);
-  // Turn first person on the way a player does: gear → Options → First-person view.
+  // Turn first person on the way a player does: gear → Options → View.
   await page.locator(`button[aria-label="Options"]`).click();
-  await page.getByRole("checkbox", { name: "First-person view (experiment)" }).check();
+  await page.getByRole("combobox", { name: "View", exact: true }).selectOption("first");
   await page.getByRole("button", { name: "Back to game" }).click();
   await page.waitForTimeout(Number(option("settle", "6000")));
   const shoot = async (name, setup) => {
