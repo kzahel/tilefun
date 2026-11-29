@@ -904,11 +904,12 @@ There is no timer and no way to fail. Each offer can be completed once, and
 several can be under way at once: each has its own chip, as many as the view
 has room for. Progress is shared: in co-op any player can take any step.
 
-Choose **×** beside a quest hint at the top of the screen, then **Give up**.
+Choose **×** beside a quest hint at the top of the screen to give it up.
 With a keyboard or controller, open the pause menu with **Esc** or **Menu**
-and choose **Quests**. It lists every current quest, including those whose hints
-do not fit on screen. Giving up resets that quest's steps for everyone in the
-world. Its giver can offer it again during the usual hours.
+and choose **Quests**, then select **Give up** beside the quest. It lists every
+current quest, including those whose hints do not fit on screen. Giving up
+resets that quest's steps for everyone in the world. Its giver can offer it
+again during the usual hours.
 
 Few towns have enough houses, so people may stand at a shop's or a civic
 building's front path. The pet's owner and the delivery's two people stand on

@@ -60,7 +60,7 @@ export class QuestControls {
         shown.add(key);
         let control = this.closeButtons.get(key);
         if (!control) {
-          control = button("×", () => this.confirm(quest, this.close));
+          control = button("×", () => void this.cancel(quest));
           control.className = "quest-tracker-cancel";
           control.setAttribute("aria-label", `Give up quest: ${quest.offer}`);
           control.title = "Give up quest";
@@ -85,56 +85,46 @@ export class QuestControls {
   }
 
   readonly openList = (): void => {
-    if (!this.canOpen() || this.busy) return;
-    const quests = questTrackers(this.gc.stateView.quests);
-    const choices = quests.map((quest) =>
-      button(quest.offer, () => this.confirm(quest, this.openList)),
-    );
-    this.show("Quests", this.close, button("Back", this.close), ...choices);
-  };
-
-  private confirm(quest: QuestView, back: () => void): void {
-    if (!this.canOpen() || this.busy) return;
-    const description = document.createElement("p");
-    description.textContent = `${quest.offer} Everyone will lose their progress on this quest. You can start it again later.`;
+    if (!this.canOpen() || this.busy || this.visible) return;
     const status = document.createElement("p");
     status.setAttribute("role", "status");
-    const giveUp = button("Give up", () => {
-      if (this.busy || !this.canOpen()) return;
-      this.busy = giveUp.disabled = true;
-      void this.gc
-        .sendRequest({
-          type: "farm-action",
-          action: "quest-cancel",
-          questId: quest.id,
-          requestId: this.gc.takeRequestId(),
-        })
-        .then(this.close, () => {
-          status.textContent = "Couldn't give up the quest. Try again.";
-          giveUp.disabled = false;
-          giveUp.focus();
-        })
-        .finally(() => {
-          this.busy = false;
-        });
-    });
-    this.show("Give up this quest?", back, description, button("Keep quest", back), giveUp, status);
-  }
-
-  private show(title: string, back: () => void, ...contents: HTMLElement[]): void {
+    const choices = questTrackers(this.gc.stateView.quests).map((quest) =>
+      button(`Give up · ${quest.offer}`, () => void this.cancel(quest, status)),
+    );
     const heading = document.createElement("h2");
-    heading.textContent = title;
+    heading.textContent = "Quests";
     const panel = document.createElement("div");
     panel.className = "menu-page";
-    panel.append(...contents);
+    panel.append(button("Back", this.close), ...choices, status);
     this.dialog.replaceChildren(heading, panel);
-    this.dialog.setAttribute("aria-label", title);
-    if (!this.dialog.open) {
-      this.realmId = this.gc.realmId;
-      this.clearInput();
-      this.dialog.showModal();
+    this.dialog.setAttribute("aria-label", "Quests");
+    this.realmId = this.gc.realmId;
+    this.clearInput();
+    this.dialog.showModal();
+    activateMenu(this.dialog, this.close);
+  };
+
+  private async cancel(quest: QuestView, status?: HTMLElement): Promise<void> {
+    if (!this.canOpen() || this.busy) return;
+    const realmId = this.gc.realmId;
+    this.busy = true;
+    if (status) status.textContent = "";
+    try {
+      await this.gc.sendRequest({
+        type: "farm-action",
+        action: "quest-cancel",
+        questId: quest.id,
+        requestId: this.gc.takeRequestId(),
+      });
+      if (status && realmId === this.gc.realmId) this.close();
+    } catch {
+      if (realmId !== this.gc.realmId) return;
+      const message = "Couldn't give up the quest. Try again.";
+      if (status && this.visible) status.textContent = message;
+      else if (this.canOpen()) this.gc.chatHUD.addMessage(message);
+    } finally {
+      this.busy = false;
     }
-    activateMenu(this.dialog, back);
   }
 
   private readonly close = (): void => {

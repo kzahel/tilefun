@@ -138,7 +138,7 @@ test("the Phone skips time with keyboard, standard controller, mouse and touch",
   expect(errors).toEqual([]);
 });
 
-test("a quest can be kept from its tracker or given up with a controller", async ({ page }) => {
+test("one tap or controller selection gives up a quest", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   const generation = encodeURIComponent(JSON.stringify(createDescriptor("regional", 42)));
   await page.goto(`${DECK_GAME}&generation=${generation}`);
@@ -175,10 +175,9 @@ test("a quest can be kept from its tracker or given up with a controller", async
   await help.tap();
   const tracker = page.getByRole("button", { name: `Give up quest: ${quest.offer}` });
   await tracker.tap();
-  const confirm = page.getByRole("dialog", { name: "Give up this quest?" });
-  await expect(confirm.getByRole("button", { name: "Keep quest" })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(confirm).toBeHidden();
+  await expect(tracker).toBeHidden();
+  await expect(help).toContainText("Help");
+  await help.tap();
   await expect(tracker).toBeVisible();
 
   await press(page, 9);
@@ -188,20 +187,11 @@ test("a quest can be kept from its tracker or given up with a controller", async
   const list = page.getByRole("dialog", { name: "Quests", exact: true });
   await expect(list.getByRole("button", { name: "Back" })).toBeFocused();
   await press(page, 13);
-  await expect(list.getByRole("button", { name: quest.offer })).toBeFocused();
+  await expect(list.getByRole("button", { name: `Give up · ${quest.offer}` })).toBeFocused();
   await press(page, 0);
-  await expect(confirm.getByRole("button", { name: "Keep quest" })).toBeFocused();
-  await press(page, 13);
-  await expect(confirm.getByRole("button", { name: "Give up", exact: true })).toBeFocused();
-  await press(page, 0);
-  await expect(confirm).toBeHidden();
+  await expect(list).toBeHidden();
   await expect(tracker).toBeHidden();
   await expect(help).toContainText("Help");
-
-  await help.tap();
-  await tracker.tap();
-  await confirm.getByRole("button", { name: "Give up", exact: true }).tap();
-  await expect(tracker).toBeHidden();
 });
 
 test("right-stick cursor selects editor tools and map controls with A and RT", async ({ page }) => {
