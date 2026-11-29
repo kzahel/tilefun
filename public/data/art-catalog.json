@@ -11999,7 +11999,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:175"
+          "source": "src/server/RealmWildlife.ts:176"
         },
         {
           "system": "Gameplay",
@@ -12962,6 +12962,10 @@
           "source": "src/entities/PropFactories.ts:791"
         },
         {
+          "system": "World generation",
+          "source": "src/generation/regional/OwlWatchQuest.ts:36"
+        },
+        {
           "system": "Gameplay",
           "source": "src/scenarios/RangeWorkRecipe.ts:26"
         },
@@ -12971,7 +12975,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:177"
+          "source": "src/server/RealmWildlife.ts:178"
         },
         {
           "system": "Gameplay",
@@ -12979,7 +12983,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/TreeClimbing.ts:23"
+          "source": "src/wildlife/TreeClimbing.ts:33"
         },
         {
           "system": "Gameplay",
@@ -13069,6 +13073,10 @@
         },
         {
           "system": "World generation",
+          "source": "src/generation/regional/OwlWatchQuest.ts:36"
+        },
+        {
+          "system": "World generation",
           "source": "src/generation/regional/PicnicQuest.ts:126"
         },
         {
@@ -13105,7 +13113,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:400"
+          "source": "src/generation/regional/TownQuests.ts:408"
         },
         {
           "system": "Gameplay",
@@ -13153,7 +13161,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:177"
+          "source": "src/server/RealmWildlife.ts:178"
         },
         {
           "system": "Gameplay",
@@ -13165,7 +13173,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/TreeClimbing.ts:23"
+          "source": "src/wildlife/TreeClimbing.ts:33"
         },
         {
           "system": "Gameplay",
@@ -31755,7 +31763,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:238"
+          "source": "src/generation/regional/TownQuests.ts:246"
         },
         {
           "system": "Interiors",
@@ -33701,7 +33709,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:175"
+          "source": "src/server/RealmWildlife.ts:176"
         },
         {
           "system": "Gameplay",
@@ -39393,7 +39401,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/audio/AnimalAudio.ts:79"
+          "source": "src/audio/AnimalAudio.ts:93"
         },
         {
           "system": "Gameplay",
@@ -39679,7 +39687,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/audio/AnimalAudio.ts:199"
+          "source": "src/audio/AnimalAudio.ts:213"
         },
         {
           "system": "Gameplay",
@@ -40329,7 +40337,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/quests/Quest.ts:81"
+          "source": "src/quests/Quest.ts:84"
         },
         {
           "system": "Gameplay",
@@ -40725,7 +40733,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/audio/AnimalAudio.ts:75"
+          "source": "src/audio/AnimalAudio.ts:89"
         },
         {
           "system": "Gameplay",
@@ -41718,6 +41726,10 @@
           "source": "src/entities/PropFactories.ts:791"
         },
         {
+          "system": "World generation",
+          "source": "src/generation/regional/OwlWatchQuest.ts:36"
+        },
+        {
           "system": "Gameplay",
           "source": "src/scenarios/RangeWorkRecipe.ts:26"
         },
@@ -41727,7 +41739,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:177"
+          "source": "src/server/RealmWildlife.ts:178"
         },
         {
           "system": "Gameplay",
@@ -41735,7 +41747,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/TreeClimbing.ts:23"
+          "source": "src/wildlife/TreeClimbing.ts:33"
         },
         {
           "system": "Gameplay",
@@ -41829,6 +41841,10 @@
         },
         {
           "system": "World generation",
+          "source": "src/generation/regional/OwlWatchQuest.ts:36"
+        },
+        {
+          "system": "World generation",
           "source": "src/generation/regional/PicnicQuest.ts:126"
         },
         {
@@ -41865,7 +41881,7 @@
         },
         {
           "system": "World generation",
-          "source": "src/generation/regional/TownQuests.ts:400"
+          "source": "src/generation/regional/TownQuests.ts:408"
         },
         {
           "system": "Gameplay",
@@ -41913,7 +41929,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/server/RealmWildlife.ts:177"
+          "source": "src/server/RealmWildlife.ts:178"
         },
         {
           "system": "Gameplay",
@@ -41925,7 +41941,7 @@
         },
         {
           "system": "Gameplay",
-          "source": "src/wildlife/TreeClimbing.ts:23"
+          "source": "src/wildlife/TreeClimbing.ts:33"
         },
         {
           "system": "Gameplay",

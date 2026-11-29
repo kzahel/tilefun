@@ -35,6 +35,7 @@ import { QuestEscorts } from "./QuestEscorts.js";
 import { type FollowerHost, QuestFollowers } from "./QuestFollowers.js";
 import { callFriend, friendWalk, keepFriends, SEAT_RANGE, seatFriend } from "./QuestFriends.js";
 import { crossQuestGates } from "./QuestGateDriving.js";
+import { QuestOwls } from "./QuestOwls.js";
 import { updatePassengerActors } from "./QuestPassengerActors.js";
 import { type QuestRewardHost, rewardQuest } from "./QuestReward.js";
 import { blocksQuestTow } from "./QuestTowing.js";
@@ -82,6 +83,7 @@ type QuestHost = FollowerHost &
 export class RealmQuests {
   revision = 0;
   readonly escorts: QuestEscorts;
+  readonly owls: QuestOwls;
   private readonly quests = new Map<string, TrackedQuest>();
   /** Stable identities of rescued pets that are still climbing down. */
   private readonly descending = new Set<string>();
@@ -96,6 +98,7 @@ export class RealmQuests {
     private readonly plansAt: (cx: number, cy: number) => readonly QuestPlan[],
   ) {
     this.escorts = new QuestEscorts(host);
+    this.owls = new QuestOwls(host, () => this.revision++);
     this.followers = new QuestFollowers(host);
     this.deliveries = new QuestDeliveries(host);
   }
@@ -106,6 +109,7 @@ export class RealmQuests {
     this.descending.clear();
     this.followers.clear();
     this.escorts.clear();
+    this.owls.clear();
     this.wasNight = isNightTime(this.host.sky?.clock?.time);
     this.revision++;
     for (const { plan, quest } of savedQuestPlans(saved, this.plansAt)) this.track(plan, quest);
@@ -145,7 +149,7 @@ export class RealmQuests {
   }
 
   protectsPet(animal: Entity): boolean {
-    return this.followers.protects(animal);
+    return this.followers.protects(animal) || this.owls.protects(animal);
   }
 
   private role(id: string, quest: TrackedQuest): PetRole | undefined {
@@ -456,6 +460,10 @@ export class RealmQuests {
     const step = questStepNow(this.state(quest));
     if (!step || ["home", "escort", "collect", "deliver", "gates"].includes(step.do))
       throw new Error(CHANGED);
+    if (step.do === "spot") {
+      if (!this.owls.spot(quest, player)) throw new Error(TOO_FAR);
+      return true;
+    }
     if (step.do === "call" && quest.followers.length) {
       if (!this.followers.call(quest, player)) throw new Error(TOO_FAR);
       this.revision++;
@@ -549,6 +557,7 @@ export class RealmQuests {
     this.quests.set(plan.id, quest);
     this.followers.track(quest);
     this.escorts.track(quest);
+    this.owls.track(quest);
     this.revision++;
   }
 
@@ -558,6 +567,7 @@ export class RealmQuests {
     quest.progress = plan.steps.length + 1;
     quest.got = 0;
     quest.holderId = undefined;
+    this.owls.release(quest);
     // At the new world picture, beside the friend, or beside the giver.
     const last = plan.steps.at(-1);
     const at =

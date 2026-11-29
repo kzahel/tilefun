@@ -3,7 +3,7 @@
 // keyboard, the way a player does, photographing each stage. Captures are
 // evidence, not image assertions; `RealmQuests.test.ts` owns the rules.
 //
-//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|bedtime|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
+//   node scripts/quests/capture.mjs [--quest=pet|deliver|fetch|tree|greet|collect|tend|clear|picnic|plant-tree|light-lanterns|light-park-lamps|fireflies|stars|midnight-campfire|walk-home|bedtime|owl|teddy-clinic|mail-round|suitcase|campfire|buried-treasure|lake-ball|right-flower|hens-out|sort-pallet|smoke|tow-home|fill-hole|one-lap|big-jump|school-bus]
 //     [--out=DIR] [--seed=N]
 //     [--town=N] [--headed]
 //
@@ -20,7 +20,7 @@ import { createServer } from "vite";
 const option = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const requested = option("quest", "pet");
-const aliases = { stars: "shooting-stars", bedtime: "bedtime-fetch" };
+const aliases = { stars: "shooting-stars", bedtime: "bedtime-fetch", owl: "owl-watch" };
 const wanted = aliases[requested] ?? requested;
 const present = wanted === "deliver";
 const fetching = wanted === "fetch";
@@ -42,7 +42,8 @@ const stars = wanted === "shooting-stars";
 const midnight = wanted === "midnight-campfire";
 const walkHome = wanted === "walk-home";
 const bedtime = wanted === "bedtime-fetch";
-const nightQuest = parkLamps || fireflies || stars || midnight || walkHome || bedtime;
+const owlWatch = wanted === "owl-watch";
+const nightQuest = parkLamps || fireflies || stars || midnight || walkHome || bedtime || owlWatch;
 const teddy = wanted === "teddy-clinic";
 const mail = wanted === "mail-round";
 const suitcase = wanted === "suitcase";
@@ -325,7 +326,15 @@ try {
           spread: quest?.spread ?? null,
           parts: quest?.steps[0]?.parts ?? [],
           things: quest?.steps[0]?.things ?? [],
-          ...(kind === "bedtime-fetch" ? { offer: quest?.offer } : {}),
+          ...(kind === "bedtime-fetch" || kind === "owl-watch" ? { offer: quest?.offer } : {}),
+          ...(kind === "owl-watch"
+            ? {
+                owlType: pet?.type,
+                owlHoot: quest?.owlHoot,
+                returnTrail: quest?.steps[1]?.trail,
+                lamp: quest?.steps[1]?.result?.at,
+              }
+            : {}),
           ...(kind === "fireflies" ? { jar: quest?.steps[1]?.result?.at } : {}),
           ...(kind === "shooting-stars" ? { keepsake: quest?.steps[1]?.result?.at } : {}),
           ...(kind === "right-flower"
@@ -370,6 +379,7 @@ try {
     "midnight-campfire": "Midnight campfire",
     "walk-home": "Walk me home",
     "bedtime-fetch": /Fetch (a bedtime book|warm milk|a nightlight)$/,
+    "owl-watch": "Find the hooting owl",
     "teddy-clinic": "Teddy clinic",
     "mail-round": "Mail round",
     suitcase: "Suitcase for",
@@ -524,11 +534,26 @@ try {
 
   await page.waitForTimeout(2000);
   await shoot("1-arrived-from-the-map");
-  if (!bedtime) await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
-  if (bedtime) {
+  if (bedtime || owlWatch) {
     const { prompt } = await state();
     if (!prompt.includes("Help") || !prompt.includes(quest.offer))
-      throw new Error(`Expected the bedtime Help prompt, received ${prompt}`);
+      throw new Error(`Expected the Help prompt on arrival, received ${prompt}`);
+  } else await walkTo({ wx: quest.giver.wx - 4, wy: quest.giver.wy + 20 });
+  if (owlWatch) {
+    if (quest.owlType !== "wildlife-owl-predator-v1" || quest.pet.wz < 30)
+      throw new Error("The tawny owl is missing from its crown");
+    await page.evaluate((id) => {
+      const game = document.querySelector("#game").__game;
+      const audio = game.audioManager.animals;
+      const play = audio.play.bind(audio);
+      window.questOwlCalls = [];
+      audio.play = (actorId, ...args) => {
+        const played = play(actorId, ...args);
+        const owl = game.stateView.quests.find((q) => q.id === id);
+        if (played && actorId === owl?.pet?.id) window.questOwlCalls.push(owl.progress);
+        return played;
+      };
+    }, questId);
   }
   await shoot("2-offer-bubble-and-prompt");
   if (lap || jump) await page.locator(".farm-control button").filter({ hasText: "Help" }).tap();
@@ -1135,6 +1160,71 @@ try {
       [questId, bits],
       { timeout: 15_000 },
     );
+  if (owlWatch) {
+    await stage(1);
+    await shoot("3-owl-edge-arrow");
+    const trail = quest.returnTrail;
+    for (const [i, at] of [...trail].reverse().entries()) await walkTo(at, i === 0 ? 14 : 6);
+    if (!(await state()).prompt.includes("Spot")) throw new Error("Missing the Spot prompt");
+    const waitForCall = (progress) =>
+      page.waitForFunction((stage) => window.questOwlCalls.includes(stage), progress);
+    await waitForCall(1);
+    await page.waitForFunction(() => {
+      const phase = document.querySelector("#game").__game.time.elapsed % 2.6;
+      return phase > 0.45 && phase < 0.75;
+    });
+    await shoot("4-perched-tawny-owl-hoot-ripples-and-spot", 0);
+    await page.keyboard.press("KeyE");
+    await stage(2);
+    await shoot("5-spotted-owl-stars-and-heart", 80);
+    await waitForCall(2);
+    report.owlCalls = await page.evaluate(() => window.questOwlCalls);
+    for (const [i, at] of trail.slice(1).entries())
+      await walkTo(at, i === trail.length - 2 ? 22 : 6);
+    if (!(await state()).prompt.includes("Tell")) throw new Error("Missing the Tell prompt");
+    await shoot("6-back-to-the-birdwatcher");
+    await page.keyboard.press("KeyE");
+    await stage(3);
+    await shoot("7-birdwatcher-thanks-hearts-and-gems", 120);
+    report.speech = await page.evaluate(() => window.questSpeech);
+    for (const line of [
+      quest.offer,
+      "Follow the owl's hoot!",
+      "You found the owl! Tell the birdwatcher!",
+      "What a lovely owl! Thank you!",
+    ])
+      if (!report.speech.includes(line)) throw new Error(`Missing spoken line: ${line}`);
+    await page.getByTestId("open-world-map").click();
+    await page.locator('[data-testid="world-map"][data-settled="true"]').waitFor();
+    await page.locator(`[data-outing-id="${questId}"]`).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Close map" }).click();
+    await page.goto(`${origin}/?nogamepad`);
+    await page.locator('#game[data-ready="true"]').waitFor({ timeout: 60_000 });
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    if (await resume.isVisible()) await resume.click();
+    await playing();
+    await stage(3);
+    report.reopenedOwlLamp = await page.evaluate(async (id) => {
+      const { questNightLights } = await import("/tilefun/src/quests/QuestLights.ts");
+      const { isNightTime } = await import("/tilefun/src/sky/Sky.ts");
+      const game = document.querySelector("#game").__game;
+      const q = game.stateView.quests.find((candidate) => candidate.id === id);
+      if (!isNightTime(game.stateView.sky?.now?.time)) throw new Error("Night did not persist");
+      const [light] = questNightLights([q]);
+      const { item, at } = q.steps[1].result;
+      if (
+        item !== "owl-watch-lamp" ||
+        light?.radius !== 64 ||
+        light.strength !== 0.9 ||
+        light.wx !== at.wx ||
+        light.wy !== at.wy
+      )
+        throw new Error("Missing the lasting owl-watch light");
+      return light;
+    }, questId);
+    await shoot("8-owl-watch-lantern-after-reopening");
+    throw "finished";
+  }
   if (bedtime) {
     const readBedtime = () =>
       page.evaluate(async (id) => {

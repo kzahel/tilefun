@@ -481,7 +481,7 @@ export function drawQuestTracker(
   icon(ctx, drawPet, tow?.item ?? picture ?? questWants(quest), centre - 28, y, 80);
   const step = now?.do;
   if (thanks) heart(ctx, centre + 46, y + 2, 30);
-  else if (oneFind || step === "take" || step === "call" || step === "match")
+  else if (oneFind || step === "take" || step === "call" || step === "spot" || step === "match")
     glyph(ctx, "?", centre + 46, y + 1, 36, GOLD);
   else {
     glyph(ctx, "➜", centre + 24, y + 1, 20, GOLD);

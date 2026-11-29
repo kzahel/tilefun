@@ -40,6 +40,7 @@ import {
   collectQuestThings,
   questTrackers,
 } from "../ui/QuestMarkers.js";
+import { drawOwlRipples } from "../ui/QuestOwlArt.js";
 import { drawQuestTowSteam } from "../ui/QuestTowArt.js";
 import { faunaProfile } from "../wildlife/Fauna.js";
 
@@ -191,6 +192,7 @@ class QuestPlay {
   private readonly escortWait = new Map<string, { heard: boolean; next: number }>();
   private readonly hitched = new Set<string>();
   private readonly followerCalls = new Map<string, number>();
+  private readonly owlHoots = new Map<string, number>();
   private readonly misses = new Map<string, { revision: number; from: number }>();
   private readonly gateCues = new Map<string, number>();
   private bursts: {
@@ -229,11 +231,11 @@ class QuestPlay {
     // A pet that is still lost, or stuck up a tree, calls as often as its voice allows.
     for (const quest of quests) {
       const waiting = questStepNow(quest)?.do === "call" || (quest.pet?.treed && !questDone(quest));
-      if (waiting && quest.pet?.id !== undefined) gc.audioManager.hurryAnimalCall(quest.pet.id);
+      if (waiting && quest.pet?.id !== undefined) gc.audioManager.cueAnimalCall(quest.pet.id);
       if (waiting)
         for (const follower of quest.followers ?? [])
           if (!follower.called && follower.id !== undefined)
-            gc.audioManager.hurryAnimalCall(follower.id);
+            gc.audioManager.cueAnimalCall(follower.id);
     }
   }
 
@@ -245,6 +247,7 @@ class QuestPlay {
       this.misses.clear();
       this.gateCues.clear();
       this.followerCalls.clear();
+      this.owlHoots.clear();
       this.escortWait.clear();
       this.hitched.clear();
     }
@@ -254,6 +257,13 @@ class QuestPlay {
     for (const quest of quests) {
       const before = this.progress.get(quest.id);
       const had = this.got.get(quest.id) ?? 0;
+      const lastHoot = this.owlHoots.get(quest.id);
+      if (quest.owlHoot === undefined) this.owlHoots.delete(quest.id);
+      else if (quest.owlHoot !== lastHoot) {
+        this.owlHoots.set(quest.id, quest.owlHoot);
+        if (before !== undefined && quest.pet?.id !== undefined)
+          gc.audioManager.cueAnimalCall(quest.pet.id, "call");
+      }
       this.noticeCalls(gc, quest, before);
       this.noticeTow(gc, quest, before);
       this.noticeGate(gc, quest, before !== undefined);
@@ -364,13 +374,17 @@ class QuestPlay {
   private stepStarted(gc: GameContext, quest: QuestView, before: number): void {
     const step = questStepNow(quest);
     const looking =
-      step?.do === "take" || step?.do === "call" || step?.do === "collect" || step?.do === "match";
+      step?.do === "take" ||
+      step?.do === "call" ||
+      step?.do === "collect" ||
+      step?.do === "match" ||
+      step?.do === "spot";
     const finishedGateRun = !step && quest.steps.at(-1)?.gateRun;
     const previous = quest.steps[before - 1];
     const finishedCollect =
       (previous?.do === "collect" && step?.do === "give") ||
       (previous?.parts && step?.do === "use");
-    if (!quest.feedback?.quiet && !finishedGateRun && !finishedCollect)
+    if (!quest.feedback?.quiet && !finishedGateRun && !finishedCollect && previous?.do !== "spot")
       chime(gc, CHIMES[step ? (looking ? "look" : "have") : "done"]);
     // A found pet has just been called; every other step says its line.
     if (step && (step.do !== "home" || quest.followers)) speakQuestLine(step.line, step.voice);
@@ -414,6 +428,10 @@ class QuestPlay {
   private popStepResult(gc: GameContext, quest: QuestView, step: QuestView["steps"][number]) {
     const from = gc.time.elapsed;
     if (step.do === "deliver") this.bursts.push({ at: step.at, from });
+    if (step.do === "spot") {
+      const owl = gc.stateView.entities.find(({ id }) => id === step.actorId);
+      this.bursts.push({ at: step.at, from, height: (owl?.wz ?? 0) + 20 });
+    }
     if (step.passengers) chime(gc, [CHIMES.one[step.passengers.length - 1] ?? 2]);
     if (step.effect === "starlight")
       this.bursts.push({ at: step.at, from, effect: step.effect, height: 28 });
@@ -448,6 +466,7 @@ class QuestPlay {
       drawQuestGates(ctx, view.camera, quests, gc.time.elapsed, thanked);
       drawQuestDeliverySquares(ctx, view.camera, quests);
       drawQuestTowSteam(ctx, view.camera, quests, stateView.entities, alpha, gc.time.elapsed);
+      drawOwlRipples(ctx, view.camera, quests, stateView.entities, gc.time.elapsed, alpha);
       drawQuestSpreads(ctx, collectQuestSpreads(view.camera, quests));
       const things = collectQuestThings(view.camera, quests, (id) => {
         const miss = this.misses.get(id);

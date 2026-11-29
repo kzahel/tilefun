@@ -27,7 +27,8 @@ with memorial gardens, and is offered after dark.
 Catch fireflies is planned on clear park grass in all 54 sampled towns.
 Fallen shooting stars fits in all 246 towns sampled across four seeds.
 Midnight campfire, Walk me home and Bedtime fetch fit in all 246 towns in the
-same sample.
+same sample. Find the hooting owl fits in all 172 of those towns with a park
+crown free after Cat in a tree.
 Teddy clinic is planned in 32 of 54 sampled towns, covering all 19 hospitals
 and 13 clinics in the sample.
 Mail round is planned in all 29 postal sites across the standard 54-town
@@ -410,6 +411,34 @@ The planner runs after Walk me home and the earlier town quests. It favors
 residential paths, uses other clear front paths when needed, and finds a
 250–2,000 world-pixel route that leaves earlier actors, fixtures and Map
 arrivals clear.
+
+## Find the hooting owl
+
+The birdwatcher waits in the park from 20:00 to 04:30, and the Map lists
+**Town · Find the hooting owl** with a moon. The planner runs after the other
+town quests. It looks for a free oak or palm crown, prefers a short search
+across the park and keeps the Map arrival clear of earlier quest prompts.
+The tawny owl and birdwatcher stream into visited worlds under their own
+stable actor identities.
+
+1. **Help.** The owl picture and a `?` accompany “Where is the owl? Listen
+   for its hoot!” Accepting starts “Follow the owl's hoot!”
+2. **Spot.** The owl calls after a short pause, then about every six seconds.
+   The recorded call is louder nearby. Soft expanding rings on the crown
+   and an owl arrow at the edge of the screen guide the search with sound
+   off. Within 120 world pixels, use Interact (E, controller Y or tap).
+   A hoot, gold stars and a heart mark the find. If the tree is removed,
+   the owl drops to the ground and can be spotted there.
+3. **Tell.** “You found the owl! Tell the birdwatcher!” The chip points from
+   the owl to the birdwatcher, and a gold `?` leads back. Any co-op player
+   can finish for hearts, “What a lovely owl! Thank you!” and five gems.
+   The Map offer clears, the owl resumes its normal day and night behavior,
+   and the lantern beside the birdwatcher lights a 64-world-pixel radius
+   at 0.9 strength each night.
+
+The owl waits at its crown until the report. Acceptance and spotting survive
+dawn and reopening. The completed quest restores the lantern from saved
+progress. [Slice 8 validation](../tactical/278-night-quests.md#slice-8-validation).
 
 ## Teddy clinic
 
@@ -835,7 +864,8 @@ have two people with different quests.
   | --- | --- | --- |
   | `take` | a person hands something over | gold `!` over them |
   | `call` | the quest's pets are called and follow | gold `!` over each |
-  | `give` | what is carried goes to a person | gold `?` over them |
+  | `spot` | identify an animal within lantern reach | ripple and an off-screen arrow |
+  | `give` | hand over an item or tell a person what was found | gold `?` over them |
   | `use` | use a carried item, a tool or nearby equipment at a place | gold `?` at the place |
   | `home` | the pets are walked to their destination; no button | gold `?` at the destination |
   | `escort` | the giver follows a player in lantern reach and stops at the door | gold `?` at the door and a heart or lantern above the giver |
@@ -848,7 +878,8 @@ have two people with different quests.
 
   A lost pet is `call, home`; a delivery is `give` (the giver hands the item
   over on accepting); daytime fetches and Bedtime fetch are `take, give`; a
-  cat in a tree is `take, use`; dropped things are `collect, give`; watering and clearing are one `use`; a
+  cat in a tree is `take, use`; Find the hooting owl is `spot, give`;
+  dropped things are `collect, give`; watering and clearing are one `use`; a
   high five has no steps and is done by accepting it; a picnic is
   `gather, give`; Midnight campfire is `gather, use`; Walk me home is one
   `escort`; planting is one `use`
@@ -1120,6 +1151,10 @@ have two people with different quests.
   and `QuestEscorts.ts` owns the neighbour's progress. `QuestEscortWalk.ts`
   sets their ordinary motion intent and plans short obstacle detours.
   `QuestPorchArt.ts` draws the porch lantern and house pictures.
+- `generation/regional/OwlWatchQuest.ts` reserves the crown and the
+  birdwatcher's site. `server/QuestOwls.ts` holds the owl on its crown and
+  publishes its call cues. `ui/QuestOwlArt.ts` draws the pictures, lantern
+  and search ripples. `QuestLights.ts` restores the completed light.
 - `generation/regional/MailRoundQuest.ts` selects the postal frontage, existing
   and added mailboxes, and short sidewalk routes. `TownQuests.ts` feeds the
   chosen additions to the ordinary prop streaming path.

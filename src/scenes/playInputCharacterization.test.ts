@@ -55,7 +55,7 @@ function silentAudio() {
     updateCarEngine: noop,
     updateTrains: noop,
     updateCreatureCalls: noop,
-    hurryAnimalCall: noop,
+    cueAnimalCall: noop,
     getBuffer: () => undefined,
     playOneShot: noop,
   };

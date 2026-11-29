@@ -291,12 +291,14 @@ function stepMarks(
     case "call":
       // On screen the pet or keeper is marked itself; off screen the picture shows the way.
       return [...waiting, [spot, { glyph: "!", tone: "gold", picture: questWants(quest) }, true]];
+    case "spot":
+      return [...waiting, [spot, { glyph: "!", tone: "gold", picture: quest.picture }, true, true]];
     case "give":
     case "use":
     case "escort":
       return [
         [spot, { ...QUESTION, ...(step.destination ? { picture: step.destination } : {}) }, true],
-        ...(step.do === "escort" ? heart : []),
+        ...(step.do === "escort" || quest.steps[quest.progress - 2]?.do === "spot" ? heart : []),
       ];
     case "home":
       // A found pet goes home with a heart overhead.

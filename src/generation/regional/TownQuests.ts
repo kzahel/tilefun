@@ -12,6 +12,7 @@ import { lanternQuest } from "./LanternQuest.js";
 import { mailRoundQuest } from "./MailRoundQuest.js";
 import { midnightCampfireQuest } from "./MidnightCampfireQuest.js";
 import { inActorChunk } from "./OutingRealization.js";
+import { owlWatchQuest } from "./OwlWatchQuest.js";
 import { parkLampQuest } from "./ParkLampQuest.js";
 import { parkQuests } from "./ParkQuests.js";
 import { picnicQuest } from "./PicnicQuest.js";
@@ -29,7 +30,10 @@ import { teddyClinicQuest } from "./TeddyClinicQuest.js";
 import { walkHomeQuest } from "./WalkHomeQuest.js";
 
 /** Generation-only additions. The quest replica only needs the stops. */
-type TownQuest = QuestPlan & { mailboxes?: readonly FeaturePlacement[] };
+type TownQuest = QuestPlan & {
+  mailboxes?: readonly FeaturePlacement[];
+  actorAdditions?: readonly ActorPlacement[];
+};
 
 /** A town's quests: a lost pet where there is a home and a park pet, something
  * to deliver where two more buildings have front paths, up to two things to
@@ -82,6 +86,8 @@ export function planQuests(plan: DenseDistrictPlan, seed: number): TownQuest[] {
   if (escort) quests.push(escort);
   const bedtime = bedtimeFetchQuest(plan, seed, quests, mail?.mailboxes);
   if (bedtime) quests.push(bedtime);
+  const owl = owlWatchQuest(plan, seed, quests, mail?.mailboxes);
+  if (owl) quests.push(owl);
   return quests;
 }
 
@@ -107,7 +113,9 @@ export function townQuests(districts: DenseDistrictSource, seed: number) {
     at: (cx: number, cy: number): QuestPlan[] =>
       near(chunk(cx, cy)).filter((quest) => inActorChunk(cx, cy)(quest.giver)),
     actors: (cx: number, cy: number): ActorPlacement[] =>
-      near(chunk(cx, cy)).flatMap(questActors).filter(inActorChunk(cx, cy)),
+      near(chunk(cx, cy))
+        .flatMap((quest) => [...questActors(quest), ...(quest.actorAdditions ?? [])])
+        .filter(inActorChunk(cx, cy)),
     mailboxes: (cx: number, cy: number): FeaturePlacement[] => {
       const bounds = chunk(cx, cy);
       // Like other civic mailboxes, include the sprite wherever it spans a chunk seam.

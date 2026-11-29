@@ -1,6 +1,7 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { hourOfDay } from "../sky/Sky.js";
 import { dayBirdsRoost, owlIsActiveAtNight } from "../wildlife/birdSchedule.js";
+import { AnimalRecordings } from "./AnimalRecordings.js";
 import {
   ANIMAL_RECORDINGS,
   ANIMAL_VOICES,
@@ -25,8 +26,7 @@ export class AnimalAudio {
   private balls = new Map<number, Entity>();
   private carriers = new Set<number>();
   private voices = new Map<number, AudioBufferSourceNode>();
-  private buffers = new Map<string, AudioBuffer>();
-  private loading = new Map<string, Promise<AudioBuffer | undefined>>();
+  private readonly recordings: AnimalRecordings;
   private listener: PositionComponent = { wx: 0, wy: 0 };
   private enabled = false;
   private worldHour: number | undefined;
@@ -42,7 +42,9 @@ export class AnimalAudio {
     private ctx: AudioContext,
     private destination: AudioNode,
     private slots: () => number,
-  ) {}
+  ) {
+    this.recordings = new AnimalRecordings(ctx);
+  }
 
   get diagnostics(): { active: number; played: number } {
     return { active: this.voices.size, played: this.played };
@@ -52,6 +54,18 @@ export class AnimalAudio {
   hurry(id: number): void {
     const state = this.states.get(id);
     if (state) state.next = 0;
+  }
+
+  /** A replicated cue with its own cadence, using the actor's recorded voice and position. */
+  call(id: number): void {
+    const actor = this.actors.get(id);
+    const state = this.states.get(id);
+    const voice = actor && animalVoiceForType(actor.type);
+    if (!this.enabled || !actor || !state || !voice) return;
+    const { wx, wy } = this.listener;
+    if (Math.hypot(actor.position.wx - wx, actor.position.wy - wy) >= 300) return;
+    state.next = this.ctx.currentTime + ANIMAL_VOICES[voice].cooldown;
+    void this.requestVoice(actor, state, voice, "call");
   }
 
   update(
@@ -205,36 +219,11 @@ export class AnimalAudio {
       : animalAudioPose(actor) === "idle" && !actor.sprite?.moving;
   }
 
-  private async load(path: string): Promise<AudioBuffer | undefined> {
-    const cached = this.buffers.get(path);
-    if (cached) return cached;
-    let pending = this.loading.get(path);
-    if (!pending) {
-      pending = fetch(`${import.meta.env.BASE_URL}${path}`)
-        .then((response) => {
-          if (!response.ok) throw new Error(`Animal audio HTTP ${response.status}`);
-          return response.arrayBuffer();
-        })
-        .then((bytes) => this.ctx.decodeAudioData(bytes))
-        .then((buffer) => {
-          this.buffers.set(path, buffer);
-          return buffer;
-        })
-        .catch((error: unknown) => {
-          console.warn("[audio] Animal voice unavailable", path, error);
-          return undefined;
-        })
-        .finally(() => this.loading.delete(path));
-      this.loading.set(path, pending);
-    }
-    return pending;
-  }
-
   private async requestVoice(
     actor: Entity,
     state: AnimalSoundState,
     voice: AnimalVoice,
-    action: boolean,
+    action: boolean | "call",
     ballId?: number,
   ): Promise<void> {
     const paths = ANIMAL_RECORDINGS[voice],
@@ -244,7 +233,7 @@ export class AnimalAudio {
       request = ++state.request,
       requestedAt = this.ctx.currentTime,
       pose = animalAudioPose(actor);
-    const buffer = await this.load(path),
+    const buffer = await this.recordings.load(path),
       current = this.actors.get(actor.id),
       ball = ballId === undefined ? undefined : this.balls.get(ballId);
     if (
@@ -265,9 +254,9 @@ export class AnimalAudio {
             ball.position.wx - current.position.wx,
             ball.position.wy - current.position.wy,
           ) > 40
-        : action
+        : action === true
           ? animalAudioPose(current) !== pose
-          : !this.ambientEligible(current, voice)) ||
+          : action === false && !this.ambientEligible(current, voice)) ||
       (ANIMAL_VOICES[voice].insect && this.insects.size > 0)
     )
       return;
@@ -330,7 +319,7 @@ export class AnimalAudio {
     if (!path) return false;
     this.auditionVariant.set(voice, index + 1);
     this.voices.get(-1)?.stop();
-    const buffer = await this.load(path);
+    const buffer = await this.recordings.load(path);
     if (!buffer || serial !== this.auditionSerial || epoch !== this.epoch) return false;
     return this.play(-1, buffer, 0.35, 0);
   }

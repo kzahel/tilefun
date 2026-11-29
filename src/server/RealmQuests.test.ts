@@ -4182,3 +4182,209 @@ it("shares a bedtime fetch through dawn and reopening before and after Take", as
     await finished.server.destroy();
   }
 }, 120_000);
+
+function plannedOwl(world: { generation: ReturnType<typeof createDescriptor> }) {
+  const { districts } = createGenerator(world.generation).terrain as NaturalStrategy;
+  return required(
+    planQuests(required(districts.owner(0, -1)), 2026).find((quest) => quest.kind === "owl-watch"),
+  );
+}
+
+it("keeps the tawny owl perched through dawn and reopens, then releases it after a co-op report", async () => {
+  const original = await openWorld(2026);
+  const plan = plannedOwl(original);
+  const { id, kind, giver } = plan;
+  const pet = required(plan.pet);
+  const report = stepOf(plan, 1);
+  const lamp = required(report.result?.at);
+  const byTree = required(report.trail[0]);
+  const byGiver = { wx: giver.wx - 16, wy: giver.wy + 32 };
+  const clockOf = ({ server }: typeof original) => required(server.skyOf(server.getLocalSession()));
+  const viewOf = (world: typeof original) => required(world.quest(id, kind));
+  const owlOf = ({ server }: typeof original) => {
+    const owls = server.entityManager.entities.filter((e) => e.proceduralId === pet.featureId);
+    expect(owls).toHaveLength(1);
+    return required(owls[0]);
+  };
+  const perched = (world: typeof original) => {
+    const owl = owlOf(world);
+    expect(owl.type).toBe("wildlife-owl-predator-v1");
+    expect(owl.predator?.state).toBe("perch");
+    expect(owl.predator?.flight).toBeUndefined();
+    expect(gap(owl.position, pet.home)).toBeLessThan(3);
+    expect(owl.wz).toBeCloseTo(32, 0);
+  };
+  const night = (20 * DAY_SECONDS) / 24;
+  const dawn = DAY_SECONDS + (4.5 * DAY_SECONDS) / 24;
+  const changed = { message: "This has already changed." };
+  const distant = { message: "Move closer to use this." };
+
+  try {
+    const { server } = original;
+    await server.loadWorld(original.meta.id, {
+      x: byGiver.wx / 16,
+      y: byGiver.wy / 16,
+      generation: original.generation,
+    });
+    await wait(server, 30);
+    expect(original.quest(id, kind)).toBeUndefined();
+    expect(await request(original, "quest-accept", id)).toMatchObject({
+      message: "Come back at night.",
+    });
+    clockOf(original).time = night;
+    await wait(server, 15);
+    perched(original);
+    expect(viewOf(original)).toMatchObject({ progress: 0, timeWindow: "night" });
+    expect(
+      questChoice(server.getLocalSession().player, server.entityManager.entities, [
+        viewOf(original),
+      ]),
+    ).toMatchObject({ label: "Help", picture: { item: "owl", mark: "?" }, status: plan.offer });
+    expect(await request(original, "quest-step", id)).toMatchObject(changed);
+    expect(await request(original, "quest-accept", id)).toBeUndefined();
+    expect(await request(original, "quest-step", id)).toMatchObject(distant);
+    await wait(server, 70);
+    expect(viewOf(original).owlHoot).toBe(1);
+    await wait(server, 120);
+    expect(viewOf(original).owlHoot).toBe(1);
+    await wait(server, 260);
+    expect(viewOf(original).owlHoot).toBe(2);
+    perched(original);
+    expect(questNightLights([viewOf(original)])).toEqual([]);
+  } finally {
+    await original.server.destroy();
+  }
+
+  const searching = await openWorld(2026, original);
+  try {
+    const { server, transport } = searching;
+    const host = server.getLocalSession();
+    transport.clientSend("local", { type: "join-seat", seat: 1, requestId: nextRequest++ });
+    await server.settle();
+    const guest = required([...server.getSessions()].find(({ seat }) => seat === 1));
+    clockOf(searching).time = dawn - 0.01;
+    setBodyPose(guest.player, byTree);
+    await wait(server, 85);
+    const quest = () => viewOf(searching);
+    expect(quest()).toMatchObject({ progress: 1, owlHoot: 1 });
+    perched(searching);
+    expect(questChoice(guest.player, server.entityManager.entities, [quest()])).toMatchObject({
+      label: "Spot",
+      picture: { item: "owl", mark: "heart" },
+    });
+    expect(await request(searching, "quest-step", id, 1)).toBeUndefined();
+    expect(quest()).toMatchObject({ progress: 2, owlHoot: 2 });
+    expect(questCarried(quest())).toBeUndefined();
+    expect(await request(searching, "quest-step", id, 1)).toMatchObject(distant);
+    expect(questNightLights([quest()])).toEqual([]);
+    setBodyPose(host.player, byGiver);
+    await wait(server, 2);
+  } finally {
+    await searching.server.destroy();
+  }
+
+  const spotted = await openWorld(2026, original);
+  try {
+    const { server } = spotted;
+    const host = server.getLocalSession();
+    await wait(server, 30);
+    perched(spotted);
+    expect(viewOf(spotted).progress).toBe(2);
+    expect(viewOf(spotted).owlHoot).toBeUndefined();
+    expect(
+      questChoice(host.player, server.entityManager.entities, [viewOf(spotted)]),
+    ).toMatchObject({
+      label: "Tell",
+      picture: { item: "owl", mark: "heart" },
+    });
+    const gems = gemsNear(server, giver);
+    const before = gems();
+    expect(await request(spotted, "quest-step", id)).toBeUndefined();
+    expect(viewOf(spotted)).toMatchObject({ progress: 3, feedback: plan.feedback });
+    expect(owlOf(spotted).predator?.state).toBe("sleep");
+    expect(await request(spotted, "quest-step", id)).toMatchObject(changed);
+    expect(await request(spotted, "quest-accept", id)).toMatchObject(changed);
+    expect(gems() - before).toBe(QUEST_REWARD_GEMS);
+  } finally {
+    await spotted.server.destroy();
+  }
+
+  const finished = await openWorld(2026, original);
+  try {
+    const { server } = finished;
+    const clock = clockOf(finished);
+    await wait(server, 30);
+    const quest = viewOf(finished);
+    expect(quest.progress).toBe(3);
+    expect(owlOf(finished).predator?.state).toBe("sleep");
+    expect(
+      collectQuestThings(
+        { x: lamp.wx, y: lamp.wy, zoom: 1, viewportWidth: 1200, viewportHeight: 940 },
+        [quest],
+      ),
+    ).toMatchObject([{ item: "owl-watch-lamp", done: true }]);
+    expect(questNightLights([quest])).toEqual([{ ...lamp, radius: 64, strength: 0.9 }]);
+    const lights = () =>
+      playAtmosphere(clock, {
+        entities: [],
+        eye: { x: lamp.wx, y: lamp.wy, z: 0, yaw: 0, pitch: 0 },
+        scale: 1,
+        region: { width: 1200, height: 940 },
+        indoors: false,
+        headset: false,
+        worldLights: () => questNightLights([quest]),
+        seconds: 0,
+      }).lights;
+    expect(lights()).toEqual([]);
+    clock.time = DAY_SECONDS + night;
+    expect(lights()).toEqual([{ x: 600, y: 470, radius: 64, strength: 0.9 }]);
+    const gems = gemsNear(server, giver);
+    const before = gems();
+    expect(await request(finished, "quest-step", id)).toMatchObject(changed);
+    expect(gems()).toBe(before);
+  } finally {
+    await finished.server.destroy();
+  }
+}, 120_000);
+
+it("lets players spot the owl on the ground after deleting its tree in Edit mode", async () => {
+  const world = await openWorld(2026);
+  const { server, transport } = world;
+  const plan = plannedOwl(world);
+  const pet = required(plan.pet);
+  const perch = required(pet.perch);
+  const byTree = required(stepOf(plan, 1).trail[0]);
+  const { giver, id, kind } = plan;
+  try {
+    await server.loadWorld(world.meta.id, {
+      x: giver.wx / 16 - 1,
+      y: giver.wy / 16 + 2,
+      generation: world.generation,
+    });
+    const session = server.getLocalSession();
+    required(server.skyOf(session)).time = (20 * DAY_SECONDS) / 24;
+    await wait(server, 30);
+    expect(await request(world, "quest-accept", id)).toBeUndefined();
+    const owl = required(featured(server, pet.featureId));
+    const tree = required(
+      server.propManager.props.find((prop) => prop.proceduralId === perch.featureId),
+    );
+    expect(owl.wz).toBeCloseTo(32, 0);
+    setBodyPose(session.player, byTree);
+    session.editorEnabled = true;
+    transport.clientSend("local", { type: "edit-delete-prop", propId: tree.id });
+    await wait(server, 10);
+    session.editorEnabled = false;
+    await wait(server, 90);
+    expect(server.propManager.props).not.toContain(tree);
+    expect(owl.wz ?? 0).toBeCloseTo(0, 0);
+    expect(gap(owl.position, pet.home)).toBeLessThan(3);
+    expect(
+      questChoice(session.player, server.entityManager.entities, [required(world.quest(id, kind))]),
+    ).toMatchObject({ label: "Spot" });
+    expect(await request(world, "quest-step", id)).toBeUndefined();
+    expect(world.quest(id, kind)?.progress).toBe(2);
+  } finally {
+    await server.destroy();
+  }
+}, 120_000);

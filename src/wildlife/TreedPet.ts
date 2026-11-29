@@ -2,7 +2,7 @@ import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { teleportBody } from "../physics/PhysicalEdits.js";
 import { gap } from "../shared/gap.js";
 import { restoreFaunaPose, settleFauna } from "./faunaInteractions.js";
-import { canopyClimbPoint } from "./TreeClimbing.js";
+import { canopyClimbPoint, holdCrown } from "./TreeClimbing.js";
 import type { WildlifeEnvironment } from "./WildlifeEnvironment.js";
 
 /** Seconds a pet takes to climb down, whatever the tree's height. */
@@ -52,10 +52,7 @@ export function tendTreedPet(
   ai.timer = 1;
   pet.motionIntent ??= { vx: 0, vy: 0 };
   if (!down) {
-    if (gap(pet.position, tree) > 3 || Math.abs((pet.wz ?? 0) - tree.z) > 3)
-      teleportBody(pet, { wx: tree.wx, wy: tree.wy, wz: tree.z });
-    pet.motionIntent.vx = pet.motionIntent.vy = 0;
-    pet.motionIntent.altitude = tree.z;
+    holdCrown(pet, tree);
     return true;
   }
   const elapsed = (descents.get(pet) ?? 0) + dt;

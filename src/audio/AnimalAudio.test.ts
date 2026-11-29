@@ -94,6 +94,31 @@ function harness() {
   return { audio, ctx, sources, gains, pans, fetcher, sheep, listener, pose, flush };
 }
 
+it("plays recorded quest owl cues by day with spatial attenuation", async () => {
+  const { audio, ctx, fetcher, flush, gains, listener } = harness();
+  const owl = createPredator("owl", 240, 0);
+  owl.id = 5;
+  audio.update([owl], listener, true, DAY_SECONDS / 2);
+  audio.call(owl.id);
+  await flush();
+  expect(fetcher).toHaveBeenCalledWith(expect.stringMatching(/\/owl-\d\.ogg$/));
+  expect(audio.diagnostics.played).toBe(1);
+
+  ctx.currentTime = 6;
+  owl.position.wx = 30;
+  audio.update([owl], listener, true, DAY_SECONDS / 2);
+  audio.call(owl.id);
+  await flush();
+  expect(audio.diagnostics.played).toBe(2);
+  expect(required(gains[1])).toBeGreaterThan(required(gains[0]));
+
+  owl.position.wx = 320;
+  audio.update([owl], listener, true, DAY_SECONDS / 2);
+  audio.call(owl.id);
+  await flush();
+  expect(audio.diagnostics.played).toBe(2);
+});
+
 it("swaps resting hen calls for tawny owl hoots at night in clocked worlds", async () => {
   const { audio, ctx, fetcher, listener, flush } = harness();
   const hen = createFauna("chicken", 90, 0);

@@ -13,7 +13,7 @@ owns the clock, phone and atmospheric lighting.
 | 5 | Midnight campfire | Implemented |
 | 6 | Walk me home in the dark | Implemented |
 | 7 | Bedtime fetch | Implemented |
-| 8 | Find the hooting owl | Planned |
+| 8 | Find the hooting owl | Implemented |
 | 9 | Midnight snacks for night critters | Planned |
 | 10 | Firefly-chasing pet | Planned |
 
@@ -314,3 +314,46 @@ owns the clock, phone and atmospheric lighting.
   2,411 Workshop candidate identities verified in Chromium. Biome skipped
   the inventory JSON files at its configured size limits. The code-health
   ratchet reports the existing `SkinnedWildlifeBatch.ts` complexity finding.
+
+## Slice 8
+
+- **Find the hooting owl** uses `spot, give`. The birdwatcher offers Help
+  from 20:00 to 04:30, with an owl picture and a moon on the Map. The planner
+  runs after Bedtime fetch, reserves a free park crown and gives the
+  birdwatcher a clear Map arrival away from earlier quest prompts.
+- The quest's tawny owl uses the ordinary wildlife asset and saved actor
+  identity. It waits calmly in the crown through dawn and reopens. Removing
+  the tree lets gravity set it down within reach of the search.
+- On acceptance the owl gives its recorded hoot periodically, with the
+  same distance falloff as the lost pet's calls. Ripples on the crown and
+  an off-screen owl arrow guide the player with the sound off. Any co-op
+  player within their lantern's 120-world-pixel reach can use **Spot**
+  with E, controller Y or tap. A hoot, stars and a heart mark the find.
+- The chip points from owl to birdwatcher and a gold question mark leads
+  back. **Tell** awards five gems once, with hearts and “What a lovely owl!
+  Thank you!” The owl resumes its wildlife behavior. The Map listing clears
+  and the owl-watch lantern stays beside the birdwatcher, casting a
+  64-world-pixel light at 0.9 strength each night after reopening.
+
+### Slice 8 validation
+
+- The four-seed sweep tested all 246 towns. All 172 eligible towns fit
+  the quest, with 39 on seed 7, 40 on seed 42, 54 on seed 2026 and 39 on
+  seed 9001. Every earlier plan matches Slice 7 byte for byte.
+- All 924 Node tests across ten focused files pass. The native server
+  tests cover daytime refusal, periodic call cues,
+  perching, out-of-order and distant requests, co-op Spot and Tell through
+  daylight and two progress reopens, tree removal, the single five-gem award,
+  and the restored light and ordinary owl behavior after completion. The
+  audio test checks the recorded sample and distance falloff by day.
+- Bundled Chromium completed **Mapleford · Find the hooting owl** on seed
+  2026. The run captured the offer, edge arrow, perched owl, ripple rings,
+  Spot, stars and heart, Tell, and the glowing lantern after reopening.
+  It verified both recorded hoots, all four lines and removal from the Map.
+  Run it with `node scripts/quests/capture.mjs --quest=owl`.
+- All four TypeScript checks, changed-file Biome and `git diff --check`
+  pass. The art catalog and Workshop manifest were regenerated and checked.
+  Chromium verified 2,411 candidate identities. Biome reports two existing
+  optional-chain warnings in `AudioManager.ts` and skips the large inventory
+  JSON files. The code-health ratchet reports the existing
+  `SkinnedWildlifeBatch.ts` complexity finding.

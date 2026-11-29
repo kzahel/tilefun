@@ -47,9 +47,9 @@ export class AudioManager {
     }
   >();
 
-  /** A lost quest pet calls as often as its recorded voice allows, louder when near. */
-  hurryAnimalCall(id: number): void {
-    this.animals?.hurry(id);
+  /** Quest animals use the same spatial voice for their idle and explicit cues. */
+  cueAnimalCall(id: number, cue: "hurry" | "call" = "hurry"): void {
+    this.animals?.[cue](id);
   }
 
   /** Calls follow replicated display clips, so all hosts hear the same authority cue. */

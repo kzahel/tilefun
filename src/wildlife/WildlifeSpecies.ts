@@ -41,7 +41,13 @@ interface WildlifeSpecies {
 }
 
 export const WILDLIFE_SPECIES = {
-  predator: { update: updatePredatorAI, startle: startlePredator },
+  predator: {
+    update(entity, dt, environment, animals, players, planning) {
+      if (!environment.holdQuestOwl?.(entity, dt))
+        updatePredatorAI(entity, dt, environment, animals, players, planning);
+    },
+    startle: startlePredator,
+  },
   fauna: { update: updateFaunaAI, startle: startleFauna },
   deer: { update: updateDeerAI, startle: startleDeer },
   robin: {

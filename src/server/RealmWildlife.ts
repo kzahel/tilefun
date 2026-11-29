@@ -66,6 +66,7 @@ export function createRealmWorkContext(
   };
   const wildlifeEnvironment: WildlifeEnvironment = {
     hour: realm.sky.clock ? hourOfDay(realm.sky.clock.time) : undefined,
+    holdQuestOwl: (owl, dt) => realm.quests.owls.move(owl, dt, wildlifeEnvironment),
     nearScatteredCorn,
     cancelWork: (animal) => realm.animalWork.cancel(animal, 0),
     protectsPrey: (animal) => realm.quests.protectsPet(animal),

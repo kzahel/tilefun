@@ -27,6 +27,7 @@ export {
  *
  * - `take`: a person hands something over (a `!` over them).
  * - `call`: the quest's pets are called and then follow (a `!` over each).
+ * - `spot`: find a perched animal within lantern reach.
  * - `give`: what is carried is handed to a person (a gold `?` over them).
  * - `use`: what is carried is used at a place (a gold `?` over it).
  * - `home`: the pets are walked home; this step finishes by itself.
@@ -44,6 +45,7 @@ export {
 export type QuestVerb =
   | "take"
   | "call"
+  | "spot"
   | "give"
   | "use"
   | "home"
@@ -75,6 +77,7 @@ export type QuestKind =
   | "midnight-campfire"
   | "walk-home"
   | "bedtime-fetch"
+  | "owl-watch"
   | "teddy-clinic"
   | "mail-round"
   | "suitcase"
@@ -201,6 +204,8 @@ export interface QuestPet {
   readonly yard?: { minX: number; minY: number; maxX: number; maxY: number };
   /** The tree it is stuck in until the quest's `use` step is done. */
   readonly tree?: PositionComponent;
+  /** A specific generated crown this animal waits on until the quest is finished. */
+  readonly perch?: PositionComponent & { readonly featureId: string };
 }
 
 /** A generated animal called as part of a group and returned to its own yard. */
@@ -259,7 +264,7 @@ export function questPeople(plan: Pick<QuestPlan, "steps" | "witnesses">): Actor
   return [...people.values()];
 }
 
-/** Where a step or part is planned to be done: a pet's is where it waits to be found. */
+/** Where a step or part is planned to be done, including the ground below a perch. */
 export const questSpotAt = (
   plan: Pick<QuestPlan, "giver" | "pet">,
   { spot }: Pick<QuestStepPlan, "spot">,
@@ -269,7 +274,7 @@ export const questSpotAt = (
     : spot.who === "place"
       ? spot.at
       : spot.who === "pet" && plan.pet
-        ? plan.pet.home
+        ? (plan.pet.perch ?? plan.pet.home)
         : plan.giver;
 
 /** Where the `n`th friend brought to a spread stays: east of the gathering. */
@@ -353,6 +358,8 @@ export interface QuestView {
   showHandoffs?: true;
   steps: QuestStepView[];
   pet?: { type: string; at: PositionComponent; id?: number; treed?: true };
+  /** Serial of the owl's latest search or greeting call, local to this realm load. */
+  owlHoot?: number;
   followers?: {
     at: PositionComponent;
     id?: number;
@@ -528,6 +535,7 @@ export function questWants(quest: QuestView): string {
   )
     return step.item;
   if (step?.do === "use" && step.tool && step.item) return step.item;
+  if (step?.do === "spot") return quest.picture;
   if (quest.steps[quest.progress - 2]?.parts) {
     if (step?.do === "give") return quest.picture;
     if (step?.do === "use" && step.item) return step.item;

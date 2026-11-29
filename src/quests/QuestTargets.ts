@@ -6,8 +6,8 @@ import type { QuestMatch } from "./Quest.js";
 export const QUEST_REACH = 40;
 
 /** Whether a player on foot can reach a step's place, which has no body or height. */
-export const questPlaceReach = (player: Entity, at: PositionComponent) =>
-  player.parentId === undefined && gap(player.position, at) <= QUEST_REACH;
+export const questPlaceReach = (player: Entity, at: PositionComponent, reach = QUEST_REACH) =>
+  player.parentId === undefined && gap(player.position, at) <= reach;
 
 /** The same on-foot reach and nearest option for both prompt and authority. */
 export const questMatchNear = (player: Entity, match: QuestMatch) =>

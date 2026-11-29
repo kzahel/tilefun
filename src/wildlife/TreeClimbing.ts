@@ -1,5 +1,6 @@
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import type { Prop } from "../entities/Prop.js";
+import { teleportBody } from "../physics/PhysicalEdits.js";
 import { gap } from "../shared/gap.js";
 import type { AnimalWork } from "./AnimalWork.js";
 import type { WildlifeEnvironment } from "./WildlifeEnvironment.js";
@@ -13,6 +14,15 @@ export interface ClimbTree {
   gripX: number;
   gripY: number;
   crownEdgeX?: number;
+}
+
+/** Keep a waiting animal on its crown through the shared physics motor. */
+export function holdCrown(animal: Entity, crown: ClimbTree) {
+  if (gap(animal.position, crown) > 3 || Math.abs((animal.wz ?? 0) - crown.z) > 3)
+    teleportBody(animal, { wx: crown.wx, wy: crown.wy, wz: crown.z });
+  animal.motionIntent ??= { vx: 0, vy: 0 };
+  animal.motionIntent.vx = animal.motionIntent.vy = 0;
+  animal.motionIntent.altitude = crown.z;
 }
 /** Real ordinary oak/palm trunks, with room for a compact animal outside the bark. */
 export function climbTrees(

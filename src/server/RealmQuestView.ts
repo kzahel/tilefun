@@ -28,6 +28,7 @@ export interface TrackedQuest {
   pet?: Entity | undefined;
   /** Where the pet waits, then its last position. */
   petAt: PositionComponent;
+  owlHoot?: number;
   followers: { plan: QuestFollower; at: PositionComponent; actor?: Entity | undefined }[];
   /** Follower indices in call order. */
   called: number[];
@@ -117,6 +118,7 @@ export function questView(quest: TrackedQuest, treed: boolean): QuestView {
           },
         }
       : {}),
+    ...(quest.owlHoot ? { owlHoot: quest.owlHoot } : {}),
     ...(quest.followers.length
       ? {
           followers: quest.followers.map((follower, i) => ({

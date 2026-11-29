@@ -2,6 +2,7 @@ import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { canReachFarmTarget } from "../farming/FarmInteraction.js";
 import { heldItem, type Inventory } from "../inventory/Inventory.js";
 import { gap } from "../shared/gap.js";
+import { PLAYER_LANTERN_REACH } from "../sky/Atmosphere.js";
 import {
   type QuestChoice,
   type QuestPromptPicture,
@@ -42,6 +43,7 @@ const WORDS: Record<QuestVerb, string> = {
   escort: "",
   take: "Take",
   call: "Come",
+  spot: "Spot",
   give: "Give",
   use: "Use",
   home: "",
@@ -149,6 +151,10 @@ function stepChoices(
   reached: Reach,
 ): ChoiceAt[] {
   if (step.do === "board") return [];
+  if (step.do === "spot")
+    return step.actorId !== undefined && questPlaceReach(player, step.at, PLAYER_LANTERN_REACH)
+      ? [stepChoice(quest, questWants(quest), WORDS.spot, step.at)]
+      : [];
   if (quest.followers && (step.do === "call" || step.do === "home"))
     return followerChoices(player, quest, step, reached);
   if (step.parts) return partChoices(quest, step, reached);
@@ -222,7 +228,8 @@ function choices(
     found.push([
       {
         request: null,
-        ...(step.do === "match" ||
+        ...(step.do === "spot" ||
+        step.do === "match" ||
         step.do === "deliver" ||
         step.do === "board" ||
         step.gateRun ||
