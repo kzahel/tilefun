@@ -103,6 +103,15 @@ arrow of a jump sits at the height the jump must clear. The flags beside the
 lines and the finish flag are world things (`collectWorldQuestThings`): the
 finish flag stays at rest and waves while its thanks show.
 
+**Effects.** Pops of stars, sand and starlight where something has just been
+done, the fire engine's jet and steam, a towed car's bonnet steam, rings round
+a spotted owl's crown and a glowing pet's collar and fireflies are also in the
+3D scene for every camera (`quests/QuestWorldEffects.ts` collects them from
+play's burst state, `FirstPersonQuestEffects` draws them). Steam, water and
+sand are lit by the scene; stars, sparks, rings and glows shine by themselves,
+drawn after the night tint, and nearer things hide both. The dirt load rides
+in the dump truck's bed as a world item (`collectWorldQuestHeld`).
+
 Carried, handed, standing and ground-placed quest items — including apples,
 flowers, branches, lamps, campfires, dig marks, pulsing pickup rings and picnic
 blankets — render in the unified 3D world scene rather than in the 2D screen
@@ -1250,8 +1259,8 @@ have two people with different quests.
   `QuestPorchArt.ts` draws the porch lantern and house pictures.
 - `generation/regional/OwlWatchQuest.ts` reserves the crown and the
   birdwatcher's site. `server/QuestOwls.ts` holds the owl on its crown and
-  publishes its call cues. `ui/QuestOwlArt.ts` draws the pictures, lantern
-  and search ripples. `QuestLights.ts` restores the completed light.
+  publishes its call cues. `ui/QuestOwlArt.ts` draws the pictures and lantern;
+  `QuestWorldEffects.ts` places the search ripples. `QuestLights.ts` restores the completed light.
 - `generation/regional/MailRoundQuest.ts` selects the postal frontage, existing
   and added mailboxes, and short sidewalk routes. `TownQuests.ts` feeds the
   chosen additions to the ordinary prop streaming path.
@@ -1292,22 +1301,23 @@ have two people with different quests.
   planning path for chunk discovery and the Map. `QuestDeliveries.ts` and
   `QuestDelivery.ts` share driver-seat reach with `QuestChoices.ts`.
   `PlaceControls.ts` and `GuestPlaces.ts` route the contextual Interact
-  prompt. `ui/QuestSprayArt.ts` draws the engine, bins, arc and steam.
+  prompt. `ui/QuestSprayArt.ts` draws the engine and bins;
+  `QuestWorldEffects.ts` places the jet and steam.
   `audio/QuestSprayAudio.ts` makes the spray sound on the game output bus.
 - `generation/regional/TowHomeQuest.ts` plans the mechanic, car and bay
   from the speedway depot. The regional generator streams the person and
   car through ordinary actor and vehicle residency. `OverviewVenues.ts`
   lists the offer from the same admitted speedways. `server/QuestTowing.ts`
   aligns, couples, replaces and releases the quest car. `ui/QuestTowArt.ts`
-  draws the vehicle pictures and bonnet steam, and `questPlay.ts` plays
+  draws the vehicle pictures, `QuestWorldEffects.ts` the bonnet steam, and `questPlay.ts` plays
   the hookup and completion chimes.
 - `generation/regional/FillHoleQuest.ts` places the builder, pile, stop
   and hole in the motocross infield yard. `Generator.ts` and
   `OverviewVenues.ts` share the yard plan. `QuestDumpBed.ts` shares the
   seat checks with `QuestChoices.ts` and `QuestDeliveries.ts`. Tipping
   calls `EquipmentControl.ts` and reads the solved angle. The canvas
-  pictures and bed load are in `QuestConstructionArt.ts` and
-  `QuestDirtLoadArt.ts`. `questPlay.ts` uses the sand sound and chimes.
+  pictures are in `QuestConstructionArt.ts`; `QuestHeld.ts` puts the load
+  in the bed. `questPlay.ts` uses the sand sound and chimes.
 - `generation/regional/OneLapQuest.ts` plans the marshal, parked coupe and
   four crossings from the track layout. `SpeedwayQuests.ts` and
   `OverviewVenues.ts` use the same plan, and `NaturalStrategy.ts` streams and

@@ -1,9 +1,3 @@
-import { PIXEL_SCALE } from "../config/constants.js";
-import type { Entity } from "../entities/Entity.js";
-import { type QuestView, questStepNow } from "../quests/Quest.js";
-import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpolation.js";
-import { projectWorld } from "../rendering/Projection.js";
-import type { RenderView } from "../rendering/RenderFrame.js";
 import type { Shapes } from "./QuestItemArt.js";
 
 type Ctx = CanvasRenderingContext2D;
@@ -60,44 +54,3 @@ export const OWL_ART = {
     to.rect(-0.09, 0.081, 0.37, 0.085, "#a36632", 0.035);
   },
 };
-
-/** Expanding rings point out the crown even with the volume down. */
-export function drawOwlRipples(
-  ctx: Ctx,
-  view: RenderView,
-  quests: readonly QuestView[],
-  entities: readonly Entity[],
-  seconds: number,
-  alpha: number,
-): void {
-  const scale = PIXEL_SCALE * view.zoom;
-  ctx.save();
-  for (const quest of quests) {
-    if (questStepNow(quest)?.do !== "spot" || !quest.pet) continue;
-    const owl = entities.find(({ id }) => id === quest.pet?.id);
-    const { wx, wy } = owl
-      ? interpolatePosition(owl.position, owl.prevPosition, alpha)
-      : quest.pet.at;
-    const { sx, sy } = projectWorld(view, wx, wy, owl ? (interpolateWz(owl, alpha) ?? 0) + 8 : 0);
-    const margin = 38 * scale;
-    if (
-      sx < -margin ||
-      sx > view.viewportWidth + margin ||
-      sy < -margin ||
-      sy > view.viewportHeight + margin
-    )
-      continue;
-    for (const offset of [0, 0.45]) {
-      const age = ((seconds + offset) % 2.6) / 1.65;
-      if (age > 1) continue;
-      const radius = (9 + 27 * age) * scale;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy, radius, radius * 0.65, 0, 0, Math.PI * 2);
-      ctx.globalAlpha = Math.sin(age * Math.PI) * 0.65;
-      ctx.lineWidth = Math.max(1.5, scale * 1.15);
-      ctx.strokeStyle = "#fff0b4";
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-}

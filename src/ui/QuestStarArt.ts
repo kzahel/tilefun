@@ -73,25 +73,3 @@ export const STAR_ART = {
   "gathered-stars": radiant(gathered, 0.76, 3),
   "starlight-stand": radiant(stand, 0.68, 2.5),
 };
-
-/** A fan of sparks rises from the stargazer, then falls and twinkles out. */
-export function drawStarlightShower(ctx: Ctx, x: number, y: number, age: number, scale: number) {
-  ctx.save();
-  ctx.translate(Math.round(x), Math.round(y));
-  ctx.scale(scale, scale);
-  for (let i = 0; i < 21; i++) {
-    const flight = age - (i % 5) * 0.034;
-    if (flight < 0 || flight >= 1) continue;
-    const speed = 95 + ((i * 47) % 70);
-    const dx = (((i * 29) % 73) - 36) * flight * 1.7;
-    const dy = 128 * flight * flight - speed * flight;
-    ctx.globalAlpha = (1 - flight) * (0.66 + 0.34 * Math.sin(flight * 38 + i));
-    const reach = i % 3 === 0 ? 2 : 1;
-    cross(ctx, Math.round(dx), Math.round(dy), reach, i % 2 ? "#fff6cd" : "#ffd273");
-    if (reach === 2) {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(Math.round(dx), Math.round(dy), 1, 1);
-    }
-  }
-  ctx.restore();
-}

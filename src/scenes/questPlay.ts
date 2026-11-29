@@ -1,11 +1,11 @@
 import { playQuestCheer } from "../audio/QuestCheerAudio.js";
 import { speakQuestLine } from "../audio/QuestSpeech.js";
 import { playQuestSpray } from "../audio/QuestSprayAudio.js";
-import { PIXEL_SCALE } from "../config/constants.js";
 import type { GameContext } from "../core/GameScene.js";
 import type { PositionComponent } from "../entities/Entity.js";
 import {
   QUEST_THANKS,
+  type QuestStepView,
   type QuestView,
   questBitCount,
   questBitSpots,
@@ -14,33 +14,26 @@ import {
   questStepNow,
 } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
+import type { QuestEffectsNow } from "../quests/QuestWorldEffects.js";
 import { projectFromEye } from "../rendering/firstperson/FirstPersonCamera.js";
-import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
 import { presentedSeatBody } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import { gap } from "../shared/gap.js";
-import { isNightTime } from "../sky/Sky.js";
-import { drawQuestDirtLoads } from "../ui/QuestDirtLoadArt.js";
-import { QuestGlowPetEffects } from "../ui/QuestGlowPetArt.js";
 import {
   type DrawPet,
-  drawQuestBursts,
   drawQuestEdgeMarkers,
   drawQuestTracker,
   petPictureSource,
-  type QuestBurst,
   TRACKER_WIDTH,
 } from "../ui/QuestMarkerArt.js";
 import { collectQuestMarkers, type MarkerScreen, questTrackers } from "../ui/QuestMarkers.js";
-import { drawOwlRipples } from "../ui/QuestOwlArt.js";
-import { drawQuestTowSteam } from "../ui/QuestTowArt.js";
 
 const THANKS_SECONDS = 5;
 const TRACKER_CANCEL_SIZE = 44;
 const OFFER_REPEAT_SECONDS = 8;
 /** A pop of stars where something has just been done. */
-const burstSeconds = (effect: QuestBurst["effect"]) => {
+const burstSeconds = (effect: QuestStepView["effect"]) => {
   if (effect === "starlight") return 1.35;
   return effect === "spray" ? 1.15 : 0.7;
 };
@@ -172,7 +165,8 @@ function chimePops(
  * lost pet's calls, and each view's markers and tracker chip.
  */
 class QuestPlay {
-  private readonly glowPets = new QuestGlowPetEffects();
+  /** When each glowing pet was called home: its fireflies scatter. */
+  private readonly calledAt = new Map<string, number>();
   private readonly progress = new Map<string, number>();
   private readonly got = new Map<string, number>();
   /** Each quest's friends walking along, to greet one who has just been called. */
@@ -186,7 +180,7 @@ class QuestPlay {
   private bursts: {
     at: PositionComponent;
     from: number;
-    effect?: QuestBurst["effect"];
+    effect?: QuestStepView["effect"];
     origin?: PositionComponent;
     height?: number;
   }[] = [];
@@ -238,6 +232,7 @@ class QuestPlay {
       this.owlHoots.clear();
       this.escortWait.clear();
       this.hitched.clear();
+      this.calledAt.clear();
     }
     this.bursts = this.bursts.filter(
       ({ from, effect }) => gc.time.elapsed < from + burstSeconds(effect),
@@ -363,7 +358,7 @@ class QuestPlay {
   private stepStarted(gc: GameContext, quest: QuestView, before: number): void {
     const step = questStepNow(quest);
     if (quest.kind === "firefly-pet" && step?.do === "home")
-      this.glowPets.called(quest.id, gc.time.elapsed);
+      this.calledAt.set(quest.id, gc.time.elapsed);
     const looking =
       step?.do === "take" ||
       step?.do === "call" ||
@@ -440,6 +435,18 @@ class QuestPlay {
     }
   }
 
+  /** Pops under way and pets just called, for the 3D scene to draw. */
+  effects(now: number): QuestEffectsNow {
+    return {
+      bursts: this.bursts.map(({ from, effect, ...burst }) => ({
+        ...burst,
+        ...(effect ? { effect } : {}),
+        age: Math.min(1, Math.max(0, (now - from) / burstSeconds(effect))),
+      })),
+      calledAgo: (questId) => now - (this.calledAt.get(questId) ?? -Infinity),
+    };
+  }
+
   get thankedId(): string | undefined {
     return this.thanks?.quest.id;
   }
@@ -452,8 +459,8 @@ class QuestPlay {
   }
 
   /** One view's quest overlays, drawn inside its region: edge marks toward
-   * what is out of view, the effects the world does not draw yet, and the
-   * tracker chip in every view. */
+   * what is out of view and the tracker chip. Everything in the world is drawn
+   * by the 3D scene for every camera (`questWorldFrame`). */
   draw(gc: GameContext, view: View, alpha: number): void {
     const { ctx, session, stateView } = gc;
     const quests = stateView.quests;
@@ -476,29 +483,6 @@ class QuestPlay {
         ctx,
         collectQuestMarkers(screen, quests, stateView.entities, viewer, alpha, thanked),
         drawPet,
-      );
-    }
-    if (!view.drawn3d) {
-      if (!stateView.editorEnabled && isNightTime(stateView.sky.now?.time))
-        this.glowPets.draw(ctx, view.camera, quests, stateView.entities, gc.time.elapsed, alpha);
-      drawQuestTowSteam(ctx, view.camera, quests, stateView.entities, alpha, gc.time.elapsed);
-      drawOwlRipples(ctx, view.camera, quests, stateView.entities, gc.time.elapsed, alpha);
-      drawQuestDirtLoads(ctx, view.camera, quests, stateView.entities, alpha);
-      drawQuestBursts(
-        ctx,
-        this.bursts.map(({ at, from, effect, origin, height }) => {
-          const { sx: x, sy: y } = projectWorld(view.camera, at.wx, at.wy, height ?? 6);
-          const age = (gc.time.elapsed - from) / burstSeconds(effect);
-          const source = origin && projectWorld(view.camera, origin.wx, origin.wy, 32);
-          return {
-            x,
-            y,
-            age,
-            effect,
-            scale: PIXEL_SCALE * view.camera.zoom,
-            origin: source && { x: source.sx, y: source.sy },
-          };
-        }),
       );
     }
     for (const { quest, center, top, cancelAt } of this.trackers(quests, view))
@@ -551,6 +535,11 @@ export function updateQuestPlay(gc: GameContext): void {
 /** Quest currently showing its post-completion celebration, if any. */
 export function thankedQuestId(gc: GameContext): string | undefined {
   return plays.get(gc)?.thankedId;
+}
+
+/** Quest effects under way, for the 3D scene. */
+export function questEffectsNow(gc: GameContext): QuestEffectsNow | undefined {
+  return plays.get(gc)?.effects(gc.time.elapsed);
 }
 
 /** Age (0..1) of a match quest's friendly retry wobble, or undefined once settled. */

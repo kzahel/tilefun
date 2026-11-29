@@ -10,6 +10,7 @@ import { furnitureDefinition } from "../interiors/FurnitureCatalog.js";
 import { furnitureAsset, INTERIOR_WALL_TYPE } from "../interiors/GameplayInterior.js";
 import { compileGameplayRoom, initialRoom } from "../interiors/GameplayRoom.js";
 import { questNightLights } from "../quests/QuestLights.js";
+import type { QuestEffectsNow } from "../quests/QuestWorldEffects.js";
 import { collectWorldSprites, SURFACE_RECEIVER_MIN_ZOOM } from "../rendering/collectScene.js";
 import { entityHeading } from "../rendering/EntityMeshPose.js";
 import { BOOM_HIDES_BODY, CameraBoom, orbitEye } from "../rendering/firstperson/CameraBoom.js";
@@ -39,7 +40,7 @@ import type { ViewEye } from "../session/ViewEye.js";
 import type { SkyClockView } from "../sky/Sky.js";
 import { playAtmosphere } from "./playAtmosphere.js";
 import { questWorldFrame } from "./playQuestWorld.js";
-import { questWobbleAge, thankedQuestId } from "./questPlay.js";
+import { questEffectsNow, questWobbleAge, thankedQuestId } from "./questPlay.js";
 
 /**
  * Seat 0's view while play shows it in first or third person (249), per fixed tick: apply
@@ -329,6 +330,8 @@ export interface Play3dSource {
   readonly thankedQuestId?: string | undefined;
   /** Retry wobble age (0..1) for a match quest's wrong pick. */
   readonly questWobbleAge?: ((questId: string) => number | undefined) | undefined;
+  /** Pops under way and glowing pets just called. */
+  readonly questEffects?: QuestEffectsNow | undefined;
 }
 
 /**
@@ -373,6 +376,7 @@ export function renderFirstPerson(
     sky: stateView.editorEnabled ? undefined : stateView.sky.now,
     thankedQuestId: thankedQuestId(gc),
     questWobbleAge: (questId) => questWobbleAge(gc, questId),
+    questEffects: questEffectsNow(gc),
   };
   const interior = currentInterior(gc, control);
   const headset = from.headset && gc.xr;

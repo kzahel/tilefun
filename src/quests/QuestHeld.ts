@@ -3,6 +3,8 @@ import { ELEVATION_PX, TILE_SIZE } from "../config/constants.js";
 import type { Entity, PositionComponent } from "../entities/Entity.js";
 import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpolation.js";
 import { onPixelGrid } from "../rendering/PixelGrid.js";
+import { DUMP_BED, hasDumpBed, pitchAbout } from "../traffic/DumpBed.js";
+import { vehicleNoseHeading } from "../traffic/Vehicle.js";
 import { isDrivable } from "../traffic/VehicleSeats.js";
 import {
   type QuestItem,
@@ -11,6 +13,7 @@ import {
   questDone,
   questHolding,
   questOffered,
+  questStepNow,
 } from "./Quest.js";
 import { QUEST_HELD_SIZES } from "./QuestItems.js";
 
@@ -180,6 +183,40 @@ function appendStandingItem(
   });
 }
 
+/** The shared load rides in the working truck's bed while the job is under way,
+ * tipping with it. */
+function appendDirtLoad(
+  held: WorldQuestHeld[],
+  quest: QuestView,
+  byId: ReadonlyMap<number, Entity>,
+  alpha: number,
+  options: CollectQuestHeldOptions,
+): void {
+  const now = questStepNow(quest);
+  if (quest.steps[quest.progress - 2]?.bedUse?.action !== "load" && now?.bedUse?.action !== "tip")
+    return;
+  const id = now?.delivery?.vehicle.id;
+  const truck = id === undefined ? undefined : byId.get(id);
+  if (!truck || !hasDumpBed(truck)) return;
+  const pos = interpolatePosition(truck.position, truck.prevPosition, alpha);
+  const nose = vehicleNoseHeading(truck);
+  const { x, z } = pitchAbout(
+    DUMP_BED.center.x,
+    DUMP_BED.floorZ + 14,
+    DUMP_BED.hinge,
+    truck.vehicleBedTilt ?? 0,
+  );
+  held.push({
+    item: "dirt-pile",
+    wx: pos.wx + x * Math.cos(nose),
+    wy: pos.wy + x * Math.sin(nose),
+    z: entityBaseZ(truck, pos, alpha, options.world) + z,
+    spread: 0,
+    size: 28,
+    standing: true,
+  });
+}
+
 /**
  * World-space positions for every carried, handed or standing quest item:
  * relative to the character or place in 3D world coordinates so buildings,
@@ -198,6 +235,7 @@ export function collectWorldQuestHeld(
     appendActorItems(held, quest, byId, alpha, options);
     appendHolderItems(held, quest, byId, alpha, options);
     appendStandingItem(held, quest, options);
+    appendDirtLoad(held, quest, byId, alpha, options);
   }
   return held;
 }

@@ -1,11 +1,13 @@
 import type { Entity } from "../entities/Entity.js";
 import { collectWorldQuestPaint } from "../quests/QuestGroundPaint.js";
 import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
+import { collectWorldQuestEffects } from "../quests/QuestWorldEffects.js";
 import { collectWorldQuestSpreads, collectWorldQuestThings } from "../quests/QuestWorldItems.js";
 import type { FirstPersonInterior } from "../rendering/firstperson/FirstPersonInterior.js";
 import type { QuestSceneFrame } from "../rendering/firstperson/FirstPersonQuestScene.js";
 import type { QuestTrailSource } from "../rendering/firstperson/FirstPersonQuestTrails.js";
 import type { View } from "../session/View.js";
+import { isNightTime } from "../sky/Sky.js";
 import { collectWorldQuestMarks } from "../ui/QuestMarkers.js";
 import type { Play3dSource } from "./firstPersonPlay.js";
 
@@ -23,7 +25,7 @@ export interface QuestWorldOptions {
 /**
  * What a 3D view of play shows of quests in the world, for every camera: trails
  * on the ground outdoors, items carried, placed and spread, squares and gates,
- * and the marks over people, pets and places. Building mode shows none.
+ * effects, and the marks over people, pets and places. Building mode shows none.
  */
 export function questWorldFrame(
   source: Play3dSource,
@@ -32,7 +34,7 @@ export function questWorldFrame(
   alpha: number,
   { pixelGrid, cull, own, interior }: QuestWorldOptions,
 ): Omit<QuestSceneFrame, "eye" | "presentationTime"> & { questTrails?: QuestTrailSource } {
-  const { state, thankedQuestId: thanked, questWobbleAge: wobbleAge } = source;
+  const { state, thankedQuestId: thanked, questWobbleAge: wobbleAge, questEffects: now } = source;
   if (state.editorEnabled || !state.quests?.length) return {};
   const viewer = questViewer(source, view);
   return {
@@ -53,6 +55,12 @@ export function questWorldFrame(
     }),
     questPaint: collectWorldQuestPaint(state.quests, { world: state.world, cull, pixelGrid }),
     questSpreads: collectWorldQuestSpreads(state.quests, { world: state.world, cull, pixelGrid }),
+    questEffects: collectWorldQuestEffects(state.quests, entities, alpha, {
+      time: source.presentationTime,
+      now,
+      night: !!source.sky && isNightTime(source.sky.time),
+      world: state.world,
+    }),
   };
 }
 

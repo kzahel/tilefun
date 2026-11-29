@@ -14,8 +14,6 @@ import { nextQuestGate } from "../quests/QuestGates.js";
 import { faunaProfile } from "../wildlife/Fauna.js";
 import { drawQuestItem, GOLD, GREY, INK } from "./QuestItemArt.js";
 import type { QuestMarker } from "./QuestMarkers.js";
-import { drawQuestSpray } from "./QuestSprayArt.js";
-import { drawStarlightShower } from "./QuestStarArt.js";
 
 /**
  * Quest marks on the UI canvas: the ! and ? over actors, edge arrows toward
@@ -94,90 +92,6 @@ export function drawQuestPromptPicture(
   if (mark === "?") glyph(ctx, mark, x + 28, y + 1, 15, GOLD);
   else heart(ctx, x + 28, y + 1, 13);
   ctx.restore();
-}
-
-/** A pop where something has just been done: `age` runs from 0 to 1. */
-export interface QuestBurst {
-  x: number;
-  y: number;
-  age: number;
-  /** World scale: pixel scale times zoom. */
-  scale: number;
-  effect?: QuestStepView["effect"];
-  origin?: { x: number; y: number } | undefined;
-}
-
-/** A pop, spray or shower at the completed spot. */
-export function drawQuestBursts(ctx: Ctx, bursts: readonly QuestBurst[]): void {
-  for (const burst of bursts) {
-    const { x, y, age, scale, effect, origin } = burst;
-    if (effect === "starlight") {
-      drawStarlightShower(ctx, x, y, age, scale);
-      continue;
-    }
-    if (effect === "spray" && origin) {
-      drawQuestSpray(ctx, x, y, origin, age, scale);
-      continue;
-    }
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - age * age);
-    if (effect === "sand") drawSandBurst(ctx, burst);
-    else
-      for (let i = 0; i < 8; i++) {
-        const turn = (i / 8) * Math.PI * 2 + 0.3;
-        const reach = (4 + 16 * Math.sqrt(age)) * scale;
-        star(
-          ctx,
-          x + Math.cos(turn) * reach,
-          y + Math.sin(turn) * reach * 0.8,
-          (i % 2 ? 2 : 3) * scale,
-        );
-      }
-    ctx.restore();
-  }
-}
-
-function drawSandBurst(ctx: Ctx, { x, y, age, scale, origin }: QuestBurst) {
-  if (origin) {
-    for (let i = 0; i < 12; i++) {
-      const fall = age * 2 - i * 0.08;
-      if (fall < 0 || fall > 1) continue;
-      ctx.fillStyle = i % 2 ? "#ac7044" : "#cf9e66";
-      ctx.fillRect(
-        origin.x + (x - origin.x) * fall + ((i % 3) - 1) * 3 * scale,
-        origin.y + (y - origin.y) * fall * fall,
-        3 * scale,
-        3 * scale,
-      );
-    }
-  }
-  for (let i = 0; i < 8; i++) {
-    const turn = (i / 8) * Math.PI * 2 + 0.3;
-    const reach = (4 + 16 * Math.sqrt(age)) * scale;
-    const grain = (i % 2 ? 2 : 3) * scale;
-    ctx.fillStyle = i % 2 ? "#fae2ad" : "#cb9a61";
-    ctx.fillRect(
-      x + Math.cos(turn) * reach,
-      y + Math.sin(turn) * reach * 0.5 - Math.sin(age * Math.PI) * 8 * scale,
-      grain,
-      grain,
-    );
-  }
-}
-
-function star(ctx: Ctx, x: number, y: number, radius: number) {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const turn = (i / 10) * Math.PI * 2 - Math.PI / 2;
-    const r = i % 2 ? radius * 0.45 : radius;
-    ctx.lineTo(x + Math.cos(turn) * r, y + Math.sin(turn) * r);
-  }
-  ctx.closePath();
-  ctx.lineWidth = Math.max(1, radius / 3);
-  ctx.strokeStyle = INK;
-  ctx.stroke();
-  ctx.fillStyle = GOLD;
-  ctx.fill();
 }
 
 /** A quest's picture centred on (x, y) in a space `width` wide: a carried item, or the
