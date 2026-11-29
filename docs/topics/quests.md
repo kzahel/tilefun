@@ -79,6 +79,12 @@ In outdoor top-down play, paw prints and gold dots sit on the terrain. People,
 vehicles, trees and roofs can cover them. The trail follows the height of each
 ground tile, while the arrow at the edge of the screen stays visible.
 
+Carried, handed and standing quest items (such as a present over a player's
+head, a neighbour's handoff item or a ladder leaning on its tree) render in the
+unified 3D world scene relative to their character or place rather than in the
+2D screen overlay, so buildings, trees, walls and vehicles occlude them with
+their character.
+
 When a quest offers an action beside a building entrance, Interact takes the
 quest action. The doorway still works on foot.
 
@@ -1291,10 +1297,13 @@ have two people with different quests.
   `server/PlaceActions.ts` routes quest requests.
 - `wildlife/PetLead.ts`: following, waiting, the calm sought pet and going home.
   `wildlife/TreedPet.ts`: waiting in the crown and climbing down.
-- `ui/QuestMarkers.ts` (what to mark and what is held, pure),
+- `ui/QuestMarkers.ts` (what to mark, pure),
   `ui/QuestMarkerArt.ts` (drawing) and `ui/QuestItemArt.ts` (each item's picture); `scenes/questPlay.ts` (sounds, speech,
   per-view overlays). `FarmControl.ts` and the guest prompt renderer in
   `scenes/playViews.ts` can draw the quest's item beside its action and input hint.
+- `quests/QuestHeld.ts` places carried, handed and standing quest items in world
+  space relative to their character or place, and `FirstPersonQuestHeld.ts`
+  renders them as depth-tested billboards in the unified 3D scene.
 - `quests/QuestTargets.ts` finds the nearest unfinished thing for prompts,
   authority and guidance. `quests/QuestTrail.ts` selects the route and spaces
   the trail marks. `FirstPersonQuestTrails.ts`
@@ -1310,6 +1319,10 @@ have two people with different quests.
 
 ## Validation
 
+- `quests/QuestHeld.test.ts`, `rendering/firstperson/FirstPersonQuestHeld.test.ts`
+  and `scenes/firstPersonPlay.test.ts` cover world-space held item anchors,
+  head/roof clearance, depth-tested 3D billboards, animation caching and
+  first-person own-body exclusion.
 - `rendering/firstperson/FirstPersonQuestTrails.test.ts` covers tile heights,
   chunk eviction, progress and geometry reuse. A Chromium pixel check confirmed
   that the trail sits beneath an actor and roof, with one extra draw call while

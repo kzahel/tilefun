@@ -51,6 +51,7 @@ import {
 } from "../quests/Quest.js";
 import { questChoice } from "../quests/QuestChoices.js";
 import type { QuestGate } from "../quests/QuestGates.js";
+import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { questNightLights } from "../quests/QuestLights.js";
 import { questTrails } from "../quests/QuestTrail.js";
 import { railAlignment } from "../railway/RailPath.js";
@@ -64,7 +65,6 @@ import { DAY_SECONDS } from "../sky/Sky.js";
 import { DUMP_BED } from "../traffic/DumpBed.js";
 import { isForklift } from "../traffic/Forklift.js";
 import {
-  collectQuestHeld,
   collectQuestMarkers,
   collectQuestSpreads,
   collectQuestThings,
@@ -1978,7 +1978,7 @@ describe("Forgotten suitcase", () => {
       expect(saved.progress).toBe(2);
       expect(saved.giverId).toBeUndefined();
       const body = required(featured(server, traveller.featureId));
-      expect(collectQuestHeld(camera(traveller), [saved], [body], 1)).toEqual([
+      expect(collectWorldQuestHeld([saved], [body], 1)).toEqual([
         expect.objectContaining({ item: "suitcase" }),
       ]);
     } finally {
@@ -3214,7 +3214,7 @@ describe.each([
       expect(quest().steps[1]).toMatchObject({ line: scenario.returnLine });
       expect(quest().steps[1]?.effect).toBe(scenario.effect);
       expect(questCarried(quest())).toBe(scenario.carried);
-      expect(collectQuestHeld(camera, [quest()], [session.player], 1)).toMatchObject([
+      expect(collectWorldQuestHeld([quest()], [session.player], 1)).toMatchObject([
         { item: scenario.carried },
       ]);
       expect(things(quest())).toEqual([]);
@@ -3700,8 +3700,7 @@ describe("Teddy clinic", () => {
       const saved = required(reopened.quest(id, "teddy-clinic"));
       const child = required(featured(server, giver.featureId));
       expect(saved).toMatchObject({ progress: 4, giverId: child.id });
-      const view = { x: giver.wx, y: giver.wy, zoom: 1, viewportWidth: 800, viewportHeight: 600 };
-      expect(collectQuestHeld(view, [saved], [child], 1)).toEqual([
+      expect(collectWorldQuestHeld([saved], [child], 1)).toEqual([
         expect.objectContaining({ item: "bandaged-teddy" }),
       ]);
     } finally {
@@ -4115,9 +4114,7 @@ it("shares a bedtime fetch through dawn and reopening before and after Take", as
     expect(await request(beforeTake, "quest-step", id, 1)).toBeUndefined();
     expect(quest()).toMatchObject({ progress: 2, holderId: guest.player.id });
     expect(questCarried(quest())).toBe(picture);
-    expect(collectQuestHeld(camera, [quest()], [guest.player], 1)).toMatchObject([
-      { item: picture },
-    ]);
+    expect(collectWorldQuestHeld([quest()], [guest.player], 1)).toMatchObject([{ item: picture }]);
     expect(await request(beforeTake, "quest-step", id, 1)).toMatchObject(distant);
     expect(questNightLights([quest()])).toEqual([]);
     setBodyPose(host.player, byHome);

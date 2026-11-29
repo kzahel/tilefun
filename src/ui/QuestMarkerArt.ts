@@ -11,7 +11,7 @@ import {
 } from "../quests/Quest.js";
 import { nextQuestGate } from "../quests/QuestGates.js";
 import { drawQuestItem, GOLD, GREY, INK } from "./QuestItemArt.js";
-import type { QuestHeld, QuestMarker, QuestSpread, QuestThing } from "./QuestMarkers.js";
+import type { QuestMarker, QuestSpread, QuestThing } from "./QuestMarkers.js";
 import { drawQuestSpray } from "./QuestSprayArt.js";
 import { drawStarlightShower } from "./QuestStarArt.js";
 
@@ -258,21 +258,6 @@ function star(ctx: Ctx, x: number, y: number, radius: number) {
   ctx.stroke();
   ctx.fillStyle = GOLD;
   ctx.fill();
-}
-
-/**
- * Carried and used things in the world, scaled with it: one held up over a
- * player's head (a ladder on its side), or standing where it was used (a ladder
- * leaning on its tree).
- */
-export function drawQuestHeld(ctx: Ctx, held: readonly QuestHeld[], time: number): void {
-  for (const { item: type, x, y, size, standing } of held) {
-    ctx.save();
-    ctx.translate(x, standing ? y : y + Math.sin(time * 6) * size * 0.03);
-    if (type === "ladder") ctx.rotate(standing ? 0.14 : Math.PI / 2 - 0.12);
-    drawQuestItem(ctx, type, 0, 0, size, false, time);
-    ctx.restore();
-  }
 }
 
 /** A quest's picture centred on (x, y) in a space `width` wide: a carried item, or the

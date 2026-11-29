@@ -5,6 +5,7 @@ import type { Spritesheet } from "../../assets/Spritesheet.js";
 import { CHUNK_SIZE_PX, VIEW_BACKDROP_CSS } from "../../config/constants.js";
 import type { Entity } from "../../entities/Entity.js";
 import type { Prop } from "../../entities/Prop.js";
+import type { WorldQuestHeld } from "../../quests/QuestHeld.js";
 import type { Atmosphere } from "../../sky/Atmosphere.js";
 import type { World } from "../../world/World.js";
 import { observerInsideRoom, roomObserver } from "../collectScene.js";
@@ -52,6 +53,7 @@ import {
   texturedMesh,
 } from "./FirstPersonPropMeshes.js";
 import { type PropSurface, surfaceUnder } from "./FirstPersonProps.js";
+import { FirstPersonQuestHeld } from "./FirstPersonQuestHeld.js";
 import { FirstPersonQuestTrails, type QuestTrailSource } from "./FirstPersonQuestTrails.js";
 import { FirstPersonRoomScene } from "./FirstPersonRoomScene.js";
 import { BlobShadows, DynamicShadows, plainShadow, SunShadows } from "./FirstPersonShadows.js";
@@ -96,26 +98,17 @@ export interface FirstPersonFrame {
   /** With the sun's shadows, moving bodies cast them too (266): onto the ground,
    * the static world, each other and themselves. Off unless true. */
   readonly dynamicShadows?: boolean | undefined;
-  /**
-   * Top-down play (251): draw through the fixed view's camera centred on the
-   * eye's x and y, at `scale` screen pixels per world pixel. The eye's height and
-   * look are not used. Cards face south, there is no fog, and chunks are kept for
-   * the ground on screen instead of a radius.
-   */
+  /** Top-down oblique view centred on eye x/y at `scale` screen px per world px. */
   readonly topDown?: { readonly scale: number } | undefined;
-  /** Top-down only: vehicle bodies as the fixed view's outlined native-pixel
-   * images instead of meshes at the screen's resolution; on unless false. */
+  /** Top-down only: outlined native-pixel vehicle images instead of meshes; on unless false. */
   readonly pixelBodies?: boolean | undefined;
   /** Draw registered animal models in place of their sprite cards. */
   readonly wildlifeModels?: boolean | undefined;
-  /** Prototype: ground artwork sampled once per pixel, as cards are
-   * (`GROUND_NEAREST`). */
+  /** Ground artwork sampled once per pixel (`GROUND_NEAREST`). */
   readonly groundNearest?: boolean | undefined;
-  /** Grass blades as the fixed view collects them (`collectCameraGrass`), posed
-   * for this frame. Drawn by the top-down camera only. */
+  /** Posed grass blades (`collectCameraGrass`), drawn top-down only. */
   readonly grass?: readonly GrassItem[] | undefined;
-  /** Whose view this is, for the fixed view's automatic cutaway of overhead decks:
-   * the seat's body, the view's fades and the presentation time and alpha. */
+  /** Cutaway observer and fade state for overhead decks. */
   readonly cutaway?:
     | {
         readonly observer: Entity;
@@ -133,13 +126,13 @@ export interface FirstPersonFrame {
   readonly effects?: readonly EffectItem[] | undefined;
   /** Outdoor top-down quest trails and the view's position for choosing a route. */
   readonly questTrails?: QuestTrailSource | undefined;
+  /** World-space carried, handed and standing quest items. */
+  readonly questHeld?: readonly WorldQuestHeld[] | undefined;
+  /** Presentation time in seconds for animated world-space quest items. */
+  readonly presentationTime?: number | undefined;
   /** The sky over the view: night's tint, rain and lightning. None is a clear day. */
   readonly atmosphere?: Atmosphere | undefined;
-  /**
-   * A headset (252): both eyes through the session's head pose, from a room
-   * placed in the world. `eye` is then the head in the world: cards turn to its
-   * heading and actors show the row seen from it.
-   */
+  /** Headset render: both eyes through head pose from a room placed in the world. */
   readonly headset?: HeadsetFrame | undefined;
 }
 
@@ -260,6 +253,7 @@ export class FirstPersonView {
   );
   private readonly faces = new MergedFaces();
   private readonly questTrails = new FirstPersonQuestTrails(this.groundRoot);
+  private readonly questHeld = new FirstPersonQuestHeld(this.worldRoot);
   /** The frame's pages as cards ask for them. */
   private readonly cardPages = new RecentPages();
   private readonly billboards: MovingCards;
@@ -478,6 +472,12 @@ export class FirstPersonView {
       this.stats.grass = this.grass.count;
       this.effects.fill(frame.effects || [], this.cardRight.value, this.lamps);
       this.stats.effects = this.effects.count;
+      this.questHeld.update(
+        frame.questHeld,
+        this.cardRight.value,
+        frame.presentationTime ?? 0,
+        !!topDown,
+      );
       this.atlas.value = pages.atlas;
       if (this.propMeshes.buildings.show(!!topDown)) this.sun.invalidate();
       this.swapRoomViews(frame);
@@ -919,6 +919,7 @@ export class FirstPersonView {
     this.cards.dispose();
     this.ground.dispose();
     this.questTrails.dispose();
+    this.questHeld.dispose();
     this.faces.dispose();
     this.blobs.dispose();
     this.effects.dispose();

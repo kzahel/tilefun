@@ -26,7 +26,6 @@ import { QuestGlowPetEffects } from "../ui/QuestGlowPetArt.js";
 import {
   type DrawPet,
   drawQuestBursts,
-  drawQuestHeld,
   drawQuestMarkers,
   drawQuestSpreads,
   drawQuestThings,
@@ -36,7 +35,6 @@ import {
   TRACKER_WIDTH,
 } from "../ui/QuestMarkerArt.js";
 import {
-  collectQuestHeld,
   collectQuestMarkers,
   collectQuestSpreads,
   collectQuestThings,
@@ -454,6 +452,10 @@ class QuestPlay {
     }
   }
 
+  get thankedId(): string | undefined {
+    return this.thanks?.quest.id;
+  }
+
   /** One view's quest overlays, drawn inside its region: world markers in a
    * top-down view, and the tracker chip in every view. */
   draw(gc: GameContext, view: View, alpha: number): void {
@@ -483,11 +485,6 @@ class QuestPlay {
       });
       drawQuestThings(ctx, things, gc.time.elapsed);
       drawQuestDirtLoads(ctx, view.camera, quests, stateView.entities, alpha);
-      drawQuestHeld(
-        ctx,
-        collectQuestHeld(view.camera, quests, stateView.entities, alpha, thanked),
-        gc.time.elapsed,
-      );
       const body =
         view.seat === 0 ? stateView.presentedPlayerEntity : presentedSeatBody(session, view.seat);
       const viewer =
@@ -547,6 +544,11 @@ function playFor(gc: GameContext): QuestPlay {
 /** Once per play tick: quest sounds, the spoken line and the lost pet's calls. */
 export function updateQuestPlay(gc: GameContext): void {
   playFor(gc).update(gc);
+}
+
+/** Quest currently showing its post-completion celebration, if any. */
+export function thankedQuestId(gc: GameContext): string | undefined {
+  return plays.get(gc)?.thankedId;
 }
 
 /** A view's quest overlays, inside `drawViewOverlays`' region for it. */

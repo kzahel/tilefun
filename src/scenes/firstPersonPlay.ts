@@ -9,6 +9,7 @@ import { controllerInput } from "../input/ControllerInput.js";
 import { furnitureDefinition } from "../interiors/FurnitureCatalog.js";
 import { furnitureAsset, INTERIOR_WALL_TYPE } from "../interiors/GameplayInterior.js";
 import { compileGameplayRoom, initialRoom } from "../interiors/GameplayRoom.js";
+import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { questNightLights } from "../quests/QuestLights.js";
 import { collectWorldSprites, SURFACE_RECEIVER_MIN_ZOOM } from "../rendering/collectScene.js";
 import { entityHeading } from "../rendering/EntityMeshPose.js";
@@ -36,6 +37,7 @@ import { seatEntity } from "../session/SeatFocus.js";
 import type { View } from "../session/View.js";
 import type { SkyClockView } from "../sky/Sky.js";
 import { playAtmosphere } from "./playAtmosphere.js";
+import { thankedQuestId } from "./questPlay.js";
 
 /**
  * Seat 0's view while play shows it in first person (249), per fixed tick: apply
@@ -292,6 +294,8 @@ export interface Play3dSource {
   readonly overlays?: ((items: SceneItem[]) => void) | undefined;
   /** The world's clock and weather; without them the view shows a clear day. */
   readonly sky?: SkyClockView | undefined;
+  /** Quest currently in its post-completion celebration (keeps standing items like ladders). */
+  readonly thankedQuestId?: string | undefined;
 }
 
 /**
@@ -334,6 +338,7 @@ export function renderFirstPerson(
     observer: (view.seat ? seatEntity(gc.session, view.seat) : undefined) ?? stateView.playerEntity,
     // Building shows the world in plain daylight, so painted colours read true.
     sky: stateView.editorEnabled ? undefined : stateView.sky.now,
+    thankedQuestId: thankedQuestId(gc),
   };
   const interior = currentInterior(gc, control);
   const headset = from.headset && gc.xr;
@@ -424,6 +429,8 @@ function drawSeen(
       grass,
       effects,
       questTrails: outdoorQuestTrails(source, view, topDown, interior),
+      questHeld: worldQuestHeld(source, entities, alpha, grid, from.own),
+      presentationTime: source.presentationTime,
       // The fixed view's cutaway: the view's body and its own slab fades, so
       // switching renderers keeps a fade where it was.
       cutaway: source.observer && {
@@ -462,6 +469,22 @@ function drawSeen(
   else if (topDown) control.markTopDown(view);
   else if (drawn) control.markDrawn(view);
   return drawn || !!headset;
+}
+
+function worldQuestHeld(
+  { state, thankedQuestId: thanked }: Play3dSource,
+  entities: readonly Entity[],
+  alpha: number,
+  pixelGrid: number | undefined,
+  excludeEntityId: number | undefined,
+) {
+  if (state.editorEnabled || !state.quests?.length) return undefined;
+  return collectWorldQuestHeld(state.quests, entities, alpha, {
+    thanked,
+    world: state.world,
+    pixelGrid,
+    excludeEntityId,
+  });
 }
 
 function outdoorQuestTrails(

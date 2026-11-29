@@ -412,6 +412,12 @@ per top-down view. The stamps are clipped to tile tops and batched from cached
 parts for the rendered terrain chunks. Camera motion within those chunks and
 quest syncs with the same routes reuse the existing buffers.
 
+Carried, handed and standing quest items (`FirstPersonQuestHeld`) draw as
+world-space billboards in the unified 3D scene with a bounded per-item texture
+cache. A solid-core depth prepass keeps held items in front of vehicles behind
+the holder, while the translucent colour pass draws before fading cutaway decks
+so buildings, trees, walls and vehicles in front occlude them naturally.
+
 Elevated slabs retain their per-surface painter placement. [184](../tactical/184-ground-rendering-and-moving-racetrack.md)
 coalesces adjacent actor/shadow runs between slabs. Its GPU backend rasterizes
 rect/line surface commands into local images, preserving Canvas raster phase and

@@ -615,4 +615,55 @@ describe("top-down play in the 3D scene", () => {
     expect(frames[0]?.grass).toBeUndefined();
     expect(frames).toHaveLength(1);
   });
+
+  it("passes world-space held quest items into the 3D scene and hides the viewer's own in first person", () => {
+    const { control, gc, view, frames, sync } = drawable();
+    const holder = { ...createVehicle("compact-1", 400, 260, Direction.Right), id: 9 };
+    const other = { ...createVehicle("compact-1", 460, 260, Direction.Right), id: 12 };
+    const quest = {
+      id: "q:deliver",
+      kind: "delivery" as const,
+      offer: "",
+      picture: "present",
+      progress: 1,
+      giver: { wx: 0, wy: 0 },
+      holderId: 9,
+      handed: "present" as const,
+      steps: [
+        {
+          do: "give" as const,
+          spot: "person" as const,
+          at: { wx: 500, wy: 260 },
+          trail: [],
+          line: "",
+        },
+      ],
+    };
+    const otherQuest = { ...quest, id: "q:other", holderId: 12, handed: "cake" as const };
+    Object.assign(gc.stateView, {
+      entities: [holder, other],
+      quests: [quest, otherQuest],
+      world: { ...gc.stateView.world, getHeightAt: () => 0 },
+    });
+    sync();
+
+    // Top-down includes both players' held items anchored in world space.
+    expect(renderFirstPerson(gc, view, 1)).toBe(true);
+    expect(frames[0]?.questHeld?.map((h) => h.item)).toEqual(["present", "cake"]);
+
+    // First-person eye view excludes the viewer's own body (own=9) while keeping other players' items.
+    view.policy = {
+      ...view.policy,
+      eye: () => ({ x: 400, y: 260, z: 16, yaw: 0, pitch: 0, own: 9 }),
+    };
+    control.setActive(true, 0);
+    sync();
+    expect(renderFirstPerson(gc, view, 1)).toBe(true);
+    expect(frames[1]?.questHeld?.map((h) => h.item)).toEqual(["cake"]);
+
+    // Building mode hides held quest items.
+    (gc.stateView as { editorEnabled: boolean }).editorEnabled = true;
+    expect(renderFirstPerson(gc, view, 1)).toBe(true);
+    expect(frames[2]?.questHeld).toBeUndefined();
+  });
 });

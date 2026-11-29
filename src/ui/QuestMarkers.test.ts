@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Entity } from "../entities/Entity.js";
 import { createPerson1 } from "../entities/Person.js";
 import type { QuestView } from "../quests/Quest.js";
+import { collectWorldQuestHeld } from "../quests/QuestHeld.js";
 import { questTrails, trailMarks } from "../quests/QuestTrail.js";
 import { createFauna } from "../wildlife/Fauna.js";
 import {
-  collectQuestHeld,
   collectQuestMarkers,
   collectQuestSpreads,
   collectQuestThings,
@@ -238,21 +238,21 @@ describe("a present to deliver", () => {
   it("shows in the hands of the player who holds it, and of nobody once given", () => {
     const holder: Entity = { ...createPerson1(10, 0), id: 9 };
     const carried = delivery(1);
-    const [held] = collectQuestHeld(view(0, 0), [carried], [holder], 1);
-    expect(held).toMatchObject({ item: "present", x: 430 });
-    // Over the head: above the feet, which are at the view's middle.
-    expect(held?.y).toBeLessThan(300 - 60);
+    const [held] = collectWorldQuestHeld([carried], [holder], 1);
+    expect(held).toMatchObject({ item: "present", wx: 10, wy: 0 });
+    // Over the head in world Z: above a 32 px character.
+    expect(held?.z).toBeGreaterThan(30);
     expect(held?.standing).toBeUndefined();
     // A shorter appearance holds it lower: just over its own head.
     const short = { ...holder, sprite: holder.sprite && { ...holder.sprite, spriteHeight: 16 } };
-    const [low] = collectQuestHeld(view(0, 0), [carried], [short], 1);
-    expect(low?.y).toBeGreaterThan((held?.y ?? 0) + 30);
-    expect(low?.y).toBeLessThan(300 - 40);
-    expect(collectQuestHeld(view(0, 0), [carried], [], 1)).toEqual([]);
-    expect(collectQuestHeld(view(0, 0), [delivery(0)], [holder], 1)).toEqual([]);
-    expect(collectQuestHeld(view(0, 0), [delivery(2)], [holder], 1, "quest:delivery:town")).toEqual(
-      [],
-    );
+    const [low] = collectWorldQuestHeld([carried], [short], 1);
+    expect(low?.z).toBeLessThan((held?.z ?? 0) - 10);
+    expect(low?.z).toBeGreaterThan(16);
+    expect(collectWorldQuestHeld([carried], [], 1)).toEqual([]);
+    expect(collectWorldQuestHeld([delivery(0)], [holder], 1)).toEqual([]);
+    expect(
+      collectWorldQuestHeld([delivery(2)], [holder], 1, { thanked: "quest:delivery:town" }),
+    ).toEqual([]);
   });
 
   it("thanks with hearts over both friends", () => {
@@ -353,7 +353,7 @@ describe("a cat in a tree", () => {
       expect.objectContaining({ glyph: "?", tone: "grey", offscreen: false }),
       expect.objectContaining({ glyph: "!", picture: "ladder", offscreen: true }),
     ]);
-    expect(collectQuestHeld(view(0, 0), [rescue(1)], [holder], 1)).toEqual([]);
+    expect(collectWorldQuestHeld([rescue(1)], [holder], 1)).toEqual([]);
   });
 
   it("with the ladder in hand: a gold ? at the tree, dots back to it, the ladder overhead", () => {
@@ -364,7 +364,7 @@ describe("a cat in a tree", () => {
       expect.objectContaining({ glyph: "?", tone: "gold", offscreen: false }),
     ]);
     expect(marks([rescue(2)]).every((mark) => mark.dot)).toBe(true);
-    expect(collectQuestHeld(view(0, 0), [rescue(2)], [holder], 1)).toEqual([
+    expect(collectWorldQuestHeld([rescue(2)], [holder], 1)).toEqual([
       expect.objectContaining({ item: "ladder" }),
     ]);
     expect(questTrackers([rescue(1), rescue(2)])).toEqual([rescue(2), rescue(1)]);
@@ -372,13 +372,13 @@ describe("a cat in a tree", () => {
 
   it("once used: the ladder stands by the trunk while everyone is thanked, then goes", () => {
     const done = rescue(3);
-    const stood = collectQuestHeld(view(0, 0), [done], [holder], 1, done.id);
+    const stood = collectWorldQuestHeld([done], [holder], 1, { thanked: done.id });
     expect(stood).toEqual([expect.objectContaining({ item: "ladder", standing: true })]);
     // East of the trunk and taller than a ladder in the hand.
-    expect(stood[0]?.x).toBeGreaterThan(400);
-    const inHand = collectQuestHeld(view(0, 0), [rescue(2)], [holder], 1)[0];
+    expect(stood[0]?.wx).toBeGreaterThan(TREE.wx);
+    const inHand = collectWorldQuestHeld([rescue(2)], [holder], 1)[0];
     expect(stood[0]?.size).toBeGreaterThan(inHand?.size ?? Infinity);
-    expect(collectQuestHeld(view(0, 0), [done], [holder], 1)).toEqual([]);
+    expect(collectWorldQuestHeld([done], [holder], 1)).toEqual([]);
     expect(collectQuestMarkers(view(0, 0), [done], [owner, cat], TREE, 1, done.id)).toEqual([
       expect.objectContaining({ glyph: "heart" }),
       expect.objectContaining({ glyph: "heart" }),
@@ -447,12 +447,11 @@ describe("several things in sight", () => {
   });
 
   it("show what is in hand: the can while watering, the apples once all are picked up", () => {
-    const held = (q: QuestView) =>
-      collectQuestHeld(view(0, 0), [q], [holder], 1).map((h) => h.item);
+    const held = (q: QuestView) => collectWorldQuestHeld([q], [holder], 1).map((h) => h.item);
     expect(held(quest("flower", 1))).toEqual(["watering-can"]);
     // Nothing stands at the flowers afterwards, as a ladder would.
     expect(
-      collectQuestHeld(view(0, 0), [quest("flower", 2)], [holder], 1, "quest:flower:town"),
+      collectWorldQuestHeld([quest("flower", 2)], [holder], 1, { thanked: "quest:flower:town" }),
     ).toEqual([]);
     expect(held(quest("apple", 1))).toEqual([]);
     expect(held(quest("apple", 2))).toEqual(["apple"]);
@@ -554,9 +553,9 @@ describe("a list's marks", () => {
     expect(collectQuestThings(view(0, 0), [picnic(1, 0b01010)])).toHaveLength(2);
     expect(collectQuestThings(view(0, 0), [picnic(2)])).toHaveLength(0);
     const holder: Entity = { ...createPerson1(10, 10), id: 9 };
-    const held = collectQuestHeld(view(0, 0), [picnic(2)], [holder], 1);
+    const held = collectWorldQuestHeld([picnic(2)], [holder], 1);
     expect(held.map((thing) => thing.item)).toEqual(["apple", "cake"]);
-    expect((held[1]?.x ?? 0) - (held[0]?.x ?? 0)).toBeGreaterThan(20);
+    expect((held[1]?.spread ?? 0) - (held[0]?.spread ?? 0)).toBeGreaterThan(10);
   });
 
   it("draws the blanket from the offer on, laid once the picnic is done", () => {

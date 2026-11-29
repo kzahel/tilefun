@@ -4,10 +4,8 @@ import {
   type QuestItem,
   type QuestStepView,
   type QuestView,
-  questActorItems,
   questDone,
   questGot,
-  questHolding,
   questOffered,
   questPartBits,
   questPartDone,
@@ -16,7 +14,6 @@ import {
   questWants,
 } from "../quests/Quest.js";
 import { nextQuestGate } from "../quests/QuestGates.js";
-import { QUEST_HELD_SIZES } from "../quests/QuestItems.js";
 import { interpolatePosition, interpolateWz } from "../rendering/EntityInterpolation.js";
 import { projectWorld } from "../rendering/Projection.js";
 import type { RenderView } from "../rendering/RenderFrame.js";
@@ -36,12 +33,6 @@ const GIVER_HEAD = 36;
 const PET_HEAD = 24;
 /** A place's mark sits low: at a tree's trunk, under whoever is up in its crown. */
 const PLACE_HEAD = 8;
-/** What is carried is held up just over the player's head: their appearance's
- * frame height, since a classic player is half as tall as a person. */
-const heldHeight = (holder: Entity) =>
-  Math.min(40, Math.max(16, holder.sprite?.spriteHeight ?? 32)) + 4;
-/** A used thing stands beside its place: a ladder east of the trunk, where the pet climbs down. */
-const STOOD = { dx: 15, dy: 2, z: 17 };
 
 /** `!` a quest or the lost pet, `?` where to bring it; grey while there is nothing to hand in. */
 export interface QuestMarker {
@@ -366,70 +357,6 @@ function apart(markers: QuestMarker[]): QuestMarker[] {
   return placed;
 }
 
-/** What the last step done stood up at its place, if it did: a ladder by its
- * tree. A step with several things leaves nothing standing. */
-function standing(quest: QuestView): { item: QuestItem; at: PositionComponent } | undefined {
-  const used = questOffered(quest) ? -1 : Math.min(quest.progress, quest.steps.length + 1) - 2;
-  const step = quest.steps[used];
-  if (step?.do !== "use" || step.things || step.result) return undefined;
-  const item = questHolding({ ...quest, progress: used + 1 }).at(-1);
-  return item && { item, at: step.at };
-}
-
-/** A carried or used thing drawn in the world: `size` is its height on screen. */
-export interface QuestHeld {
-  item: QuestItem;
-  x: number;
-  y: number;
-  size: number;
-  /** Standing where it was used, rather than held overhead. */
-  standing?: true;
-}
-
-/**
- * What is seen of the things quests carry: each one over the head of the player
- * who holds it, held out by an actor, or standing at its place (a ladder against
- * its tree) while its quest goes on or is being thanked.
- */
-export function collectQuestHeld(
-  view: RenderView,
-  quests: readonly QuestView[],
-  entities: readonly Entity[],
-  alpha: number,
-  thanked?: string,
-): QuestHeld[] {
-  const find = finder(entities);
-  const scale = PIXEL_SCALE * view.zoom;
-  const held: QuestHeld[] = [];
-  for (const quest of quests) {
-    for (const { actorId, item, size } of questActorItems(quest)) {
-      const actor = find(actorId);
-      if (!actor) continue;
-      const { wx, wy, z } = head(actor, 14, alpha);
-      const { sx, sy } = projectWorld(view, wx + 7, wy + 3, z);
-      held.push({ item, x: sx, y: sy, size: size * scale });
-    }
-    const items = questHolding(quest);
-    const holder = items.length ? find(quest.holderId) : undefined;
-    if (holder) {
-      const { sx, sy } = projectWorld(view, ...xyz(head(holder, heldHeight(holder), alpha)));
-      // Several things are held up side by side.
-      for (const [i, item] of items.entries())
-        held.push({
-          item,
-          x: sx + (i - (items.length - 1) / 2) * 13 * scale,
-          y: sy,
-          size: (QUEST_HELD_SIZES[item] ?? 12) * scale,
-        });
-    }
-    const stood = questDone(quest) && quest.id !== thanked ? undefined : standing(quest);
-    if (!stood) continue;
-    const { sx, sy } = projectWorld(view, stood.at.wx + STOOD.dx, stood.at.wy + STOOD.dy, STOOD.z);
-    held.push({ item: stood.item, x: sx, y: sy, size: STOOD.z * 2 * scale, standing: true });
-  }
-  return held;
-}
-
 /** One of a step's things on the ground: still to do, or done and staying (a watered flower). */
 export interface QuestThing {
   /** A place may show just its ring until a picture is left there. */
@@ -581,7 +508,6 @@ export function collectQuestSpreads(view: RenderView, quests: readonly QuestView
   });
 }
 
-const xyz = ({ wx, wy, z }: Anchor) => [wx, wy, z] as const;
 const finder = (entities: readonly Entity[]) => (id: number | undefined) =>
   id === undefined ? undefined : entities.find((e) => e.id === id);
 
