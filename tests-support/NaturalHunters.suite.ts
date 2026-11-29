@@ -159,9 +159,15 @@ export function defineNaturalHunterSuite(partFileUrl: string): void {
         });
         try {
           const entities = () => s.realm.entityManager.entities;
-          const hunter = () => required(entities().find((e) => e.type === predatorType(p.species)));
+          const hunter = () =>
+            required(
+              entities().find(
+                (e) =>
+                  e.type === predatorType(p.species) &&
+                  e.proceduralId?.includes("fauna-expansion-home:"),
+              ),
+            );
           const h = hunter();
-          expect(h.proceduralId).toContain("fauna-expansion-home:");
           for (let i = 0; i < 1200 && !hunter().predator?.meals; i++) await s.step(idle);
           expect(hunter().predator?.meals).toBeGreaterThan(0);
           const pending = [...s.realm.entityManager.wildlifeRespawns.values()].filter((j) =>
@@ -175,6 +181,7 @@ export function defineNaturalHunterSuite(partFileUrl: string): void {
           ) as { actor: { persistentId: string } }[];
           queued.sort((a, b) => a.actor.persistentId.localeCompare(b.actor.persistentId));
           await s.reload();
+          expect(hunter().proceduralId).toBe(h.proceduralId);
           expect(hunter().predator).toEqual(saved);
           expect(
             [...s.realm.entityManager.wildlifeRespawns.values()].sort((a, b) =>

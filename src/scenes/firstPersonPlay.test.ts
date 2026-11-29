@@ -443,6 +443,7 @@ describe("top-down play in the 3D scene", () => {
       stateView: {
         entities: [],
         props: [],
+        quests: [],
         world: { getChunkIfLoaded: () => lawn },
         interior,
         sky,

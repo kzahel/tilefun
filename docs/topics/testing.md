@@ -7,6 +7,11 @@ camera representations contain geometry before it checks which one is visible.
 The held-body test places the dogs using the fitted collider width so the nudge
 still produces contact. The two collector digests account for the fox's fitted
 shadow width and Y anchor, the only changes in the serialized scenes.
+The midnight renderer fixture includes the replica's quest list, and the
+natural-hunter test selects the generated animal by its procedural identity so
+an owl staged for a quest cannot take its place. The reload notification test
+uses Vite's polling watcher, so file writes reach the SSE stream on macOS test
+hosts where native watch events do not arrive.
 
 The crane registration and pose checks expect the active rig's 272-pixel image
 radius. The chicken pen case checks its flat seed and staged rooster, hen, chick

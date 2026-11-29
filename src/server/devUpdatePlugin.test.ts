@@ -65,7 +65,8 @@ it("streams real watcher changes and marker writes, and cleans up connected stre
     root,
     base: "/tilefun/",
     plugins: [devUpdatePlugin()],
-    server: { host: "127.0.0.1", port: 0, hmr: false, ws: false },
+    // The SSE contract needs actual file changes, independent of OS event delivery.
+    server: { host: "127.0.0.1", port: 0, hmr: false, ws: false, watch: { usePolling: true } },
     logLevel: "silent",
   });
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
