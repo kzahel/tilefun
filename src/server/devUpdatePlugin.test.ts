@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "vite";
 import { afterEach, expect, it, vi } from "vitest";
+import type { DevUpdate } from "../shared/devUpdates.js";
 import {
   DEV_READY_MARKER,
   DevUpdateTracker,
@@ -57,16 +58,15 @@ it("ignores tests, documentation and private runtime records", () => {
     expect(isPlayableChange(path), path).toBe(false);
 });
 
-it("streams real watcher changes and marker writes, and cleans up connected streams on close", async () => {
+it("streams updates from Vite watcher events and removes the listener on close", async () => {
   const root = await mkdtemp(join(tmpdir(), "tilefun-dev-updates-"));
-  await mkdir(join(root, "src"));
   const server = await createServer({
     configFile: false,
     root,
     base: "/tilefun/",
     plugins: [devUpdatePlugin()],
-    // The SSE contract needs actual file changes, independent of OS event delivery.
-    server: { host: "127.0.0.1", port: 0, hmr: false, ws: false, watch: { usePolling: true } },
+    // Inject events through Vite's watcher so this exercises SSE independently of OS delivery.
+    server: { host: "127.0.0.1", port: 0, hmr: false, ws: false, watch: null },
     logLevel: "silent",
   });
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -74,41 +74,36 @@ it("streams real watcher changes and marker writes, and cleans up connected stre
     await server.listen();
     const address = server.httpServer?.address();
     if (!address || typeof address === "string") throw new Error("Missing port");
-    const response = await fetch(`http://127.0.0.1:${address.port}/tilefun/__dev-updates`);
+    const response = await fetch(`http://127.0.0.1:${address.port}/tilefun/__dev-updates`, {
+      signal: AbortSignal.timeout(8000),
+    });
     expect(response.headers.get("content-type")).toBe("text/event-stream");
     reader = response.body?.getReader();
-    if (!reader) throw new Error("Missing stream");
-    // Keep one pending read across attempts; a write made while the platform
-    // watcher is still arming can be missed, so each step retries its write.
-    let pending: Promise<ReadableStreamReadResult<Uint8Array>> | undefined;
-    const nextState = async (state: string, act?: (attempt: number) => Promise<void>) => {
+    const stream = reader;
+    if (!stream) throw new Error("Missing stream");
+    const nextState = async (state: DevUpdate["state"]) => {
+      const decoder = new TextDecoder();
       let text = "";
-      for (let attempt = 0; attempt < 10; attempt++) {
-        await act?.(attempt);
-        const deadline = Date.now() + 1000;
-        while (Date.now() < deadline || !act) {
-          pending ??= reader?.read();
-          const chunk = await Promise.race([
-            pending,
-            new Promise<undefined>((resolve) => setTimeout(resolve, deadline - Date.now())),
-          ]);
-          if (!chunk) break;
-          pending = undefined;
-          if (chunk.done) throw new Error("Unexpected stream close");
-          text += new TextDecoder().decode(chunk.value);
-          if (text.includes(`"state":"${state}"`)) return;
-        }
+      while (!text.includes(`"state":"${state}"`)) {
+        const chunk = await stream.read();
+        if (chunk.done) throw new Error(`Stream closed before ${state} update`);
+        text += decoder.decode(chunk.value, { stream: true });
       }
-      throw new Error(`No ${state} update`);
     };
     await nextState("changed");
-    const source = join(root, "src/main.ts");
-    await nextState("editing", (n) => writeFile(source, `export const value = ${n};`));
-    await nextState("ready", (n) => writeFile(join(root, DEV_READY_MARKER), `done ${n}`));
-    await nextState("editing", (n) => writeFile(source, `export const value = ${100 + n};`));
+    const source = join(server.config.root, "src/main.ts");
+    server.watcher.emit("all", "change", source);
+    await nextState("editing");
+    server.watcher.emit("all", "add", join(server.config.root, DEV_READY_MARKER));
+    await nextState("ready");
+    server.watcher.emit("all", "change", source);
+    await nextState("editing");
+    const listeners = server.watcher.listenerCount("all");
+    await server.close();
+    expect(server.watcher.listenerCount("all")).toBe(listeners - 1);
   } finally {
     await server.close();
     await reader?.cancel();
     await rm(root, { recursive: true, force: true });
   }
-}, 15000);
+});

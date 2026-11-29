@@ -10,8 +10,8 @@ shadow width and Y anchor, the only changes in the serialized scenes.
 The midnight renderer fixture includes the replica's quest list, and the
 natural-hunter test selects the generated animal by its procedural identity so
 an owl staged for a quest cannot take its place. The reload notification test
-uses Vite's polling watcher, so file writes reach the SSE stream on macOS test
-hosts where native watch events do not arrive.
+injects Vite watcher events and checks the real SSE stream. This keeps the test
+independent of filesystem event delivery on local and hosted runners.
 Night quest sweeps check up to 78 towns per seed. They share generated plans
 and read-only chunk queries across quest cases and have a 90-second per-case
 limit. The coverage still includes every sampled town and every plan digest.
