@@ -76,7 +76,7 @@
     "react-dom": "^19.3.0",
     "react-router": "^8.4.0",
     "three": "^0.186.1",
-    "ws": "^8.22.0",
+    "ws": "^8.23.2",
     "zustand": "^5.0.15"
   },
   "optionalDependencies": {
