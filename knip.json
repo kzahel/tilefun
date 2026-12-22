@@ -19,5 +19,5 @@
   "ignoreUnresolved": ["^/tilefun/", "^/src/"],
   "ignoreBinaries": ["wsl", "ffmpeg", "cwebp", "dwebp"],
   "ignoreExportsUsedInFile": true,
-  "ignoreDependencies": ["@cloudflare/workers-types"]
+  "ignoreDependencies": ["@cloudflare/workers-types", "plist", "plist-patched"]
 }

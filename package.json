@@ -82,10 +82,11 @@
     "peer": "^1.0.2",
     "playwright": "^1.64.1",
     "playwright-core": "^1.64.1",
+    "plist": "file:scripts/plist-default-export",
     "pngjs": "^7.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5",
+    "vite": "^8.3.7",
     "vitest": "^5.0.5"
   },
   "dependencies": {
@@ -97,11 +98,14 @@
     "react-dom": "^19.3.1",
     "react-router": "^8.5.1",
     "three": "^0.187.0",
-    "ws": "^8.22.1",
+    "ws": "^8.23.2",
     "zustand": "^5.0.16"
   },
   "optionalDependencies": {
     "node-datachannel": "^0.33.6"
+  },
+  "overrides": {
+    "plist": "$plist"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

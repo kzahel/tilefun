@@ -201,6 +201,21 @@ in the historical replay catalog; 48 replay/mesh checks and eleven Worker tests
 plus its dry-run build pass. See [187](../tactical/187-shared-wildlife-finishing.md)
 for delivery evidence. Keep the high-severity gate enabled.
 
+The 2026-12-22 audit repair updates Vite, ws, cross-spawn, minimatch, glob, semver
+and `@electron/asar` together. Worker Miniflare also pins a vulnerable ws, so the
+scoped override selects 8.23.2. plist is fixed only from 5.0.1, which has no default
+export, while `@electron/packager`, `osx-sign` and `universal` still import one; a
+root override routes them through `scripts/plist-default-export` over patched
+plist. knip cannot follow the override or the adapter's own manifest, so it ignores
+`plist` and `plist-patched` by name. Remove the adapter and both exemptions once
+those tools accept plist 5. Check overrides with `npm ls plist`: a `file:` override
+written directly resolves relative to each dependent, leaving broken links that the
+audit does not report.
+
+Dependabot also opens PRs against `art-source/vehicle-bake/**/inputs` and
+`replay-inputs` lockfiles. Those are hash-pinned replay evidence, outside the CI
+audit and never installed by builds; do not merge such PRs.
+
 The 2026-11-04 Dependabot consolidation in [PR 14](https://github.com/kzahel/tilefun/pull/14)
 includes the root dependency group, Node 26 type definitions, Worker tooling and
 pinned Actions updates from PRs 5, 7 and 10. Electron retains its own required

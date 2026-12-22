@@ -1,0 +1,11 @@
+{
+  "name": "plist-default-export",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Patched plist 5 with the default export @electron/packager, osx-sign and universal still import.",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "plist-patched": "npm:plist@^5.2.2"
+  }
+}
